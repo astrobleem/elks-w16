@@ -138,14 +138,60 @@ static int stretch_pair_bitmap(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
  GrSetGCUseBackground(d->gc,old->usebackground);
  return 1;
 }
+/* For true black/white on an indexed target, AND and MERGEPAINT are
+ * transparent copies: only black source pixels write (black and white
+ * respectively). Batch them without requiring destination readback, an
+ * uncached framebuffer, or a new server ROP. No extra owned/near allocation. */
+static int stretch_mono_mask(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
+ int x0,int y0,int w,int h,long xskip,long yskip,
+ int sx,int sy,long sw,long sh,long dw,long dh,int white)
+{
+ GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
+ GR_BITMAP*bits=(GR_BITMAP*)w16_scratch;
+ u16*xmap=(u16*)(w16_scratch+480);
+ int wpr,batch,black=(d->textcolor!=0);
+ int i,srcy,base,rows,x,y;
+ /* Equal RGBs alone do not establish palette index truth or a unique
+  * RGB realization. Only admit the endpoints on the live 16-color target. */
+ if(old->fgispixelval||old->bgispixelval||w<1||w>640||
+    (black?(d->textcolor!=0xffffffUL||d->bkcolor!=0)
+          :(d->bkcolor!=0xffffffUL)))return 0;
+ wpr=(w+15)/16;batch=480/(2*wpr);
+ memset(p,0,sizeof(*p));GrGetSystemPalette(p);
+ if(p->count!=16||p->palette[0].r||p->palette[0].g||p->palette[0].b||
+    p->palette[15].r!=255||p->palette[15].g!=255||p->palette[15].b!=255)return 0;
+ for(i=1;i<15;i++){
+  unsigned sum=(unsigned)p->palette[i].r+p->palette[i].g+p->palette[i].b;
+  if(sum==0||sum==765)return 0;
+ }
+ for(x=0;x<w;x++)xmap[x]=sx+(xskip+x)*sw/dw;
+ GrSetGCMode(d->gc,GR_MODE_COPY);
+ GrSetGCForeground(d->gc,rgb_to_gr(white?0xffffffUL:0));
+ GrSetGCUseBackground(d->gc,0);
+ for(base=0;base<h;base+=rows){
+  rows=h-base;if(rows>batch)rows=batch;
+  memset(bits,0,2*wpr*rows);
+  for(y=0;y<rows;y++){
+   srcy=sy+(yskip+base+y)*sh/dh;
+   for(x=0;x<w;x++)if(bitmap_index(s,xmap[x],srcy)==black)
+    bits[y*wpr+(x>>4)]|=(GR_BITMAP)(0x8000u>>(x&15));
+  }
+  GrBitmap(d->wid,d->gc,x0,y0+base,w,rows,bits);
+ }
+ GrSetGCUseBackground(d->gc,old->usebackground);
+ GrSetGCForeground(d->gc,old->foreground);
+ GrSetGCMode(d->gc,old->mode);
+ return 1;
+}
+
 u32 g_StretchBlt(u16 ss,u16 ap)
 {
- struct dc*d=dc_get(AW(22));int x,y,end,minx,miny,limitx,limity,pair;u32 rop=AL(0);
+ struct dc*d=dc_get(AW(22));int x,y,end,minx,miny,limitx,limity,pair,mask;u32 rop=AL(0);
  long dx=(i16)AW(20),dy=(i16)AW(18),dw=(i16)AW(16),dh=(i16)AW(14);
  long sx=(i16)AW(10),sy=(i16)AW(8),sw=(i16)AW(6),sh=(i16)AW(4),left,top,right,bottom;
  struct bitmap*s;GR_GC_INFO old;
  int ax,ay,bx,by;
- if((rop!=0x00cc0020UL&&rop!=0x008800c6UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;
+ if((rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00bb0226UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;
  /* At unit scale there is no discarded row or column to combine.
   * Only MM_TEXT can substitute BitBlt without changing its extents. */
  if(rop==0x00cc0020UL&&dw==sw&&dh==sh&&(!d||d->mapmode==1))
@@ -160,13 +206,20 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  if(!gdi_map_point(d,&ax,&ay)||!gdi_map_point(d,&bx,&by))return 0;
  dx=ax;dy=ay;dw=(long)bx-ax;dh=(long)by-ay;
  if(dw<=0||dh<=0)return 0;
- if(pair&&(dw!=sw||sh!=2*dh))return 0;
+ /* BLACKONWHITE combines bits only when shrinking. For the bounded
+  * monochrome mask path, both axes enlarge (or retain their extent). */
+ mask=w16_pm&&s->bpp==1&&dw>=sw&&dh>=sh&&
+      (rop==0x008800c6UL||rop==0x00bb0226UL);
+ if(!mask&&(rop==0x00bb0226UL||(pair&&(dw!=sw||sh!=2*dh))))return 0;
  if(sx<0||sy<0||sx+sw>s->w||sy+sh>s->h)return 0;
  bitmap_display_bounds(d,&minx,&miny,&limitx,&limity);
  left=dx<minx?minx:dx;top=dy<miny?miny:dy;right=dx+dw;bottom=dy+dh;
  if(right>limitx)right=limitx;if(bottom>limity)bottom=limity;
  if(left>=right||top>=bottom)return 1;
  GrGetGCInfo(d->gc,&old);
+ if(mask&&stretch_mono_mask(s,d,&old,left,top,right-left,bottom-top,left-dx,top-dy,
+                            sx,sy,sw,sh,dw,dh,rop==0x00bb0226UL))return 1;
+ if(mask&&(rop==0x00bb0226UL||pair))return 0;
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
  if(pair&&rop==0x00cc0020UL&&

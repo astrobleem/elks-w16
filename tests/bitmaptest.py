@@ -716,9 +716,51 @@ static void stretch_unit_test(void)
  bitmap_shutdown();clean();
  puts("Unit-scale BLACKONWHITE StretchBlt matches 36x36 clipped display and memory pixels");
 }
+static void mono_mask_sequence_test(void)
+{
+ int x,y,i,invert;
+ u16 d,b;
+ static const int sw=43,sh=37,dw=57,dh=42,dx=-5,dy=11;
+ setup(sw,sh,1);b=load();d=dcnew();assert(bitmap_select(d,b));
+ gdi_map_init(&dest);dest.stretchmode=1;
+ native_palette.count=16;indexed=1;
+ for(i=0;i<16;i++)native_palette.palette[i].r=native_palette.palette[i].g=native_palette.palette[i].b=i*17;
+ dest.paint=1;dest.paint_l=5;dest.paint_t=12;dest.paint_r=53;dest.paint_b=57;
+ foreground=77;background=55;usebackground=1;mode=3;capability=0;
+ w16_pm=0;requests=0;
+ assert(!stretch(d,dx,dy,dw,dh,0,0,sw,sh,0x008800c6UL));
+ assert(!stretch(d,dx+2,dy+2,dw,dh,0,0,sw,sh,0x00bb0226UL));assert(!requests);
+ w16_pm=1;
+ for(invert=0;invert<2;invert++){
+  dest.textcolor=invert?0xffffffUL:0;dest.bkcolor=invert?0:0xffffffUL;
+  for(y=0;y<100;y++)for(x=0;x<100;x++)surface[100*y+x]=(x+3*y)&15;
+  bitmap_requests=0;
+  assert(stretch(d,dx,dy,dw,dh,0,0,sw,sh,0x008800c6UL));
+  assert(stretch(d,dx+2,dy+2,dw,dh,0,0,sw,sh,0x00bb0226UL));
+  assert(bitmap_requests&&foreground==77&&background==55&&usebackground==1&&mode==3);
+  for(y=0;y<100;y++)for(x=0;x<100;x++){
+   u32 expected=(x+3*y)&15;
+   if(x>=5&&x<53&&y>=12&&y<57){
+    if(x>=dx&&x<dx+dw&&y>=dy&&y<dy+dh)
+     expected &= pattern((x-dx)*sw/dw,(y-dy)*sh/dh)!=invert?15:0;
+    if(x>=dx+2&&x<dx+2+dw&&y>=dy+2&&y<dy+2+dh)
+     expected |= pattern((x-dx-2)*sw/dw,(y-dy-2)*sh/dh)!=invert?0:15;
+   }
+   assert(surface[100*y+x]==expected);
+  }
+ }
+ /* Refuse unproven endpoint mapping without writing any pixel. */
+ native_palette.palette[15].r=254;bitmap_requests=0;
+ assert(!stretch(d,dx,dy,dw,dh,0,0,sw,sh,0x00bb0226UL));
+ assert(!bitmap_requests&&foreground==77&&background==55&&usebackground==1&&mode==3);
+ native_palette.palette[15].r=255;
+ w16_pm=0;indexed=0;dest.paint=0;dest.bkcolor=0xffffffUL;dest.textcolor=0x123456;
+ bitmap_shutdown();clean();
+ puts("Mixed scaled mono SRCAND/MERGEPAINT: exact palette pixels, clipped phase, inverted colours and real-mode isolation passed");
+}
 int main(int argc,char**argv){
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
- pm_bitmap_limit_test();stretch_unit_test();
+ pm_bitmap_limit_test();stretch_unit_test();mono_mask_sequence_test();
  stretch_row_tests();stretch_batch_tests();
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();
