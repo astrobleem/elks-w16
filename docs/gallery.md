@@ -6,6 +6,12 @@ Actual captures from prior emulator runs of `w16` on ELKS. Images are kept as su
 
 Tandy and PCjr target 320×200 with 16 colours; their captures are displayed at 640×400 or include emulator window controls. The separate experimental VGA build runs at 640×480 with 16 colours. All machines shown below are **emulated**. These images do not establish physical-hardware compatibility or performance.
 
+## MessageBox on 320×200 CGA
+
+[![A long Win16 message wraps across three lines above two buttons](screenshots/messagebox-long-cga-320-qemu.png)](screenshots/messagebox-long-cga-320-qemu.png)
+
+**QEMU · real-mode ELKS · four-colour CGA.** The long message wraps without losing its final words. No and the following short dialog’s OK returned the expected results. The framebuffer capture is displayed at twice its native size.
+
 ## Windows Entertainment Pack
 
 Original games running under W16 on ELKS in QEMU. The captures show the tested actions, not full-game completion or physical hardware results.
