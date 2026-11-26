@@ -140,6 +140,7 @@ code+=r"""
 typedef int GR_SIZE;
 #define wlog(...) ((void)0)
 #define W16_PM_RASTER_MASKS 1
+#define W16_PM_SRCPAINT 1
 static int opt_trace,w16_pm;
 static u16 testfont_bits[224*13];static u8 testfont_width[224];
 static u8 rasterfont_width(u8 c){return testfont_width[c<32?0:c-32];}
@@ -717,6 +718,38 @@ static void stretch_unit_test(void)
  bitmap_shutdown();clean();
  puts("Unit-scale BLACKONWHITE StretchBlt matches 36x36 clipped display and memory pixels");
 }
+static void memory_srcpaint_test(void)
+{
+ u16 h,s,d,bs,bd;
+ int x,y,i;
+ struct bitmap *src,*dst;
+ setup(37,18,4);native_palette.count=16;
+ for(i=0;i<16;i++)native_palette.palette[i].r=native_palette.palette[i].g=native_palette.palette[i].b=i*17;
+ s=dcnew();d=dcnew();
+ bs=load();bd=bitmap_create(37,18,1,4,0,0);
+ assert(bs&&bd&&bitmap_select(s,bs)&&bitmap_select(d,bd));
+ src=bitmap_slot(bi(bs));dst=bitmap_slot(bi(bd));
+ for(i=0;i<16;i++)src->palette[i]=dst->palette[15-i];
+ for(y=0;y<18;y++)for(x=0;x<37;x++){
+  bitmap_put(src,x,y,(3*x+y)&15);bitmap_put(dst,x,y,(x+2*y)&15);
+ }
+ assert(!blit(s,0,0,0,0,37,18,0x00ee0086UL)); /* Screen ROP still unsupported. */
+ assert(!memblit(d,9,0,0,0,0,37,18,0x00ee0086UL));
+ assert(memblit(d,s,-3,2,1,1,37,18,0x00ee0086UL));
+ for(y=0;y<18;y++)for(x=0;x<37;x++){
+  int color=(x+2*y)&15;
+  if(x<33&&y>=2)color|=15-((3*(x+4)+y-1)&15);
+  assert(bitmap_index(dst,x,y)==color);
+ }
+ /* Shift-right overlap needs last-to-first reads; OR otherwise smears. */
+ for(x=0;x<37;x++)bitmap_put(dst,x,0,1<<(x%4));
+ assert(memblit(d,d,1,0,0,0,36,1,0x00ee0086UL));
+ for(x=0;x<37;x++)assert(bitmap_index(dst,x,0)==((1<<(x%4))|(x?1<<((x-1)%4):0)));
+ h=bitmap_select(d,DEFAULT_BITMAP);assert(h==bd&&!memblit(d,s,0,0,0,0,37,18,0x00ee0086UL));
+ bitmap_shutdown();clean();
+ puts("Memory SRCPAINT: exact palette realization, odd row width, clipping and overlap passed");
+}
+
 static void mono_mask_sequence_test(void)
 {
  int x,y,i,invert;
@@ -761,7 +794,7 @@ static void mono_mask_sequence_test(void)
 }
 int main(int argc,char**argv){
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
- pm_bitmap_limit_test();stretch_unit_test();mono_mask_sequence_test();
+ pm_bitmap_limit_test();stretch_unit_test();mono_mask_sequence_test();memory_srcpaint_test();
  stretch_row_tests();stretch_batch_tests();
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();

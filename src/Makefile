@@ -83,6 +83,17 @@ ne.o .ro/ne.o: ../build/.pm-ne83
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_NE83)"; then \
 	  printf '%s\n' '$(W16_PM_NE83)' > $@.tmp && mv $@.tmp $@; fi
 
+# Indexed SRCPAINT for memory DCs only (the screen server negotiates
+# separate capabilities). Opt in with the rest of the PM WEP build.
+W16_PM_SRCPAINT ?= $(W16_PM_WEP)
+bitmap.o .ro/bitmap.o: CFLAGS += -DW16_PM_SRCPAINT=$(W16_PM_SRCPAINT)
+bitmap.o .ro/bitmap.o: ../build/.pm-srcpaint
+.PHONY: force-srcpaint-config
+../build/.pm-srcpaint: force-srcpaint-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_SRCPAINT)"; then \
+	  printf '%s\n' '$(W16_PM_SRCPAINT)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

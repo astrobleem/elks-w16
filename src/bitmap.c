@@ -391,6 +391,11 @@ static int memory_copy(struct bitmap*d,int dm,int dx,int dy,struct bitmap*s,int 
    index=map[bitmap_index(s,sx+xx,sy+yy)];
    if(rop==0x22)index=(~index)&bitmap_index(d,dx+xx,dy+yy);
    else if(rop==0x66)index^=bitmap_index(d,dx+xx,dy+yy);
+#if W16_PM_SRCPAINT
+   /* First realize the source in the destination palette, then OR bits.
+    * This is a DDB operation, not an OR of RGB component triples. */
+   else if(rop==0xee)index|=bitmap_index(d,dx+xx,dy+yy);
+#endif
    else if(rop==0xe2){
     u8 dest=bitmap_index(d,dx+xx,dy+yy);
     gdi_pattern_color(&pattern,dx+xx,dy+yy,&rgb);
@@ -533,7 +538,11 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
  struct dc*d=dc_get(dd);int m=di(sd),dm=di(dd),db=-1,b,row,col,end,bit;
  struct bitmap*s;long dx=ax,dy=ay,w=ww,h=hh,sx=bx,sy=by;int dw,dh;
  GR_GC_INFO old;int left=0,top=0;
- if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL)||w<=0||h<=0)return 0;
+ if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL
+#if W16_PM_SRCPAINT
+    &&(rop!=0x00ee0086UL||dm<0||m<0)
+#endif
+    )||w<=0||h<=0)return 0;
  {
   struct dc*src=dc_get(sd);
   if(!(dm>=0?memory_point(dm,&ax,&ay):gdi_map_point(d,&ax,&ay)))return 0;
@@ -543,7 +552,11 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
   if(m<0)return dm>=0&&rop==0x00cc0020UL?capture_copy(src,dm,dx,dy,sx,sy,w,h):0;
  }
  b=bi(memory[m].bitmap);if(b<0)return 0;s=&BITMAP(b);
- if(dm>=0){db=bi(memory[dm].bitmap);if(db<0||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL))return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
+ if(dm>=0){db=bi(memory[dm].bitmap);if(db<0||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL
+#if W16_PM_SRCPAINT
+    &&rop!=0x00ee0086UL
+#endif
+    ))return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
  else bitmap_display_bounds(d,&left,&top,&dw,&dh);
  /* Clip the target first, adjusting the source by the same phase. */
  dx-=left;dy-=top;
