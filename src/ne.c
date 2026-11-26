@@ -502,6 +502,12 @@ int ne_bind_library(struct ne_module *m,u16 index,struct ne_module *dll)
 {
     if(index>=m->nmod || !dll || dll==m || !dll->library || !dll->loaded || m->loaded)
         return W16_EIMPORT;
+    /* LibMain borrows the importing application's stack. start_common pushes
+     * nine registers, a far target and a second far address for its return. */
+    if ((u32)m->init_sp < (u32)m->seg[m->autodata - 1].minalloc + 26) {
+        wlog("w16: application stack has no room for DLL startup\n");
+        return W16_EFORMAT;
+    }
     m->dependencies[index]=dll;
     return 0;
 }

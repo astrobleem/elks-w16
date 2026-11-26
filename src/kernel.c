@@ -209,7 +209,9 @@ u32 k_UnlockSegment(u16 ss, u16 ap)
  * the same code Windows builds in real mode. 32 thunks of 8 bytes in one loader-owned segment. */
 #define NTHUNK 32
 static u8 thunk_used[NTHUNK];
+#ifndef W16_HOST
 static u16 pm_thunks[NTHUNK];
+#endif
 
 u32 k_MakeProcInstance(u16 ss, u16 ap)
 {
@@ -217,6 +219,7 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
     u16 hinst = AW(0), off = AW(2), seg = AW(4), i, t;
     if (!seg && !off)
         return 0;
+#ifndef W16_HOST
     if (w16_pm) {
         u16 slot;
         for (i = 0; i < NTHUNK && pm_thunks[i]; ++i) {}
@@ -230,6 +233,7 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
         pm_thunks[i] = slot;
         return (u32)slot << 16;
     }
+#endif
     if (!m->thunkseg) {
         if (seg_alloc(NTHUNK * 8 / 16, &m->thunkseg)) {
             wlog("w16: MakeProcInstance: no memory for thunks\n");
@@ -260,12 +264,14 @@ u32 k_FreeProcInstance(u16 ss, u16 ap)
 {
     struct ne_module *m = w16_mod;
     u16 off = AW(0), seg = AW(2);
+#ifndef W16_HOST
     if (w16_pm && !off && seg) {
         u16 i;
         for (i = 0; i < NTHUNK; ++i)
             if (pm_thunks[i] == seg) { seg_free(seg); pm_thunks[i] = 0; break; }
         return 0;
     }
+#endif
     if (m->thunkseg && seg == m->thunkseg && !(off & 7) && off / 8 < NTHUNK)
         thunk_used[off / 8] = 0;
     return 0;
@@ -613,11 +619,13 @@ void rsrc_census(u16 *n, u32 *bytes)
 /* resources the program never freed go with the task, as in Windows */
 void kernel_shutdown(void)
 {
+#ifndef W16_HOST
     if (w16_pm) {
         u16 i;
         for (i = 0; i < NTHUNK; ++i)
             if (pm_thunks[i]) { seg_free(pm_thunks[i]); pm_thunks[i] = 0; }
     }
+#endif
 
     int i, n = 0;
     files_shutdown();

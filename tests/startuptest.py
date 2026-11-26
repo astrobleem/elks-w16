@@ -51,6 +51,14 @@ int GrOpen(void) {
 void GrClose(void) {
     assert(connected); event("close"); connected = 0;
 }
+int w16_pm;
+void w16_pm_init(void) { w16_pm = getenv("PM") != 0; }
+void w16_pm_graphics(int graphics) { (void)graphics; }
+int ne_pm_seal(struct ne_module *m) {
+    assert(m->loaded && connected);
+    return stage(m->library ? "seal_dll" : "seal_exe");
+}
+int w16_pm_dos21(u16 stack) { (void)stack; return 0; }
 static void module_init(struct ne_module *m) {
     memset(m, 0, sizeof(*m)); m->cs = 1; m->seg = &segment;
     m->nmod = 1; strcpy(m->modname[0], "PBRUSH");
@@ -99,7 +107,7 @@ void session_shutdown(void) {}
 void launch_poll(void) { assert(0); }
 void int21_router_leave(void) { assert(router_attached); router_left = 1; }
 int int21_router_close(void) {
-    assert(router_attached && router_left && !connected);
+    assert(!connected && (w16_pm || (router_attached && router_left)));
     router_attached = 0; return 0;
 }
 void dos_init(void) { event("dos_init"); }
@@ -126,12 +134,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
                     '-fno-pie', '-no-pie', str(c), '-o', str(exe)], check=True)
 
-    def run(failure='', check=False, dll=True):
+    def run(failure='', check=False, dll=True, pm=False):
         args = [str(exe)] + (['-n'] if check else [])
         if dll:
             args += ['-l', 'PBRUSH=pbrush.dll']
         args += ['pbrush.exe']
         env = {**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0', 'FAIL_STAGE': failure}
+        env.pop('PM', None)
+        if pm: env['PM'] = '1'
         env.pop('CHECK_ONLY', None)
         if check:
             env['CHECK_ONLY'] = '1'
@@ -155,6 +165,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert events.index('free_exe') < events.index('thunk_done')
         if dll:
             assert events.index('free_dll') < events.index('thunk_done')
+
+    events = run(pm=True)
+    assert events.index('dll_load') < events.index('seal_dll') < events.index('bind')
+    assert events.index('exe_load') < events.index('seal_exe') < events.index('dll_init') < events.index('run')
+    for failure in ('seal_dll', 'seal_exe'):
+        events = run(failure, pm=True)
+        assert 'dll_init' not in events and 'run' not in events
+        assert events[-3:] == ['close', 'thunk_done', 'libc_exit:7']
+    assert not set(run(check=True, pm=True)) & {'seal_dll', 'seal_exe', 'run'}
 
     assert run('thunk_init') == ['thunk_init', 'libc_exit:1']
     events = run('metadata')

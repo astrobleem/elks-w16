@@ -261,8 +261,8 @@ int main(int argc, char **argv)
     path = argv[i];
 
     w16_pm_init();
-    if (w16_pm && !checkonly && (tasks || dllpath)) {
-        wlog("w16: protected-mode shared tasks and external DLLs are not supported\n");
+    if (w16_pm && !checkonly && tasks) {
+        wlog("w16: protected-mode shared tasks are not supported\n");
         exit(1);
     }
     if(tasks&&!checkonly) {
@@ -320,6 +320,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         if(!e && dll.heap<8192 && (u32)dll.heap_start+8192<=0xfff0UL) e=ne_reserve_library_heap(&dll,8192);
         if(!e) e=ne_check_imports(&dll);
         if(!e) e=ne_load(&dll);
+        /* The initializer and exported calls target the DLL's own selectors.
+         * Complete relocations before sealing, and never bind partially sealed code. */
+        if(!e && w16_pm && !checkonly) e=ne_pm_seal(&dll);
         if(!e) e=ne_bind_library(&m,dllindex,&dll);
     }
     if (!e) e = ne_check_imports(&m);
