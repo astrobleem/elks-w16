@@ -1649,6 +1649,7 @@ static void free_controls(u16 parent)
             if (wins[i].icon)
                 free(wins[i].icon);
             wins[i].icon = 0;
+            free(wins[i].extra); wins[i].extra = 0;
             if(wins[i].list){filelist_clear(wins[i].list);free(wins[i].list);wins[i].list=0;}
             wins[i].used = 0;
         }
@@ -2695,7 +2696,7 @@ static void paint_control(struct wnd *w)
     GR_SIZE tw = 0, th = 0, tb;
     char txt[100];
     int n = 0, x, y, k, kind = (int)(w->style & 0xF);
-    const char *s;
+    const char *s, *drawtxt = txt;
 
     for (s = w->title; *s && n < 99; s++) {      /* "&" marks a mnemonic; "&&" is a literal ampersand */
         if (*s == '&' && s[1] != '&')
@@ -2705,8 +2706,12 @@ static void paint_control(struct wnd *w)
         txt[n++] = *s;
     }
     txt[n] = 0;
+    if (w->ctl == CTL_STATIC && w->id == 0xFFFF && w->extra) {
+        drawtxt = (const char *)w->extra;
+        n = strlen(drawtxt);
+    }
     if (n)
-        gdi_text_size(txt, n, &tw, &th, &tb);
+        gdi_text_size(drawtxt, n, &tw, &th, &tb);
     if (w->style & WS_DISABLED)
         black = dark;
     gdi_usebg(0);
@@ -2743,9 +2748,9 @@ static void paint_control(struct wnd *w)
                 int end = n, brk = -1, j;
                 GR_SIZE lw;
                 for (j = st; j <= n; j++) {
-                    if (j < n && txt[j] != ' ')
+                    if (j < n && drawtxt[j] != ' ')
                         continue;
-                    gdi_text_size(txt + st, j - st, &lw, &th, &tb);
+                    gdi_text_size(drawtxt + st, j - st, &lw, &th, &tb);
                     if (lw > w->w && brk >= 0)
                         break;
                     brk = j;
@@ -2753,10 +2758,10 @@ static void paint_control(struct wnd *w)
                         break;
                 }
                 end = brk > st ? brk : n;
-                gdi_text_size(txt + st, end - st, &lw, &th, &tb);
+                gdi_text_size(drawtxt + st, end - st, &lw, &th, &tb);
                 x = kind == 1 ? (w->w - lw) / 2 : kind == 2 ? w->w - lw : 0;
-                GrText(f, gc, x < 0 ? 0 : x, row * font_h, txt + st, end - st, GR_TFASCII | GR_TFTOP);
-                for (st = end; st < n && txt[st] == ' '; st++)
+                GrText(f, gc, x < 0 ? 0 : x, row * font_h, drawtxt + st, end - st, GR_TFASCII | GR_TFTOP);
+                for (st = end; st < n && drawtxt[st] == ' '; st++)
                     ;
                 row++;
             }
@@ -2764,7 +2769,7 @@ static void paint_control(struct wnd *w)
         }
         x = kind == 1 ? (w->w - tw) / 2 : kind == 2 ? w->w - tw : 0;
         if (n)
-            GrText(f, gc, x < 0 ? 0 : x, 0, txt, n, GR_TFASCII | GR_TFTOP);
+            GrText(f, gc, x < 0 ? 0 : x, 0, drawtxt, n, GR_TFASCII | GR_TFTOP);
         break;
     case CTL_BUTTON:
         if (kind == BS_GROUPBOX) {
@@ -2843,6 +2848,12 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
              it->cls >= 0x80 && it->cls <= 0x85 ? names[it->cls - 0x80] : it->clsname);
     if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) > BS_RADIOBUTTON && BUTTON_TYPE(w) != BS_GROUPBOX)
         wlog("w16: button control %u style %lx drawn as a push button\n", it->id, (unsigned long)(it->style & 0xF));
+    /* Only the MessageBox body supplies text here. Keep long text separate
+       rather than increasing the storage for every ordinary window. */
+    if (text && w->ctl == CTL_STATIC && it->id == 0xFFFF && strlen(text) >= 100) {
+        w->extra = (u8 *) strdup(text);
+        if (!w->extra) { w->used = 0; return 0; }
+    }
     strncpy(w->title, text ? text : it->text, 100 - 1);
     if(w->ctl==CTL_LIST){w->list=calloc(1,sizeof(*w->list));if(!w->list){w->used=0;return 0;}w->list->selected=-1;}
     w->edit_limit=100-1;
@@ -3063,7 +3074,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
 /* MessageBox(hWndParent, lpText, lpCaption, wType) */
 u32 u_MessageBox(u16 ss, u16 ap)
 {
-    char text[100], caption[48];
+    char text[256], caption[48];
     if (AW(4))
         fstrncpy_in(caption, AW(4), AW(2), sizeof(caption));
     else
