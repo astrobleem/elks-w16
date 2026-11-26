@@ -260,6 +260,11 @@ int main(int argc, char **argv)
         usage();
     path = argv[i];
 
+    w16_pm_init();
+    if (w16_pm && !checkonly && (tasks || dllpath)) {
+        wlog("w16: protected-mode shared tasks and external DLLs are not supported\n");
+        exit(1);
+    }
     if(tasks&&!checkonly) {
         e=launch_prepare(task_image_sp());
         if(e){wlog("w16: %s rejected: %s\n",path,ne_errstr(e));launch_finish();exit(e);}
@@ -298,7 +303,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         /* Match check-only teardown: do not return through the ELKS CRT. */
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
-    if (!e && !checkonly) graphics_open = 1;
+    if (!e && !checkonly) { graphics_open = 1; w16_pm_graphics(1); }
 #ifdef W16_STARTUP_TRACE
     wlog("w16: GrOpen completed\n");
 #endif
@@ -319,11 +324,12 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     }
     if (!e) e = ne_check_imports(&m);
     if (!e) e = ne_load(&m);
+    if (!e && w16_pm && !checkonly) e = ne_pm_seal(&m);
     if (!e) e = task_setup(&m,path,argc,argv);
     if (e) {
         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
         ne_free(&m); ne_free(&dll);
-        if (graphics_open) GrClose();
+        if (graphics_open) { GrClose(); w16_pm_graphics(0); }
         w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
         launch_reply(launch_error(e));session_shutdown();launch_finish();exit(e);
@@ -342,6 +348,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if (user_init()) {
         ne_free(&m); ne_free(&dll);
         GrClose();
+        w16_pm_graphics(0);
         w16_thunk_done();
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
@@ -359,7 +366,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     signal(SIGINT, SIG_IGN);                 /* a handler cannot run while the program owns SS/DS */
     signal(SIGQUIT, SIG_IGN);
     signal(SIGTSTP, SIG_IGN);
-    if(launch_attach(m.dgroup)) {
+    if (w16_pm ? w16_pm_dos21(m.dgroup) : launch_attach(m.dgroup)) {
         wlog("w16: INT21 failed\n");launch_reply(8);code=1;goto finished;
     }
     vlog("w16: starting %s at %04x:%04x, SS:SP %04x:%04x\n", path, regs[1], regs[0], regs[2], regs[3]);
@@ -385,8 +392,10 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     code = w16_start16(regs);
 finished:
 
-    int21_router_leave();
+    if (w16_pm) w16_pm_dos21(0);
+    else int21_router_leave();
     user_shutdown();
+    w16_pm_graphics(0);
     kernel_shutdown();
     session_shutdown();
     {

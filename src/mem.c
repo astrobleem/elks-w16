@@ -6,10 +6,49 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#ifndef W16_HOST
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <linuxmt/mem.h>
+#endif
 #define W16_LOG_IMPLEMENTATION
 #include "w16.h"
 
 int opt_verbose, opt_trace, opt_debugport;
+#ifndef W16_HOST
+int w16_pm;
+static int pm_quiet_tty;
+void w16_pm_init(void)
+{
+    extern int W16_CDECL w16_is_pm(void);
+    w16_pm = w16_is_pm();
+}
+void w16_pm_graphics(int active)
+{
+    pm_quiet_tty = active && w16_pm && isatty(2);
+}
+/* Private prototype ioctl numbers; kernel header defines the same ABI. */
+static int pm_ioctl(unsigned cmd, void *arg)
+{
+    int rc, fd = open("/dev/kmem", O_RDONLY);
+    if (fd < 0) return -1;
+    rc = ioctl(fd, cmd, arg);
+    close(fd);
+    return rc;
+}
+int w16_pm_seal(u16 seg) { return pm_ioctl(0x5700, &seg); }
+int w16_pm_dos21(u16 stack)
+{
+    u16 route[3];
+    route[0] = stack;
+    route[1] = FOFF(w16_int21);
+    route[2] = FSEG(w16_int21);
+    return pm_ioctl(0x5701, route);
+}
+
+#else
+#define pm_quiet_tty 0
+#endif
 u8 w16_scratch[W16_SCRATCH];
 
 #ifdef W16_HOST
@@ -154,12 +193,12 @@ static void emit(void)
     if (opt_metrics) {                  /* -m: every log line carries its time since w16 started */
         char t[12];
         sprintf(t, "+%lu ", (unsigned long)(now_ms() - w16_t0));
-        write(2, t, strlen(t));
+        if (!pm_quiet_tty) write(2, t, strlen(t));
         if (opt_debugport)
             e9puts(t);
     }
 #endif
-    write(2, logbuf, strlen(logbuf));
+    if (!pm_quiet_tty) write(2, logbuf, strlen(logbuf));
 #ifdef W16_TRACE_SYNC
     sync(); /* diagnostic build: retain the last API line on an owned guest disk */
 #endif
@@ -207,7 +246,6 @@ void vlog(const char *fmt, ...)
 }
 
 #ifndef W16_HOST
-#include <linuxmt/mem.h>
 #include <sys/ioctl.h>
 #include <fcntl.h>
 /* Only conventional memory can hold our real-mode far segments. Do not count
