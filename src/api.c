@@ -64,6 +64,9 @@ u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
 u32 u_CopyRect(u16,u16),u_PtInRect(u16,u16),u_IntersectRect(u16,u16);
 u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
 u32 g_SetBitmapDimension(u16,u16);
+#if W16_PM_CLIP_QUERY
+u32 g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
+#endif
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 g_GetBkColor(u16,u16);
@@ -121,6 +124,10 @@ u32 u_ScrollWindow(u16,u16);
 u32 u_SetScrollRange(u16,u16),u_SetScrollPos(u16,u16),u_GetScrollPos(u16,u16),u_GetScrollRange(u16,u16);
 u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_ClientToScreen(u16, u16);
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
+#if W16_PM_TETRAVEX_USER
+u32 k_GetDOSEnvironment(u16,u16);
+u32 u_GetAsyncKeyState(u16,u16),u_IsZoomed(u16,u16),u_AppendMenu(u16,u16);
+#endif
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_PM_INDIRECT_BRUSH
@@ -159,6 +166,10 @@ const struct api W16_RO_FAR api_table[] = {
     { G,79,W16_RO_STRING("GetDCOrg"),2,0,H(g_GetDCOrg) },
     { G,82,W16_RO_STRING("GetObject"),8,0,H(g_GetObject) },
     { G,83,W16_RO_STRING("GetPixel"),6,0,H(g_GetPixel) },
+#if W16_PM_CLIP_QUERY
+    { G,77,W16_RO_STRING("GetClipBox"),6,0,H(g_GetClipBox) },
+    { G,104,W16_RO_STRING("RectVisible"),6,0,H(g_RectVisible) },
+#endif
     { G,100,W16_RO_STRING("LineDDA"),16,0,H(g_LineDDA) },
     { G,103,W16_RO_STRING("PtVisible"),6,0,H(g_PtVisible) },
     { G,148,W16_RO_STRING("SetBrushOrg"),6,0,H(g_SetBrushOrg) },
@@ -272,6 +283,12 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  92, W16_RO_STRING("SetDlgItemText"),    8, 0, H(u_SetDlgItemText) },
     { U, 107, W16_RO_STRING("DefWindowProc"),    10, 0, H(u_DefWindowProc) },
     { U, 106, W16_RO_STRING("GetKeyState"),       2, 0, H(u_GetKeyState) },
+#if W16_PM_TETRAVEX_USER
+    { K, 131, W16_RO_STRING("GetDOSEnvironment"), 0, 0, H(k_GetDOSEnvironment) },
+    { U, 249, W16_RO_STRING("GetAsyncKeyState"),  2, 0, H(u_GetAsyncKeyState) },
+    { U, 272, W16_RO_STRING("IsZoomed"),          2, 0, H(u_IsZoomed) },
+    { U, 411, W16_RO_STRING("AppendMenu"),       10, 0, H(u_AppendMenu) },
+#endif
     { U, 108, W16_RO_STRING("GetMessage"),       10, 0, H(u_GetMessage) },
     { U, 109, W16_RO_STRING("PeekMessage"),      12, 0, H(u_PeekMessage) },
     { U, 110, W16_RO_STRING("PostMessage"),      10, 0, H(u_PostMessage) },

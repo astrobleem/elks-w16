@@ -925,6 +925,51 @@ u32 u_ModifyMenu(u16 ss,u16 ap)
     return 1;
 }
 
+#if W16_PM_TETRAVEX_USER
+/* Append a literal string command or separator to a resource menu. Grow
+ * transactionally so existing submenu handles (indices) stay meaningful. */
+u32 u_AppendMenu(u16 ss,u16 ap)
+{
+ struct menu *mn,*next;
+ struct menu_item item;
+ u16 flags,off,seg,i,n,bytes;
+ int sub;
+ if(ap>0xfff6u)return 0;
+ flags=AW(6);off=AW(0);seg=AW(2);
+ if(flags&~(MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))return 0;
+ mn=menu_of(AW(8),&sub);
+ if(!mn||mn->idx==SYSMENU||mn->mdi_count||mn->t.n>=MENU_MAXITEMS)return 0;
+ memset(&item,0,sizeof(item));
+ item.parent=sub<0?0xff:(u8)sub;item.flags=flags;
+ if(!(flags&MF_SEPARATOR)){
+  if(!seg&&!off)return 0;
+  for(i=0;i<sizeof(item.text);i++){
+   if((u32)off+i>0xffffUL||((u32)seg<<4)+off+i>0xfffffUL)return 0;
+   item.text[i]=rd8(seg,off+i);
+   if(!item.text[i])break;
+  }
+  if(i==sizeof(item.text))return 0;
+  item.id=AW(4);
+ }
+ n=mn->t.n+1;
+ if(n>mn->capacity){
+  bytes=sizeof(*mn)+n*(sizeof(item)+6*sizeof(i16));
+  next=calloc(1,bytes);
+  if(!next)return 0;
+  *next=*mn;next->capacity=n;next->t.it=(struct menu_item*)(next+1);
+  memcpy(next->t.it,mn->t.it,mn->t.n*sizeof(item));
+  next->x0=(i16*)(next->t.it+n);next->x1=next->x0+n;
+  next->tw=next->x1+n;next->aw=next->tw+n;
+  next->mx=next->aw+n;next->mw=next->mx+n;
+  next->x0[0]=mn->x0[0];
+  menus[mn->idx]=next;free(mn);mn=next;
+ }
+ mn->t.it[mn->t.n]=item;mn->t.n=(u8)n;
+ measure(mn,mn->x0[0]);menu_changed(mn);
+ return 1;
+}
+#endif
+
 /* CheckMenuItem(hMenu, wIDCheckItem, wCheck): previous state, or -1 */
 u32 u_CheckMenuItem(u16 ss, u16 ap)
 {

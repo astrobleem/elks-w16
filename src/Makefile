@@ -126,6 +126,28 @@ $(BRUSH_OBJS) $(addprefix .ro/,$(BRUSH_OBJS)): ../build/.pm-indirect-brush
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_INDIRECT_BRUSH)"; then \
 	  printf '%s\n' '$(W16_PM_INDIRECT_BRUSH)' > $@.tmp && mv $@.tmp $@; fi
 
+# Exact visibility queries require the optional dynamic Nano-X query extension.
+W16_PM_CLIP_QUERY ?= 0
+CLIP_QUERY_OBJS := api.o gdi.o mapping.o
+$(CLIP_QUERY_OBJS) $(addprefix .ro/,$(CLIP_QUERY_OBJS)): CFLAGS += -DW16_PM_CLIP_QUERY=$(W16_PM_CLIP_QUERY)
+$(CLIP_QUERY_OBJS) $(addprefix .ro/,$(CLIP_QUERY_OBJS)): ../build/.pm-clip-query
+.PHONY: force-clip-query-config
+../build/.pm-clip-query: force-clip-query-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_CLIP_QUERY)"; then \
+	  printf '%s\n' '$(W16_PM_CLIP_QUERY)' > $@.tmp && mv $@.tmp $@; fi
+
+# Optional USER/KERNEL entries used by the original Pack 3 Tetravex.
+W16_PM_TETRAVEX_USER ?= 0
+TETRAVEX_USER_OBJS := api.o kernel.o user.o menu.o thunk.o
+$(TETRAVEX_USER_OBJS) $(addprefix .ro/,$(TETRAVEX_USER_OBJS)): CFLAGS += -DW16_PM_TETRAVEX_USER=$(W16_PM_TETRAVEX_USER)
+$(TETRAVEX_USER_OBJS) $(addprefix .ro/,$(TETRAVEX_USER_OBJS)): ../build/.pm-tetravex-user
+.PHONY: force-tetravex-user
+../build/.pm-tetravex-user: force-tetravex-user
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_TETRAVEX_USER)"; then \
+	  printf '%s\n' '$(W16_PM_TETRAVEX_USER)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

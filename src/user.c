@@ -2362,6 +2362,26 @@ u32 u_GetKeyState(u16 ss, u16 ap)
     return down ? 0x8000 : 0;
 }
 
+#if W16_PM_TETRAVEX_USER
+#ifndef GR_MODE_HAVE_CLIP_QUERY
+#error W16_PM_TETRAVEX_USER requires the matching raw Nano-X input query
+#endif
+u32 u_GetAsyncKeyState(u16 ss,u16 ap)
+{
+    static uint32_t seen;
+    /* The raw-keyboard backend supplies true current and transition state
+     * for the generic Shift key used by the game, not last message state. */
+    if(ap>0xfffeu||AW(0)!=0x10)return 0;
+    return (u16)GrQueryShift(gdi_gc,&seen);
+}
+u32 u_IsZoomed(u16 ss,u16 ap)
+{
+    struct wnd*w;
+    if(ap>0xfffeu||!(w=win_get(AW(0))))return 0;
+    return (w->style&WS_MAXIMIZE)!=0;
+}
+#endif
+
 u16 user_key_mods(void) { return key_mods; }
 
 /* TranslateMessage preserves ordinary/system character class and key context. */

@@ -252,6 +252,9 @@ void      menu_census(u16 *nmenus);
 
 /* frame dumps / readiness */
 void      paint_done(struct wnd *w);
+#if W16_PM_CLIP_QUERY
+int gdi_unmap_rect(struct dc*,int*,int*,int*,int*);
+#endif
 
 /* Resource bitmap/source-only memory DC support. */
 void registered_reset(void);

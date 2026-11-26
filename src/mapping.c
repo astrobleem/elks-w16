@@ -76,6 +76,17 @@ static int unmap_point(struct dc*d,int*x,int*y)
        !axis(*y,d->vy,d->wy,d->vey,d->wey,d->mapmode,&b))return 0;
     *x=a;*y=b;return 1;
 }
+#if W16_PM_CLIP_QUERY
+/* Clip queries use the device's exact bands; return their enclosing box in
+ * the caller's logical coordinate system, including reversed axes. */
+int gdi_unmap_rect(struct dc*d,int*l,int*t,int*r,int*b)
+{
+ int a=*l,y=*t,c=*r,z=*b;
+ if(!unmap_point(d,&a,&y)||!unmap_point(d,&c,&z))return 0;
+ *l=a<c?a:c;*r=a<c?c:a;*t=y<z?y:z;*b=y<z?z:y;
+ return 1;
+}
+#endif
 static u32 points(u16 ss,u16 ap,int inverse)
 {
     struct dc*d=dc_get(AW(6));u16 n=AW(0),off=AW(2),seg=AW(4),i;int x,y;

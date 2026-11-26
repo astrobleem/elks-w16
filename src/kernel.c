@@ -69,6 +69,13 @@ int task_setup(struct ne_module *m, const char *path, int argc, char **argv)
 }
 
 /* ---------------------------------------------------------------- KERNEL */
+#if W16_PM_TETRAVEX_USER
+u32 k_GetDOSEnvironment(u16 ss,u16 ap)
+{
+    (void)ss;(void)ap;
+    return w16_mod?(u32)w16_mod->envseg<<16:0;
+}
+#endif
 /* Set or clear the per-task movable-memory notification callback. Global
  * storage in this runtime is not compacted or implicitly discarded. */
 u32 k_GlobalNotify(u16 ss,u16 ap)

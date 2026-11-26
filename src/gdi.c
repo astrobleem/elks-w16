@@ -137,6 +137,50 @@ u32 g_SelectClipRgn(u16 ss,u16 ap)
 }
 #endif
 
+#if W16_PM_CLIP_QUERY
+#ifndef GR_MODE_HAVE_CLIP_QUERY
+#error W16_PM_CLIP_QUERY requires the matching Nano-X clipping query
+#endif
+/* The region engine owns window occlusion and application clip bands;
+ * BeginPaint additionally freezes a separate USER update clip for this DC. */
+static int window_clip_query(struct dc*d,int visible,int*l,int*t,int*r,int*b,GR_RECT*out)
+{
+ int dl,dt,dr,db;
+ bitmap_display_bounds(d,&dl,&dt,&dr,&db);
+ if(visible){
+  if(*l>dl)dl=*l;if(*t>dt)dt=*t;if(*r<dr)dr=*r;if(*b<db)db=*b;
+ }
+ return GrQueryClip(d->wid,d->gc,dl,dt,dr,db,out);
+}
+static int clip_guest_rect(u16 ss,u16 ap,struct dc**d,u16*seg,u16*off)
+{
+ if(ap>0xfffau)return 0;
+ *seg=AW(2);*off=AW(0);*d=dc_get(AW(4));
+ return *d&&*seg&&*off<=0xfff8u&&((u32)*seg<<4)+*off<=0xffff8UL;
+}
+u32 g_GetClipBox(u16 ss,u16 ap)
+{
+ struct dc*d;GR_RECT box;u16 seg,off;int l=0,t=0,r=0,b=0,kind;
+ if(!clip_guest_rect(ss,ap,&d,&seg,&off))return MWREGION_ERROR;
+ kind=window_clip_query(d,0,&l,&t,&r,&b,&box);
+ if(kind==MWREGION_ERROR)return kind;
+ if(kind!=MWREGION_NULL){
+  l=box.x;t=box.y;r=l+box.width;b=t+box.height;
+  if(!gdi_unmap_rect(d,&l,&t,&r,&b))return MWREGION_ERROR;
+ }
+ wr16(seg,off,l);wr16(seg,off+2,t);wr16(seg,off+4,r);wr16(seg,off+6,b);
+ return kind;
+}
+u32 g_RectVisible(u16 ss,u16 ap)
+{
+ struct dc*d;GR_RECT box;u16 seg,off;int l,t,r,b;
+ if(!clip_guest_rect(ss,ap,&d,&seg,&off))return 0;
+ l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
+ if(l>=r||t>=b||!gdi_map_rect(d,&l,&t,&r,&b))return 0;
+ return window_clip_query(d,1,&l,&t,&r,&b,&box)>=MWREGION_SIMPLE;
+}
+#endif
+
 GR_GC_ID gdi_gc;
 
 #define PS_NULL 5
