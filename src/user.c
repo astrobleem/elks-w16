@@ -3083,6 +3083,12 @@ u32 u_DialogBox(u16 ss, u16 ap)
     k = dlg_parse(res, len, &dtmpl);
     free(res);
     if (k) {
+#if W16_PM_SCREEN_REGION
+        if (!name[0]) {
+            wlog("w16: DialogBox: dialog template #%u is malformed or has more than %d controls\n", id, DLG_MAXITEMS);
+            return 0xFFFF;
+        }
+#endif
         wlog("w16: DialogBox: dialog template %s is malformed or has more than %d controls\n", name, DLG_MAXITEMS);
         return 0xFFFF;
     }

@@ -104,6 +104,17 @@ api.o user.o .ro/api.o .ro/user.o: ../build/.pm-validate-rect
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_VALIDATE_RECT)"; then \
 	  printf '%s\n' '$(W16_PM_VALIDATE_RECT)' > $@.tmp && mv $@.tmp $@; fi
 
+# Screen regions require the matching opt-in VGA Nano-X build.
+W16_PM_SCREEN_REGION ?= 0
+REGION_OBJS := gdi.o api.o bitmap.o dlgtmpl.o user.o dib.o
+$(REGION_OBJS) $(addprefix .ro/,$(REGION_OBJS)): CFLAGS += -DW16_PM_SCREEN_REGION=$(W16_PM_SCREEN_REGION)
+$(REGION_OBJS) $(addprefix .ro/,$(REGION_OBJS)): ../build/.pm-screen-region
+.PHONY: force-screen-region-config
+../build/.pm-screen-region: force-screen-region-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_SCREEN_REGION)"; then \
+	  printf '%s\n' '$(W16_PM_SCREEN_REGION)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

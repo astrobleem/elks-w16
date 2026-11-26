@@ -8,13 +8,45 @@ static u32 length;
 static int fail, calls;
 static int reader(void *ctx,u32 off,void *dst,u16 n)
 {
-    (void)ctx; assert(n<=40); calls++;
+    (void)ctx; assert(n<=128); calls++;
     if (calls==fail) return 0;
     assert(off<=length && n<=length-off);
     memcpy(dst,data+off,n); return 1;
 }
 static void put(u16 off,u32 v,u16 n)
 { while(n--) { data[off++]=(u8)v; v>>=8; } }
+#if W16_PM_SCREEN_REGION
+static void rle_span(void *out,u16 x,u16 y,const u8 *p,u16 n)
+{
+    u8 (*rows)[9]=out;u16 i;
+    assert(y<3 && x+n<=9);
+    for(i=0;i<n;i++)rows[y][x+i]=(i&1)?p[i/2]&15:p[i/2]>>4;
+}
+static void verify_rle(void)
+{
+    static const u8 stream[]={
+        3,0x12,0,5,0x34,0x56,0x70,0,1,0x80,0,0,
+        0,2,2,0,3,0xab,0,0,
+        0,4,0xc1,0xd2,0,1
+    };
+    static const u8 expect[3][9]={
+        {12,1,13,2,0,0,0,0,0}, {0,0,10,11,10,0,0,0,0}, {1,2,1,3,4,5,6,7,8}
+    };
+    struct dib_info d;u8 rows[3][9]={{0}};
+    memset(data,0,104);put(0,40,4);put(4,9,4);put(8,3,4);
+    put(12,1,2);put(14,4,2);put(16,2,4);put(20,sizeof(stream),4);
+    memcpy(data+104,stream,sizeof(stream));length=104+sizeof(stream);
+    assert(!dib_open(&d,reader,0,length));
+    assert(dib_rle4_open(&d,reader,0,length));
+    calls=0;fail=1;assert(!dib_rle4_decode(&d,reader,0,rle_span,rows));fail=0;
+    assert(dib_rle4_decode(&d,reader,0,rle_span,rows));
+    assert(!memcmp(rows,expect,sizeof(rows)));
+    d.length--;assert(!dib_rle4_decode(&d,reader,0,rle_span,rows));d.length++;
+    data[104]=10;assert(!dib_rle4_decode(&d,reader,0,rle_span,rows));
+    data[104]=3;d.colors=10;assert(!dib_rle4_decode(&d,reader,0,rle_span,rows));
+    put(20,sizeof(stream)+1,4);assert(!dib_rle4_open(&d,reader,0,length));
+}
+#endif
 static void verify(void)
 {
     struct dib_info d;
@@ -59,5 +91,8 @@ int main(int argc,char **argv)
         length=fread(data,1,sizeof(data),f); assert(!ferror(f)&&feof(f)); fclose(f);
         verify();
     }
+#if W16_PM_SCREEN_REGION
+    verify_rle();
+#endif
     puts("DIB synthetic and resource pixel checks passed"); return 0;
 }

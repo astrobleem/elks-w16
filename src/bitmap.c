@@ -342,12 +342,34 @@ u32 bitmap_setcolor(u16 h,u32 rgb,int bk)
 }
 struct resource {struct ne_module *owner;u32 off;u16 len;};
 static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;if(off>r->len||n>r->len-off||r->off+off<r->off)return 0;return ne_read(r->owner,r->off+off,dst,n)==0;}
+#if W16_PM_SCREEN_REGION
+static void bitmap_rle4_span(void *out,u16 x,u16 y,const u8 *packed,u16 n)
+{
+ struct bitmap*b=out;
+ u16 j;
+ if(!(x&1)) {
+  bitmap_write(b,(u32)y*b->stride+(x>>1),packed,n>>1);
+  if(n&1)bitmap_put(b,x+n-1,y,packed[n>>1]>>4);
+ } else for(j=0;j<n;j++)bitmap_put(b,x+j,y,(j&1)?packed[j>>1]&15:packed[j>>1]>>4);
+}
+#endif
 u32 u_LoadBitmap(u16 ss,u16 ap)
 {
  struct resource r;struct dib_info d;char name[34];u16 id,x,y,n,j,bpp;u8 pixels[32];int i;
+#if W16_PM_SCREEN_REGION
+ int rle=0;
+#endif
  if(!(r.owner=w16_instance(AW(4))))return 0;
  res_name(AW(0),AW(2),name,&id);
+#if W16_PM_SCREEN_REGION
+ if(ne_res_find(r.owner,2,name[0]?name:0,id,&r.off,&r.len))return 0;
+ if(!dib_open(&d,read_bitmap,&r,r.len)) {
+  if(!w16_pm||!dib_rle4_open(&d,read_bitmap,&r,r.len))return 0;
+  rle=1;
+ }
+#else
  if(ne_res_find(r.owner,2,name[0]?name:0,id,&r.off,&r.len)||!dib_open(&d,read_bitmap,&r,r.len))return 0;
+#endif
  bpp=d.bpp;
  if(bpp==1){
   int black0=!d.palette[0].r&&!d.palette[0].g&&!d.palette[0].b;
@@ -358,6 +380,12 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
  }
  i=allocate_bitmap(d.width,d.height,bpp);if(i<0)return 0;
  memcpy(BITMAP(i).palette,d.palette,d.colors*sizeof(d.palette[0]));
+#if W16_PM_SCREEN_REGION
+ if(rle) {
+  if(!dib_rle4_decode(&d,read_bitmap,&r,bitmap_rle4_span,&BITMAP(i))){release_bitmap(i);return 0;}
+  return BBASE+2*i;
+ }
+#endif
  for(y=0;y<d.height;y++)for(x=0;x<d.width;x+=n){
   n=d.width-x;if(n>32)n=32;if(!dib_read_indices(&d,read_bitmap,&r,x,y,pixels,n)){release_bitmap(i);return 0;}
   for(j=0;j<n;j++)bitmap_put(&BITMAP(i),x+j,y,pixels[j]);
@@ -540,7 +568,11 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
  GR_GC_INFO old;int left=0,top=0;
  if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL
 #if W16_PM_SRCPAINT
-    &&(rop!=0x00ee0086UL||dm<0||m<0)
+    &&(rop!=0x00ee0086UL||m<0
+#if !W16_PM_SCREEN_REGION
+       ||dm<0
+#endif
+      )
 #endif
     )||w<=0||h<=0)return 0;
  {
@@ -585,7 +617,12 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
  GrGetGCInfo(d->gc,&old);
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
+#if W16_PM_SCREEN_REGION && W16_PM_SRCPAINT
+ if(rop==0x00ee0086UL&&!(old.mode&GR_MODE_HAVE_SCREEN_OR))return 0;
+ GrSetGCMode(d->gc,rop==0x00ee0086UL?GR_MODE_OR:rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+#else
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+#endif
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
   for(end=col+1;end<w&&bitmap_index(s,sx+end,sy+row)==bit;end++);

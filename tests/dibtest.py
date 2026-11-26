@@ -5,7 +5,7 @@ root = pathlib.Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as td:
     td = pathlib.Path(td)
     exe = td / 'dibtest'
-    subprocess.run(['cc', '-DW16_HOST', '-std=c99', '-Wall', '-Wextra', '-Werror',
+    subprocess.run(['cc', '-DW16_HOST', '-DW16_PM_SCREEN_REGION=1', '-std=c99', '-Wall', '-Wextra', '-Werror',
                     '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-no-pie',
                     '-I'+str(root/'src'), str(root/'src/dib.c'),
                     str(root/'tests/dib_test.c'), '-o', str(exe)], check=True)

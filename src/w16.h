@@ -217,7 +217,13 @@ int  ne_load_string(struct ne_module *m, u16 id, char *out, u16 max);   /* STRIN
 int  ne_res_find_t(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len);
 
 /* dialog templates (Windows 3.x DLGTEMPLATE) */
+#if W16_PM_SCREEN_REGION
+/* WEPUTIL's level/flooz dialog has 30 controls; with its owner and
+ * the dialog itself it fits the existing 32-window table. */
+#define DLG_MAXITEMS 30
+#else
 #define DLG_MAXITEMS 24
+#endif
 struct dlg_item {
     i16  x, y, cx, cy;
     u16  id;

@@ -10,6 +10,13 @@ struct dib_info {
 /* Return nonzero only after reading all n bytes. */
 typedef int (*dib_reader)(void *ctx, u32 off, void *dst, u16 n);
 int dib_open(struct dib_info *d, dib_reader read, void *ctx, u32 length);
+#if W16_PM_SCREEN_REGION
+int dib_rle4_open(struct dib_info *d, dib_reader read, void *ctx, u32 length);
+typedef void (*dib_rle4_span)(void *out, u16 x, u16 y, const u8 *packed, u16 count);
+/* Emit bottom-up RLE4 as top-down spans; skipped pixels remain untouched. */
+int dib_rle4_decode(const struct dib_info *d, dib_reader read, void *ctx,
+                    dib_rle4_span span, void *out);
+#endif
 /* Icon/cursor DIBs store twice the visible height; XOR data precedes a
  * monochrome AND plane. No hotspot prefix is included in this view. */
 int dib_icon_open(struct dib_info *d,dib_reader read,void *ctx,u32 length,u32 *and_pixels);

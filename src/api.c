@@ -48,6 +48,9 @@ u32 u_GetDesktopHwnd(u16,u16);
 #if W16_PM_VALIDATE_RECT
 u32 u_ValidateRect(u16,u16);
 #endif
+#if W16_PM_SCREEN_REGION
+u32 g_ExcludeClipRect(u16,u16),g_IntersectClipRect(u16,u16),g_SelectClipRgn(u16,u16),g_CreateFont(u16,u16);
+#endif
 u32 u_InitApp(u16, u16), u_PostQuitMessage(u16, u16), u_GetClientRect(u16, u16), u_BeginPaint(u16, u16);
 u32 u_OpenIcon(u16, u16), u_EndPaint(u16, u16), u_CreateWindow(u16, u16), u_ShowWindow(u16, u16), u_DestroyWindow(u16, u16);
 u32 u_RegisterClass(u16, u16), u_DefWindowProc(u16, u16), u_GetMessage(u16, u16), u_TranslateMessage(u16, u16);
@@ -337,14 +340,24 @@ const struct api W16_RO_FAR api_table[] = {
     { G,12,W16_RO_STRING("SetWindowExt"),6,0,H(g_SetWindowExt) },
     { G,13,W16_RO_STRING("SetViewportOrg"),6,0,H(g_SetViewportOrg) },
     { G,14,W16_RO_STRING("SetViewportExt"),6,0,H(g_SetViewportExt) },
+#if W16_PM_SCREEN_REGION
+    { G,  21, W16_RO_STRING("ExcludeClipRect"),   10, 0, H(g_ExcludeClipRect) },
+    { G,  22, W16_RO_STRING("IntersectClipRect"),  10, 0, H(g_IntersectClipRect) },
+    { G,  56, W16_RO_STRING("CreateFont"),         30, 0, H(g_CreateFont) },
+#else
     { G,  21, W16_RO_STRING("EXCLUDECLIPRECT"), 0, API_MISSING, 0 },
+#endif
     { G,  28, W16_RO_STRING("RoundRect"), 14, 0, H(g_RoundRect) },
     { G, 30, W16_RO_STRING("SaveDC"), 2, 0, H(g_SaveDC) },
     { G,  36, W16_RO_STRING("Polygon"), 8, 0, H(g_Polygon) },
     { G,  37, W16_RO_STRING("Polyline"), 8, 0, H(g_Polyline) },
     { G,  38, W16_RO_STRING("ESCAPE"), 0, API_MISSING, 0 },
     { G, 39, W16_RO_STRING("RestoreDC"), 4, 0, H(g_RestoreDC) },
+#if W16_PM_SCREEN_REGION
+    { G,  44, W16_RO_STRING("SelectClipRgn"), 4, 0, H(g_SelectClipRgn) },
+#else
     { G,  44, W16_RO_STRING("SELECTCLIPRGN"), 0, API_MISSING, 0 },
+#endif
     { G,  58, W16_RO_STRING("CREATEHATCHBRUSH"), 0, API_MISSING, 0 },
     { G,  63, W16_RO_STRING("CREATEPOLYGONRGN"), 0, API_MISSING, 0 },
     { G,  64, W16_RO_STRING("CREATERECTRGN"), 0, API_MISSING, 0 },

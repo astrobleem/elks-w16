@@ -40,6 +40,99 @@ static struct dc *dc_saved[MAXDC];
 static struct dc dc_saved[MAXDC][DC_SAVE_DEPTH];
 #endif
 static u8 dc_saved_count[MAXDC];
+#if W16_PM_SCREEN_REGION
+#ifndef GR_MODE_HAVE_SCREEN_REGION
+#error W16_PM_SCREEN_REGION requires a matching Nano-X region build
+#endif
+/* A saved DC retains the immutable server region until it is discarded.
+ * All arrays are small, and the server allocates no region for default DCs. */
+static GR_REGION_ID clip_live[MAXDC],clip_saved[MAXDC][DC_SAVE_DEPTH];
+
+static void clip_drop(GR_REGION_ID region)
+{
+ int i,j;
+ if(!region)return;
+ for(i=0;i<MAXDC;i++){
+  if(clip_live[i]==region)return;
+  for(j=0;j<DC_SAVE_DEPTH;j++)if(clip_saved[i][j]==region)return;
+ }
+ GrDestroyRegion(region);
+}
+static void clip_discard_saved(int i,int n)
+{
+ GR_REGION_ID old;
+ int j;
+ for(j=n;j<DC_SAVE_DEPTH;j++){
+  old=clip_saved[i][j];clip_saved[i][j]=0;clip_drop(old);
+ }
+}
+static void clip_set(struct dc*d,int i,GR_REGION_ID region)
+{
+ GR_REGION_ID old=clip_live[i];
+ if(old==region)return;
+ GrSetGCRegion(d->gc,region);
+ clip_live[i]=region;
+ clip_drop(old);
+}
+static int clip_ready(struct dc*d)
+{
+ GR_GC_INFO info;
+ memset(&info,0,sizeof info);GrGetGCInfo(d->gc,&info);
+ return (info.mode&GR_MODE_HAVE_SCREEN_REGION)!=0;
+}
+static GR_REGION_ID clip_rect(int l,int t,int r,int b)
+{
+ GR_REGION_ID out=GrNewRegion();
+ if(out&&l<r&&t<b){
+  GR_RECT q;
+  q.x=l;q.y=t;q.width=r-l;q.height=b-t;GrUnionRectWithRegion(out,&q);
+ }
+ return out;
+}
+static u32 clip_api(u16 ss,u16 ap,int exclude)
+{
+ struct dc*d;
+ GR_REGION_ID old=0,operand=0,result=0,base=0;
+ GR_RECT box;
+ int l,t,r,b,i,kind=0;
+ if(ap>0xfff6u || !(d=dc_get(AW(8))) || !clip_ready(d))return 0;
+ l=(i16)AW(6);t=(i16)AW(4);r=(i16)AW(2);b=(i16)AW(0);
+ if(l>=r||t>=b){l=t=r=b=0;}
+ else if(!gdi_map_rect(d,&l,&t,&r,&b))return 0;
+ i=(d->hdc-HDC_BASE)>>1;
+ old=clip_live[i];
+ if(!old){
+  if(d->w)base=clip_rect(0,0,d->w->cw,d->w->ch);
+  else{GR_SCREEN_INFO si;GrGetScreenInfo(&si);base=clip_rect(0,0,si.cols,si.rows);}
+  old=base;
+ }
+ if(!old || !(operand=clip_rect(l,t,r,b)) || !(result=GrNewRegion()))goto done;
+ if(exclude)GrSubtractRegion(result,old,operand);
+ else GrIntersectRegion(result,old,operand);
+ kind=GrGetRegionBox(result,&box);
+ if(kind>=1&&kind<=3){clip_set(d,i,result);result=0;}
+ else kind=0;
+ done:
+ if(base)GrDestroyRegion(base);
+ if(operand)GrDestroyRegion(operand);
+ if(result)GrDestroyRegion(result);
+ if(opt_trace)wlog("w16: screen clip %s dc=%04x %d,%d..%d,%d result %d\n",
+                    exclude?"exclude":"intersect",d->hdc,l,t,r,b,kind);
+ return kind;
+}
+u32 g_ExcludeClipRect(u16 ss,u16 ap){return clip_api(ss,ap,1);}
+u32 g_IntersectClipRect(u16 ss,u16 ap){return clip_api(ss,ap,0);}
+u32 g_SelectClipRgn(u16 ss,u16 ap)
+{
+ struct dc*d;
+ /* Null removes an application clip while preserving the server's
+  * visible window clip. Win16 region handles are not server IDs. */
+ if(ap>0xfffcu||AW(0)||!(d=dc_get(AW(2)))||!clip_ready(d))return 0;
+ clip_set(d,(d->hdc-HDC_BASE)>>1,0);
+ return 2;
+}
+#endif
+
 GR_GC_ID gdi_gc;
 
 #define PS_NULL 5
@@ -238,6 +331,10 @@ void gdi_shutdown(void)
     bitmap_shutdown();
     palette_shutdown();
     for (i = 0; i < MAXDC; i++) {
+#if W16_PM_SCREEN_REGION
+        if(clip_live[i])clip_set(&dcs[i],i,0);
+        clip_discard_saved(i,0);
+#endif
         dcs[i].used = 0;
         dc_saved_count[i] = 0;
 #ifdef W16_LAZY_UI
@@ -296,6 +393,10 @@ void dc_release(u16 hdc)
     struct dc *d = dc_get(hdc);
     if (!d)
         return;
+#if W16_PM_SCREEN_REGION
+    clip_set(d,(hdc-HDC_BASE)>>1,0);
+    clip_discard_saved((hdc-HDC_BASE)>>1,0);
+#endif
     if (nocache) {
         GrDestroyGC(d->gc);
         GS(d)->gc = 0;
@@ -325,6 +426,9 @@ u32 g_SaveDC(u16 ss,u16 ap)
 #ifdef W16_LAZY_UI
     if(!dc_saved[i] && !(dc_saved[i]=calloc(DC_SAVE_DEPTH,sizeof(*dc_saved[i]))))return 0;
 #endif
+#if W16_PM_SCREEN_REGION
+    clip_saved[i][n]=clip_live[i];
+#endif
     dc_saved[i][n]=*d;dc_saved_count[i]++;return n+1;
 }
 u32 g_RestoreDC(u16 ss,u16 ap)
@@ -335,6 +439,10 @@ u32 g_RestoreDC(u16 ss,u16 ap)
     target=level<0?(long)n+level:(long)level-1;
     if(!level||target<0||target>=n)return 0;
     *d=dc_saved[i][target];dc_saved_count[i]=target;
+#if W16_PM_SCREEN_REGION
+    clip_set(d,i,clip_saved[i][target]);
+    clip_discard_saved(i,target);
+#endif
 #ifdef W16_LAZY_UI
     if(!target){free(dc_saved[i]);dc_saved[i]=0;}
 #endif
@@ -1104,6 +1212,17 @@ u32 g_CreateFontIndirect(u16 ss, u16 ap)
          weight, fm_h);
     return obj_new(OBJ_FONT, 0, (u16)h, weight);
 }
+
+#if W16_PM_SCREEN_REGION
+/* Direct wrapper for the same font-object model as CreateFontIndirect.
+ * The renderer only has its system face; reject transformations it
+ * cannot honor rather than putting glyphs at the wrong coordinates. */
+u32 g_CreateFont(u16 ss,u16 ap)
+{
+ if(ap>0xffe2u||AW(26)||AW(24)||AW(22)||AW(18)||AW(16)||AW(14))return 0;
+ return obj_new(OBJ_FONT,0,AW(28),AW(20));
+}
+#endif
 
 /* AddFontResource(lpFilename) / RemoveFontResource(lpFilename): font files are not loaded */
 u32 g_AddFontResource(u16 ss, u16 ap)
