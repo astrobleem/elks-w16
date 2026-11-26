@@ -10,7 +10,7 @@ Tandy and PCjr target 320×200 with 16 colours; their captures are displayed at 
 
 [![A long Win16 message wraps across three lines above two buttons](screenshots/messagebox-long-cga-320-qemu.png)](screenshots/messagebox-long-cga-320-qemu.png)
 
-**QEMU · real-mode ELKS · four-colour CGA.** The long message wraps without losing its final words. No and the following short dialog’s OK returned the expected results. The framebuffer capture is displayed at twice its native size.
+**QEMU · real-mode ELKS · four-colour CGA.** The long message wraps without losing its final words. No and the following short dialog’s OK returned the expected results. The framebuffer capture is displayed at twice its native size. The same launch path also opened the [original Windows 3.0 version dialog](screenshots/winver-cga-320-qemu.png); clicking OK closed it and returned to ELKS.
 
 ## Windows Entertainment Pack
 
