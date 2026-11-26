@@ -283,14 +283,14 @@ u32 bitmap_setcolor(u16 h,u32 rgb,int bk)
  int m=di(h);u32 old;if(m<0||(rgb&0xff000000UL))return 0xffffffffUL;
  old=bk?memory[m].bkcolor:memory[m].textcolor;if(bk)memory[m].bkcolor=rgb;else memory[m].textcolor=rgb;return old;
 }
-struct resource {u32 off;u16 len;};
-static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;if(off>r->len||n>r->len-off||r->off+off<r->off)return 0;return ne_read(w16_mod,r->off+off,dst,n)==0;}
+struct resource {struct ne_module *owner;u32 off;u16 len;};
+static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;if(off>r->len||n>r->len-off||r->off+off<r->off)return 0;return ne_read(r->owner,r->off+off,dst,n)==0;}
 u32 u_LoadBitmap(u16 ss,u16 ap)
 {
  struct resource r;struct dib_info d;char name[34];u16 id,x,y,n,j,bpp;u8 pixels[32];int i;
- if(!w16_mod||AW(4)!=w16_mod->dgroup)return 0;
+ if(!(r.owner=w16_instance(AW(4))))return 0;
  res_name(AW(0),AW(2),name,&id);
- if(ne_res_find(w16_mod,2,name[0]?name:0,id,&r.off,&r.len)||!dib_open(&d,read_bitmap,&r,r.len))return 0;
+ if(ne_res_find(r.owner,2,name[0]?name:0,id,&r.off,&r.len)||!dib_open(&d,read_bitmap,&r,r.len))return 0;
  bpp=d.bpp;
  if(bpp==1){
   int black0=!d.palette[0].r&&!d.palette[0].g&&!d.palette[0].b;

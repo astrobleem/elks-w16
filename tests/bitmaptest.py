@@ -22,7 +22,9 @@ typedef u16 GR_BITMAP;
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
 struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
-struct module{u16 dgroup;}mod={5};static struct module*w16_mod=&mod;
+struct ne_module{u16 dgroup;}mod={5},lib={6};static struct ne_module*w16_mod=&mod;
+static struct ne_module*expected_owner=&mod;
+static struct ne_module*w16_instance(u16 ds){return ds==5?w16_mod:ds==6?&lib:NULL;}
 static u16 args[14];
 #define AW(n) args[(n)/2]
 #define AL(n) ((u32)AW(n)|((u32)AW((n)+2)<<16))
@@ -76,8 +78,9 @@ static int palette_entry(u16 h,u16 index,u8*out){
 }
 static int rgb_to_gr(u32 c){return c;}
 static void res_name(u16 a,u16 b,char*n,u16*i){n[0]=0;*i=1;}
-static int ne_res_find(struct module*m,int t,char*n,u16 id,u32*o,u16*l){*o=0;*l=length;return 0;}
-static int ne_read(struct module*m,u32 o,void*p,u16 n){
+static int ne_res_find(struct ne_module*m,int t,char*n,u16 id,u32*o,u16*l){assert(m==expected_owner);*o=0;*l=length;return 0;}
+static int ne_read(struct ne_module*m,u32 o,void*p,u16 n){
+ assert(m==expected_owner);
  if(++readcount==readfail)return -1;
  if(o+n>length)return -1;memcpy(p,resource+o,n);return 0;
 }
@@ -675,6 +678,9 @@ int main(int argc,char**argv){
  stretch_tests();
  int widths[]={1,7,8,9,15,16,17,31,32,33,71},k,x,y,n;
  u16 b,d,e;
+ setup(8,8,1);expected_owner=&lib;args[2]=6;
+ b=u_LoadBitmap(0,0);assert(b&&bitmap_delete(b)==1);
+ args[2]=7;assert(!u_LoadBitmap(0,0));expected_owner=&mod;
  native_palette.count=16;for(k=0;k<16;k++){native_palette.palette[k].r=k*13;native_palette.palette[k].g=k*7;native_palette.palette[k].b=k*17;}
  for(k=0;k<11;k++){
  setup(widths[k],96,1);b=load();assert(b==BBASE&&seglive&&!pixlive);
@@ -803,7 +809,12 @@ int main(int argc,char**argv){
  setup(1,1,1);d=dcnew();
  assert(!compatible(0,1,1)&&!compatible(123,1,1));
  assert(!compatible(9,-1,1)&&!compatible(9,1,-1));
- assert(!compatible(9,641,1)&&!compatible(9,1,481));
+ /* An offscreen bitmap may exceed the screen dimensions (SkiFree's atlas).
+  * The independent per-axis and total bank limits still apply. */
+ b=compatible(9,641,1);assert(b&&bitmap_delete(b)==1);
+ b=compatible(9,1,481);assert(b&&bitmap_delete(b)==1);
+ assert(!compatible(9,4097,1)&&!compatible(9,1,4097));
+ assert(!compatible(9,4096,4096));
  b=compatible(9,640,52);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(d,640,205);assert(b);assert(bitmap_delete(b)==1);
  clean();

@@ -2634,24 +2634,29 @@ static long dbx_num, dbx_den, dby_num, dby_den;
 #define DX(v) ((int)((long)(v) * dbx_num / dbx_den))
 #define DY(v) ((int)((long)(v) * dby_num / dby_den))
 
-u8 *res_load(u16 type, const char *name, u16 id, u16 *len)
+static u8 *res_load_from(struct ne_module *module, u16 type, const char *name, u16 id, u16 *len)
 {
     u32 off;
     u16 n;
     u8 *p;
-    if (ne_res_find(w16_mod, type, name && name[0] ? name : 0, id, &off, &n))
+    if (!module || ne_res_find(module, type, name && name[0] ? name : 0, id, &off, &n))
         return 0;
     if (n > 4096)
         n = 4096;
     p = malloc(n);
     if (!p)
         return 0;
-    if (ne_read(w16_mod, off, p, n)) {
+    if (ne_read(module, off, p, n)) {
         free(p);
         return 0;
     }
     *len = n;
     return p;
+}
+
+u8 *res_load(u16 type, const char *name, u16 id, u16 *len)
+{
+    return res_load_from(w16_mod, type, name, id, len);
 }
 
 /* GROUP_ICON -> the image best suited to a 16-colour screen: 32x32 at 4 bits, then 1 bit */
@@ -3028,7 +3033,7 @@ u32 u_DialogBox(u16 ss, u16 ap)
     u8 *res;
 
     res_name(noff, nseg, name, &id);
-    res = res_load(RT_DIALOG, name, id, &len);
+    res = res_load_from(hinst ? w16_instance(hinst) : w16_mod, RT_DIALOG, name, id, &len);
     if (!res) {
         wlog("w16: DialogBox: dialog resource %s%s not found\n", name[0] ? name : "#", name[0] ? "" : "(ordinal)");
         return 0xFFFF;
