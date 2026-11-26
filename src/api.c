@@ -62,6 +62,9 @@ u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 g_GetBkColor(u16,u16);
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
+#if W16_PM_ARC
+u32 g_Arc(u16,u16),g_GetViewportOrg(u16,u16);
+#endif
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
@@ -288,6 +291,10 @@ const struct api W16_RO_FAR api_table[] = {
     { G,   9, W16_RO_STRING("SetTextColor"),      6, 0, H(g_SetTextColor) },
     { G,  19, W16_RO_STRING("LineTo"),            6, 0, H(g_LineTo) },
     { G,  20, W16_RO_STRING("MoveTo"),            6, 0, H(g_MoveTo) },
+#if W16_PM_ARC
+    { G,  23, W16_RO_STRING("Arc"),              18, 0, H(g_Arc) },
+    { G,  95, W16_RO_STRING("GetViewportOrg"),    2, 0, H(g_GetViewportOrg) },
+#endif
     { G,  24, W16_RO_STRING("Ellipse"),          10, 0, H(g_Ellipse) },
     { G,  27, W16_RO_STRING("Rectangle"),        10, 0, H(g_Rectangle) },
     { G,  29, W16_RO_STRING("PatBlt"),           14, 0, H(g_PatBlt) },

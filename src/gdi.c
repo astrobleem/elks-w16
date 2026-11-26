@@ -15,6 +15,9 @@
 #include "wapi.h"
 #include "polygon.h"
 #include "dib.h"
+#if W16_PM_ARC
+#include "bitmap_priv.h"
+#endif
 
 #define OBJ_PEN   1
 #define OBJ_BRUSH 2
@@ -697,6 +700,38 @@ u32 g_Rectangle(u16 ss, u16 ap)
         GrRect(d->wid, d->gc, l, t, r - l, b - t);
     return 1;
 }
+
+#if W16_PM_ARC
+int bitmap_arc(u16,struct poly_point *,u32);
+
+u32 g_Arc(u16 ss,u16 ap)
+{
+ struct poly_point p[4];
+ struct dc*d;
+ struct gobj*pen;
+ struct polygon_screen out;
+ u16 h;
+ int i,l,t,r,b,width,height;
+ if(ap>0xffeeu)return 0;
+ h=AW(16);d=dc_get(h);
+ pen=obj_get(d?d->pen:bitmap_object(h,OBJ_PEN,0));
+ if(!pen||pen->type!=OBJ_PEN)return 0;
+ if(pen->null)return 1;
+ if((pen->style!=0&&pen->style!=6)||pen->width>1)return 0;
+ for(i=0;i<4;i++){p[i].x=(i16)AW(14-4*i);p[i].y=(i16)AW(12-4*i);}
+ if(opt_trace)wlog("w16: Arc dc=%04x box %d,%d..%d,%d, rays %d,%d to %d,%d\n",
+                    h,p[0].x,p[0].y,p[1].x,p[1].y,p[2].x,p[2].y,p[3].x,p[3].y);
+ if(!d)return bitmap_arc(h,p,pen->color);
+ /* A reflected mapping reverses the physically visible CCW sweep. */
+ if(d->mapmode!=1)return 0;
+ for(i=0;i<4;i++)if(!gdi_map_point(d,&p[i].x,&p[i].y))return 0;
+ if(d->w){width=d->w->cw;height=d->w->ch;}
+ else{GR_SCREEN_INFO si;GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
+ bitmap_display_bounds(d,&l,&t,&r,&b);
+ out.d=d;out.pen=rgb_to_gr(pen->color);out.brush=0;
+ return arc_raster(p,width,height,l,t,r,b,polygon_screen_span,&out);
+}
+#endif
 
 /* Solid hairline Ellipse and RoundRect share the same memory/display raster. */
 u32 g_Ellipse(u16 ss,u16 ap)

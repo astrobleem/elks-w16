@@ -7,4 +7,6 @@ typedef void (*poly_span)(void *,int,int,int,int);
 int polygon_raster(struct poly_point *,int,int,int,int,int,poly_span,void *);
 /* Oval pen argument is an inside stroke width, not a boolean. */
 int oval_raster(struct poly_point *,int,int,int,int,poly_span,void *);
+/* p[0..1] is the ellipse box, p[2..3] start/end radial points. */
+int arc_raster(struct poly_point *,int,int,int,int,int,int,poly_span,void *);
 #endif

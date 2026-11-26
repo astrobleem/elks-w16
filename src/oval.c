@@ -56,3 +56,61 @@ int oval_raster(struct poly_point*p,int width,int height,int pen,int brush,
  }
  free(margin);return 1;
 }
+
+#if W16_PM_ARC
+struct arc_span {
+ int cx,cy,l,t,r,b;
+ long ax,ay,bx,by;
+ int sweep;
+ poly_span output;
+ void *ctx;
+};
+
+static int arc_covers(const struct arc_span*s,int x,int y)
+{
+ long px=2L*x+1-s->cx,py=s->cy-(2L*y+1);
+ long start=s->ax*py-s->ay*px,end=px*s->by-py*s->bx;
+ if(s->sweep==1)return start>=0&&end>0; /* Less than half-turn. */
+ if(s->sweep==-1)return start>=0||end>0; /* More than half-turn. */
+ if(s->sweep==2)return start>0||(start==0&&s->ax*px+s->ay*py>0);
+ return 1; /* Same-direction radial points mean a full ellipse. */
+}
+
+/* Reuse the solid ellipse pen contour and apply directed radial clipping
+ * before touching any pixel. Screen Y is inverted for the CCW sweep. */
+static void arc_clip_span(void*ctx,int x,int y,int w,int kind)
+{
+ struct arc_span*s=ctx;
+ int start,end=x+w;
+ if(y<s->t||y>=s->b)return;
+ if(x<s->l)x=s->l;if(end>s->r)end=s->r;
+ while(x<end){
+  for(;x<end&&!arc_covers(s,x,y);x++);
+  for(start=x;x<end&&arc_covers(s,x,y);x++);
+  if(x>start)s->output(s->ctx,start,y,x-start,kind);
+ }
+}
+
+int arc_raster(struct poly_point*p,int wl,int ht,int l,int t,int r,int b,
+               poly_span output,void*ctx)
+{
+ struct arc_span s;
+ struct poly_point box[3];
+ long cross,dot;
+ int i;
+ /* The doubled deltas fit +/-32764, hence even two products in a
+  * cross or dot calculation are bounded within signed 32-bit range. */
+ for(i=0;i<4;i++)
+  if(p[i].x< -8191||p[i].x>8191||p[i].y< -8191||p[i].y>8191)return 0;
+ if(p[1].x<=p[0].x||p[1].y<=p[0].y)return 0;
+ s.cx=p[0].x+p[1].x;s.cy=p[0].y+p[1].y;
+ s.ax=2L*p[2].x-s.cx;s.ay=s.cy-2L*p[2].y;
+ s.bx=2L*p[3].x-s.cx;s.by=s.cy-2L*p[3].y;
+ if((!s.ax&&!s.ay)||(!s.bx&&!s.by))return 0;
+ cross=s.ax*s.by-s.ay*s.bx;dot=s.ax*s.bx+s.ay*s.by;
+ s.sweep=cross>0?1:cross<0?-1:dot<0?2:0;
+ s.l=l;s.t=t;s.r=r;s.b=b;s.output=output;s.ctx=ctx;
+ box[0]=p[0];box[1]=p[1];box[2].x=box[2].y=32767;
+ return oval_raster(box,wl,ht,1,0,arc_clip_span,&s);
+}
+#endif

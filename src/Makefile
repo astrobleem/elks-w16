@@ -44,7 +44,7 @@ w16-medium.ld: ../scripts/w16-link-layout.sh
 
 gdi.o bitmap.o polygon.o oval.o: polygon.h
 
-bitmap.o bitmap_stretch.o .ro/bitmap.o .ro/bitmap_stretch.o: bitmap_priv.h dib.h
+bitmap.o bitmap_stretch.o gdi.o .ro/bitmap.o .ro/bitmap_stretch.o .ro/gdi.o: bitmap_priv.h dib.h
 
 # Default the splash masks OFF to keep the small real-mode NE image unchanged.
 # A protected-mode build can opt in without rebuilding Nano-X.
@@ -57,6 +57,18 @@ bitmap_stretch.o .ro/bitmap_stretch.o: ../build/.pm-raster-masks
 	@printf '%s\n' '$(W16_PM_RASTER_MASKS)' > $@.tmp
 	@cmp -s $@.tmp $@ || cp $@.tmp $@
 
+
+# These focused GDI additions are opt-in for the tested PM image. No
+# added imports, code, data, or startup pressure in the default build.
+W16_PM_ARC ?= 0
+ARC_OBJS := api.o gdi.o oval.o mapping.o bitmap.o
+$(ARC_OBJS) $(addprefix .ro/,$(ARC_OBJS)): CFLAGS += -DW16_PM_ARC=$(W16_PM_ARC)
+$(ARC_OBJS) $(addprefix .ro/,$(ARC_OBJS)): ../build/.pm-arc
+.PHONY: force-arc-config
+../build/.pm-arc: force-arc-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_ARC)"; then \
+	  printf '%s\n' '$(W16_PM_ARC)' > $@.tmp && mv $@.tmp $@; fi
 
 api.o: api-slots.h
 

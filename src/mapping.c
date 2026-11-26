@@ -61,6 +61,14 @@ u32 g_SetWindowExt(u16 ss,u16 ap){return set_pair(ss,ap,0,1);}
 u32 g_SetViewportExt(u16 ss,u16 ap){return set_pair(ss,ap,1,1);}
 u32 g_GetWindowOrg(u16 ss,u16 ap){struct dc*d=dc_get(AW(0));return d?pack(d->wx,d->wy):bitmap_origin(AW(0),0,0,0,0);}
 
+#if W16_PM_ARC
+u32 g_GetViewportOrg(u16 ss,u16 ap)
+{
+ struct dc*d=dc_get(AW(0));
+ return d?pack(d->vx,d->vy):bitmap_origin(AW(0),0,1,0,0);
+}
+#endif
+
 static int unmap_point(struct dc*d,int*x,int*y)
 {
     int a,b;

@@ -289,6 +289,19 @@ int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,
 
           oval_raster(p,out.b->w,out.b->h,stroke,!nb,polygon_memory_span,&out);
 }
+#if W16_PM_ARC
+int bitmap_arc(u16 h,struct poly_point*p,u32 color)
+{
+ struct polygon_memory out;
+ struct bitmap*b=bitmap_dc_bitmap(h);
+ int m=di(h),i;
+ if(!b||m<0)return 0;
+ for(i=0;i<4;i++)if(!memory_point(m,&p[i].x,&p[i].y))return 0;
+ out.b=b;out.pen=bitmap_nearest(b,color);out.brush=0;
+ out.rop=memory[m].rop2;out.gray=0;
+ return arc_raster(p,b->w,b->h,0,0,b->w,b->h,polygon_memory_span,&out);
+}
+#endif
 int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int np,u32 brush,u16 bs,int nb)
 {
  int m=di(h),i,x,y,x0,y0,x1,y1;u8 pi,bindex;struct bitmap*b;
