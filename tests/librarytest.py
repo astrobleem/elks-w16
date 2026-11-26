@@ -26,6 +26,7 @@ def fixture(library):
         b[192:192+len(names)]=names;w(n+32,len(names))
         b[256:272]=bytes.fromhex('1e 58 90 55 8b ec 1e 8e d8 1f 5d cb 90 90 90 90')
     else:
+        b[n+96:n+111]=b'\x0bWinMine.ExE\0\0\0'
         w(n+112,0)
         names=b'\x04TEST\x04DRAW';b[n+116:n+116+len(names)]=names
         b[256:272]=bytes.fromhex('90 90 90 9a ff ff 00 00 90 9a ff ff 00 00 cb 90')
@@ -38,11 +39,13 @@ with tempfile.TemporaryDirectory() as td:
     d=pathlib.Path(td)
     (d/'test.dll').write_bytes(fixture(True));(d/'test.exe').write_bytes(fixture(False))
     bad=fixture(True);struct.pack_into('<H',bad,64+32,4);(d/'bad.dll').write_bytes(bad)
+    malformed=fixture(False);malformed[64+108]=1;(d/'ordinal.exe').write_bytes(malformed)
+    malicious=fixture(False);malicious[64+99]=ord('/');(d/'path.exe').write_bytes(malicious)
     exe=d/'test'
-    subprocess.run(['cc','-DW16_HOST','-O1','-g','-Wall','-Wextra','-Wno-unused-parameter',
+    subprocess.run(['cc','-DW16_HOST','-DW16_PM_NE83=1','-O1','-g','-Wall','-Wextra','-Wno-unused-parameter',
                     '-Wno-missing-field-initializers','-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-fsanitize=address,undefined','-fno-pie','-no-pie',
                     '-I'+str(root/'src'),str(root/'tests/library_test.c'),
                     *[str(root/'src'/f) for f in ('ne.c','mem.c','api.c','dlgtmpl.c','kernel.c','files.c')],
                     '-o',str(exe)],check=True)
-    subprocess.run([str(exe),str(d/'test.dll'),str(d/'test.exe'),str(d/'bad.dll')],check=True,
+    subprocess.run([str(exe),str(d/'test.dll'),str(d/'test.exe'),str(d/'bad.dll'),str(d/'ordinal.exe'),str(d/'path.exe')],check=True,
                    env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

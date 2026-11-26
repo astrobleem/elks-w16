@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "w16.h"
 #include "launch.h"
 /* Standalone loader check: inject session counts without a native launcher. */
@@ -12,7 +13,9 @@ int main(int argc,char **argv)
     struct ne_module app,dll;
     u16 s,o;
     int e;
-    assert(argc==4);
+    assert(argc==6);
+    assert(!ne_open(&app,argv[4])&&!strcmp(app.name,"?"));ne_free(&app);
+    assert(!ne_open(&app,argv[5])&&!strcmp(app.name,"?"));ne_free(&app);
     e=ne_open(&dll,argv[1]); assert(e==W16_EUNSUPP); ne_free(&dll);
     assert(!ne_open_library(&dll,argv[1]));
     assert(dll.library && !dll.loaded && dll.init_sp==0);
@@ -30,7 +33,7 @@ int main(int argc,char **argv)
     assert(ne_reserve_library_heap(&dll,31)==W16_EUNSUPP);
     assert(ne_reserve_library_heap(&dll,65535)==W16_EUNSUPP);
     assert(!ne_check_imports(&dll));
-    assert(!ne_open(&app,argv[2]));
+    assert(!ne_open(&app,argv[2])&&!strcmp(app.name,"WinMine"));
     assert(ne_bind_library(&app,0,&dll)==W16_EIMPORT);
     assert(!ne_load(&dll));
     assert(ne_reserve_library_heap(&dll,8192)==W16_EUNSUPP);
@@ -48,8 +51,10 @@ int main(int argc,char **argv)
      wr32(args,0,0);assert(k_GetModuleHandle(args,0)==app.dgroup&&k_GetNumTasks(0,0)==1);
      session_task_count=3;assert(k_GetNumTasks(0,0)==3);
      app.loaded=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0));app.loaded=1;session_task_count=1;
-     fcopy_out(args,32,"dllname.exe",12);wr16(args,0,32);wr16(args,2,args);
+     fcopy_out(args,32,"winmine.exe",12);wr16(args,0,32);wr16(args,2,args);
      assert(k_GetModuleHandle(args,0)==app.dgroup);
+     fcopy_out(args,32,"WINMINE",8);assert(k_GetModuleHandle(args,0)==app.dgroup);
+     fcopy_out(args,32,"winmin.exe",11);assert(!k_GetModuleHandle(args,0));
      fcopy_out(args,32,"test.DLL",9);assert(k_GetModuleHandle(args,0)==dll.dgroup);
      dll.loaded=0;assert(!k_GetModuleHandle(args,0));dll.loaded=1;
      fcopy_out(args,32,"USER",5);assert(!k_GetModuleHandle(args,0)); /* no fabricated provider heap */

@@ -46,9 +46,13 @@ gdi.o bitmap.o polygon.o oval.o: polygon.h
 
 bitmap.o bitmap_stretch.o gdi.o .ro/bitmap.o .ro/bitmap_stretch.o .ro/gdi.o: bitmap_priv.h dib.h
 
+# Opt into the verified Entertainment Pack additions on the PM build only.
+# Explicit per-feature settings still allow small or mixed builds.
+W16_PM_WEP ?= 0
+
 # Default the splash masks OFF to keep the small real-mode NE image unchanged.
 # A protected-mode build can opt in without rebuilding Nano-X.
-W16_PM_RASTER_MASKS ?= 0
+W16_PM_RASTER_MASKS ?= $(W16_PM_WEP)
 bitmap_stretch.o .ro/bitmap_stretch.o: CFLAGS += -DW16_PM_RASTER_MASKS=$(W16_PM_RASTER_MASKS)
 bitmap_stretch.o .ro/bitmap_stretch.o: ../build/.pm-raster-masks
 .PHONY: force-mask-config
@@ -60,7 +64,7 @@ bitmap_stretch.o .ro/bitmap_stretch.o: ../build/.pm-raster-masks
 
 # These focused GDI additions are opt-in for the tested PM image. No
 # added imports, code, data, or startup pressure in the default build.
-W16_PM_ARC ?= 0
+W16_PM_ARC ?= $(W16_PM_WEP)
 ARC_OBJS := api.o gdi.o oval.o mapping.o bitmap.o
 $(ARC_OBJS) $(addprefix .ro/,$(ARC_OBJS)): CFLAGS += -DW16_PM_ARC=$(W16_PM_ARC)
 $(ARC_OBJS) $(addprefix .ro/,$(ARC_OBJS)): ../build/.pm-arc
@@ -69,6 +73,15 @@ $(ARC_OBJS) $(addprefix .ro/,$(ARC_OBJS)): ../build/.pm-arc
 	@mkdir -p ../build
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_ARC)"; then \
 	  printf '%s\n' '$(W16_PM_ARC)' > $@.tmp && mv $@.tmp $@; fi
+
+W16_PM_NE83 ?= $(W16_PM_WEP)
+ne.o .ro/ne.o: CFLAGS += -DW16_PM_NE83=$(W16_PM_NE83)
+ne.o .ro/ne.o: ../build/.pm-ne83
+.PHONY: force-ne83-config
+../build/.pm-ne83: force-ne83-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_NE83)"; then \
+	  printf '%s\n' '$(W16_PM_NE83)' > $@.tmp && mv $@.tmp $@; fi
 
 api.o: api-slots.h
 

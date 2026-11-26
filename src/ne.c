@@ -112,6 +112,33 @@ static int rd_pstr(struct ne_module *m, u32 off, char *out, int max, const char 
     return len;
 }
 
+#if W16_PM_NE83
+/* Some Win16 applications store the full DOS basename (WINMINE.EXE)
+ * as their ordinal-zero resident name. Canonicalize only that EXE form;
+ * do not change module references, search paths, or DLL binding names. */
+static void resident_module_name(struct ne_module *m)
+{
+    char raw[13], *dot;
+    u32 off = m->ne_off + m->resn_off;
+    int n = rd_pstr(m, off, raw, m->library ? 8 : 12, "module name");
+    if (n > 4 && !m->library && (dot=strchr(raw,'.'))==raw+n-4 &&
+        (dot[1]=='E'||dot[1]=='e') && (dot[2]=='X'||dot[2]=='x') &&
+        (dot[3]=='E'||dot[3]=='e')) {
+        u8 ordinal[2];
+        if ((u32)m->resn_off + n + 3 > m->modref_off ||
+            strchr(raw,'/') || strchr(raw,'\\') || strchr(raw,':') ||
+            rd_at(m,off+n+1,ordinal,2,"resident module ordinal") || g16(ordinal))
+            n=-1;
+        else {
+            n-=4;
+            raw[n]=0;
+        }
+    }
+    if (n >= 0 && n <= 8) memcpy(m->name,raw,n+1);
+    else strcpy(m->name,"?");
+}
+#endif
+
 static int modindex(const char *name)
 {
     int i;
@@ -372,8 +399,12 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
     }
 
     /* module name (first resident name) */
+#if W16_PM_NE83
+    resident_module_name(m);
+#else
     if (rd_pstr(m, m->ne_off + m->resn_off, m->name, 8, "module name") < 0)
         strcpy(m->name, "?");
+#endif
 
     if (m->rsrc_off != m->resn_off)
         vlog("w16: %s: resource table of %u bytes; resources are read from the file on demand\n", path, m->rsrc_len);
