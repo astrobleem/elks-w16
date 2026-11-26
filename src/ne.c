@@ -48,7 +48,6 @@
 #define NEF_LIBRARY     0x8000
 
 /* segment flags */
-#define NES_DATA        0x0001
 #define NES_ITERATED    0x0008
 #define NES_RELOC       0x0100
 

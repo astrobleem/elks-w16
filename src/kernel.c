@@ -134,6 +134,58 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
  }
  return 0;
 }
+#if W16_PM_CARDS
+/* Only aliases already resident in this task are eligible: no implicit
+ * file search or loading over the caller's active NE image. */
+static struct {u16 module,count;} library_refs[2];
+u32 k_LoadLibrary(u16 ss,u16 ap)
+{
+ u16 h,i,empty=2;
+ if(!w16_pm||ap>0xfffcu||(!AW(0)&&!AW(2)))return 2;
+ h=k_GetModuleHandle(ss,ap);
+ if(!h){
+  if(opt_trace)wlog("w16: LoadLibrary: requested module is not preloaded\n");
+  return 2; /* Win16 ERROR_FILE_NOT_FOUND in the configured module namespace */
+ }
+ for(i=0;i<2;i++){
+  if(library_refs[i].module==h){
+   if(library_refs[i].count==0xffffu)return 8;
+   library_refs[i].count++;return h;
+  }
+  if(!library_refs[i].module&&empty==2)empty=i;
+ }
+ if(empty==2)return 8;
+ library_refs[empty].module=h;library_refs[empty].count=1;return h;
+}
+u32 k_FreeLibrary(u16 ss,u16 ap)
+{
+ u16 i,h;
+ if(!w16_pm||ap>0xfffeu||!(h=AW(0)))return 0;
+ for(i=0;i<2;i++)if(library_refs[i].module==h){
+  if(!--library_refs[i].count)library_refs[i].module=0;
+  break;
+ }
+ return 0; /* the resident import/preload reference is not removed */
+}
+u32 k_GetProcAddress(u16 ss,u16 ap)
+{
+ struct ne_module*m;char name[64];
+ u16 seg,off,ord=0,i,s,o;
+ if(!w16_pm||ap>0xfffau||!AW(4)||!(m=w16_instance(AW(4)))||!m->loaded)return 0;
+ off=AW(0);seg=AW(2);
+ if(!seg)ord=off;
+ else {
+  for(i=0;i<sizeof(name);i++){
+   if((u32)off+i>0xffffUL||((u32)seg<<4)+off+i>0xfffffUL)return 0;
+   if(!(name[i]=rd8(seg,off+i)))break;
+  }
+  if(!i||i==sizeof(name))return 0;
+ }
+ if(ne_export(m,seg?name:0,ord,&s,&o))return 0;
+ return ((u32)m->seg[s-1].sel<<16)|o;
+}
+#endif
+
 u32 k_GetNumTasks(u16 ss,u16 ap)
 {
  (void)ss;(void)ap;

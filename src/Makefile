@@ -148,6 +148,17 @@ $(TETRAVEX_USER_OBJS) $(addprefix .ro/,$(TETRAVEX_USER_OBJS)): ../build/.pm-tetr
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_TETRAVEX_USER)"; then \
 	  printf '%s\n' '$(W16_PM_TETRAVEX_USER)' > $@.tmp && mv $@.tmp $@; fi
 
+# Scoped protected-mode module lookups and guest subclass calls.
+W16_PM_CARDS ?= 0
+CARDS_OBJS := api.o kernel.o user.o thunk.o
+$(CARDS_OBJS) $(addprefix .ro/,$(CARDS_OBJS)): CFLAGS += -DW16_PM_CARDS=$(W16_PM_CARDS)
+$(CARDS_OBJS) $(addprefix .ro/,$(CARDS_OBJS)): ../build/.pm-cards
+.PHONY: force-cards-config
+../build/.pm-cards: force-cards-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_CARDS)"; then \
+	  printf '%s\n' '$(W16_PM_CARDS)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

@@ -132,6 +132,7 @@ void vlog(const char *fmt, ...);       /* only with -v */
 void e9puts(const char *s);             /* debug port only */
 
 /* ---------------------------------------------------------------- NE module */
+#define NES_DATA        0x0001
 struct ne_seg {
     u16 fileoff;        /* sector offset (<< align) */
     u16 size;           /* bytes in file (0 = 64K, rejected) */

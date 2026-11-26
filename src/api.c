@@ -102,6 +102,9 @@ u32 g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g
 u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
 u32 k_GetModuleUsage(u16, u16);
+#if W16_PM_CARDS
+u32 k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16),k_GetProcAddress(u16,u16),u_CallWindowProc(u16,u16);
+#endif
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
 u32 k_GetCurPID(u16,u16);
 u32 k_GetWindowsDirectory(u16,u16),u_ExitWindows(u16,u16),k_WinExec(u16,u16);
@@ -501,6 +504,12 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
     { K, 47, W16_RO_STRING("GetModuleHandle"), 4, 0, H(k_GetModuleHandle) },
+#if W16_PM_CARDS
+    { K, 50, W16_RO_STRING("GetProcAddress"), 6, 0, H(k_GetProcAddress) },
+    { K, 95, W16_RO_STRING("LoadLibrary"), 4, 0, H(k_LoadLibrary) },
+    { K, 96, W16_RO_STRING("FreeLibrary"), 2, 0, H(k_FreeLibrary) },
+    { U,122, W16_RO_STRING("CallWindowProc"), 14, 0, H(u_CallWindowProc) },
+#endif
     { K, 136, W16_RO_STRING("GetDriveType"), 2, 0, H(k_GetDriveType) },
     { K, 152, W16_RO_STRING("GetNumTasks"), 0, 0, H(k_GetNumTasks) },
     { U, 84, W16_RO_STRING("DrawIcon"), 8, 0, H(u_DrawIcon) },

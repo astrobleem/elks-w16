@@ -298,6 +298,28 @@ void nc_sysbox(struct wnd *w, int open)
 }
 
 /* Windows 3.0 style non-client area: frame, caption, system menu and min/max boxes */
+#if W16_PM_CARDS
+/* Call the original procedure in a real subclass chain. The target must
+ * be an address in validated, loaded Win16 text, never a data selector. */
+u32 u_CallWindowProc(u16 ss,u16 ap)
+{
+ struct ne_module*m=w16_mod,*owner;
+ u16 args[5],off,seg,i,j;
+ if(!w16_pm||!m||ap>0xfff2u||!win_get(AW(8)))return 0;
+ off=AW(10);seg=AW(12);
+ args[0]=AW(8);args[1]=AW(6);args[2]=AW(4);args[3]=AW(2);args[4]=AW(0);
+ for(i=0;i<=m->nmod;i++){
+  owner=i?m->dependencies[i-1]:m;
+  if(owner&&owner->loaded)for(j=0;j<owner->nseg;j++){
+   struct ne_seg*s=&owner->seg[j];
+   if(s->sel==seg && !(s->flags&NES_DATA) && s->fileoff && off<s->size)
+    return w16_call16(off,seg,owner->dgroup,5,args);
+  }
+ }
+ return 0;
+}
+#endif
+
 static void draw_nc(struct wnd *w)
 {
     GR_WINDOW_ID f = w->frame;
