@@ -28,7 +28,7 @@ The placed cross piece was empty before starting flow. Liquid entered it from be
 | Golf | [Original table](screenshots/wep-golf-qemu.png) |
 | Cruel | [Original table](screenshots/wep-cruel-qemu.png) |
 | FreeCell | [Cards in the free cell and foundation](screenshots/wep-freecell-qemu.png) |
-| TriPeaks | [Table after playing a card](screenshots/wep-tripeaks-qemu.png) |
+| TriPeaks | [First move](screenshots/wep-tripeaks-qemu.png) · [After playing an uncovered card](screenshots/wep-tripeaks-exposed-card-qemu.png) |
 
 ## Windows 3.0 applications
 

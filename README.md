@@ -67,7 +67,7 @@ The original game binaries were supplied separately and are not included. These 
 | :--- | :--- |
 | **Taipei, Pegged, WinMine, TicTactics** | Remove a matching pair; make a peg jump; flag and reveal cells; make a board move |
 | **Pipe Dream, TetraVex** | Place a connected pipe and send liquid through it; place a numbered tile |
-| **FreeCell, TriPeaks** | Move a card to a free cell and send an ace home; play a four onto a three |
+| **FreeCell, TriPeaks** | Move a card to a free cell and send an ace home; play a card, uncover a hidden card, then play it |
 | **Golf, Cruel** | Reach the original card tables; Golf also opened its About dialog |
 
 [![Pipe Dream with green liquid crossing a player-placed pipe on ELKS in QEMU](docs/screenshots/wep-pipe-dream-flow-qemu.png)](docs/gallery.md#windows-entertainment-pack)
