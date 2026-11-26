@@ -194,6 +194,11 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  long sx=(i16)AW(10),sy=(i16)AW(8),sw=(i16)AW(6),sh=(i16)AW(4),left,top,right,bottom;
  struct bitmap*s;GR_GC_INFO old;
  int ax,ay,bx,by;
+#if W16_PM_INDIRECT_BRUSH
+ if(rop==0x00ca0749UL)
+  return d&&d->mapmode==1&&dw>0&&dh>0&&dw==sw&&dh==sh&&
+    bitmap_blit(AW(22),dx,dy,dw,dh,AW(12),sx,sy,rop);
+#endif
 #if W16_PM_RASTER_MASKS
  int mask;
  if((rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00bb0226UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;

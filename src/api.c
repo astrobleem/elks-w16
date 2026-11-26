@@ -123,6 +123,9 @@ u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_Cli
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
+#if W16_PM_INDIRECT_BRUSH
+u32 g_CreateBrushIndirect(u16,u16);
+#endif
 u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
 u32 g_UnrealizeObject(u16, u16);
 #endif
@@ -313,6 +316,9 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  53, W16_RO_STRING("CreateDC"),         16, 0, H(g_CreateDC) },
     { G,  57, W16_RO_STRING("CreateFontIndirect"), 4, 0, H(g_CreateFontIndirect) },
     { G,  60, W16_RO_STRING("CreatePatternBrush"), 2, 0, H(g_CreatePatternBrush) },
+#if W16_PM_INDIRECT_BRUSH
+    { G,  50, W16_RO_STRING("CreateBrushIndirect"), 4, 0, H(g_CreateBrushIndirect) },
+#endif
     { G,  61, W16_RO_STRING("CreatePen"),         8, 0, H(g_CreatePen) },
     { G,  66, W16_RO_STRING("CreateSolidBrush"),  4, 0, H(g_CreateSolidBrush) },
     { G,  68, W16_RO_STRING("DeleteDC"),          2, 0, H(g_DeleteDC) },

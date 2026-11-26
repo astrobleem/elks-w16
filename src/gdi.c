@@ -28,7 +28,11 @@
 struct gobj { u8 type, used, null; u16 style, width; u32 color; };   /* fonts: style = height, width = weight;
                                                                         pattern brushes: style BS_PATTERN, width = bitmap */
 #define BS_PATTERN 3
+#if W16_PM_INDIRECT_BRUSH
+#define MAXBMP 8 /* Tetravex creates eight transition brushes before drawing. */
+#else
 #define MAXBMP 4
+#endif
 static struct { u8 used, w, h, mono; u16 rows[16]; u32 colors[2]; } bmps[MAXBMP];      /* monochrome bitmaps up to 16x16 */
 static struct gobj stock[NSTOCK];
 static struct gobj objs[MAXOBJ];
@@ -620,6 +624,21 @@ int gdi_pattern_color(struct dc*d,int x,int y,u32*color)
  return 1;
 }
 
+#if W16_PM_INDIRECT_BRUSH
+/* A full-plane black/white brush is a selector under ternary ROP 0xCA. */
+int gdi_binary_pattern(struct dc*d)
+{
+ struct gobj*o=obj_get(d->brush);int i;
+ u32 a,b;
+ if(!o||o->type!=OBJ_BRUSH||o->null)return 0;
+ if(!o->style)return !o->color||o->color==0xffffffUL;
+ if(o->style!=BS_PATTERN||(i=o->width)>=MAXBMP||!bmps[i].used)return 0;
+ a=bmps[i].mono?d->textcolor:bmps[i].colors[0];
+ b=bmps[i].mono?d->bkcolor:bmps[i].colors[1];
+ return (!a||a==0xffffffUL)&&(!b||b==0xffffffUL);
+}
+#endif
+
 /* Monochrome pattern phase is relative to the DC brush origin. Scratch holds
  * bounded rows; each packet leaves room for the Nano-X request header. */
 static int pat_fill(struct dc *d, int x, int y, int w, int h, int bi)
@@ -996,18 +1015,49 @@ u32 g_GetBitmapBits(u16 ss,u16 ap){return bitmap_bits(AW(8),AL(4),AW(2),AW(0),0)
 u32 g_SetBitmapBits(u16 ss,u16 ap){return bitmap_bits(AW(8),AL(4),AW(2),AW(0),1);}
 
 /* CreatePatternBrush copies source rows, independent of the bitmap lifetime. */
+#if W16_PM_INDIRECT_BRUSH
+static u16 pattern_brush(u16 bitmap)
+#else
 u32 g_CreatePatternBrush(u16 ss,u16 ap)
+#endif
 {
  int i,type;u16 h;
+#if W16_PM_INDIRECT_BRUSH
+ int limit=w16_pm?MAXBMP:4;
+ for(i=0;i<limit&&bmps[i].used;i++);
+ if(i==limit)return 0;
+ type=bitmap_pattern(bitmap,&bmps[i].w,&bmps[i].h,bmps[i].rows,bmps[i].colors);
+#else
  for(i=0;i<MAXBMP&&bmps[i].used;i++);
  if(i==MAXBMP)return 0;
  type=bitmap_pattern(AW(0),&bmps[i].w,&bmps[i].h,bmps[i].rows,bmps[i].colors);
+#endif
  if(!type)return 0;
  bmps[i].mono=type==1;
  h=obj_new(OBJ_BRUSH,0x808080ul,BS_PATTERN,(u16)i);
  if(h)bmps[i].used=1;
  return h;
 }
+
+#if W16_PM_INDIRECT_BRUSH
+u32 g_CreatePatternBrush(u16 ss,u16 ap){return pattern_brush(AW(0));}
+
+/* Win16 LOGBRUSH is style WORD, COLORREF DWORD, hatch/bitmap WORD. */
+u32 g_CreateBrushIndirect(u16 ss,u16 ap)
+{
+ u16 seg,off,style,h;
+ if(ap>0xfffcu)return 0;
+ seg=AW(2);off=AW(0);
+ if(!seg||off>0xfff8u||((u32)seg<<4)+off>0xffff8UL)return 0;
+ style=rd16(seg,off);
+ if(style==0)return obj_new(OBJ_BRUSH,rd32(seg,off+2),0,0);
+ if(style==BS_PATTERN)return pattern_brush(rd16(seg,off+6));
+ if(style!=1)return 0; /* hatch and packed-DIB brushes are not implemented. */
+ h=obj_new(OBJ_BRUSH,0,style,0);
+ if(h)obj_get(h)->null=1;
+ return h;
+}
+#endif
 
 /* PatBlt(hDC, X, Y, nWidth, nHeight, dwRop): fill with the brush, invert, blacken or whiten */
 u32 g_PatBlt(u16 ss, u16 ap)

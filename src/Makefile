@@ -115,6 +115,17 @@ $(REGION_OBJS) $(addprefix .ro/,$(REGION_OBJS)): ../build/.pm-screen-region
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_SCREEN_REGION)"; then \
 	  printf '%s\n' '$(W16_PM_SCREEN_REGION)' > $@.tmp && mv $@.tmp $@; fi
 
+# Opt in to Win16 LOGBRUSH patterns and the bounded 0xCA display transfer.
+W16_PM_INDIRECT_BRUSH ?= 0
+BRUSH_OBJS := api.o gdi.o bitmap.o bitmap_stretch.o
+$(BRUSH_OBJS) $(addprefix .ro/,$(BRUSH_OBJS)): CFLAGS += -DW16_PM_INDIRECT_BRUSH=$(W16_PM_INDIRECT_BRUSH)
+$(BRUSH_OBJS) $(addprefix .ro/,$(BRUSH_OBJS)): ../build/.pm-indirect-brush
+.PHONY: force-indirect-brush-config
+../build/.pm-indirect-brush: force-indirect-brush-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_INDIRECT_BRUSH)"; then \
+	  printf '%s\n' '$(W16_PM_INDIRECT_BRUSH)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

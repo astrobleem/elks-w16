@@ -561,6 +561,43 @@ int bitmap_flood(u16 h,struct dc*d,int x,int y,u32 boundary,int mode,u32 brush,
  done:if(opt_trace)wlog("w16: flood result %d discovered spans %d\n",ok,count);free(spans);return ok;
 }
 
+#if W16_PM_INDIRECT_BRUSH
+/* 0xCA is P ? S : D per bit. On the indexed VGA target, only provable
+ * all-zero/all-one brushes admit this transparent pixel-copy shortcut. */
+static int bitmap_brush_mask(struct dc*d,struct bitmap*s,int dx,int dy,int sx,int sy,int w,int h)
+{
+ GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
+ GR_GC_INFO old;
+ int i,x,y,end;
+ u32 color,pattern;
+ if(!w16_pm||!gdi_binary_pattern(d))return 0;
+ memset(p,0,sizeof(*p));GrGetSystemPalette(p);
+ if(p->count!=16||p->palette[0].r||p->palette[0].g||p->palette[0].b||
+    p->palette[15].r!=255||p->palette[15].g!=255||p->palette[15].b!=255)return 0;
+ for(i=1;i<15;i++){
+  unsigned sum=(unsigned)p->palette[i].r+p->palette[i].g+p->palette[i].b;
+  if(sum==0||sum==765)return 0;
+ }
+ memset(&old,0,sizeof(old));GrGetGCInfo(d->gc,&old);
+ if(old.gcid!=d->gc||old.fgispixelval||old.bgispixelval)return 0;
+ GrSetGCMode(d->gc,GR_MODE_COPY);
+ for(y=0;y<h;y++)for(x=0;x<w;){
+  int pix=bitmap_index(s,sx+x,sy+y);
+  gdi_pattern_color(d,dx+x,dy+y,&pattern);
+  if(!pattern){x++;continue;}
+  for(end=x+1;end<w&&bitmap_index(s,sx+end,sy+y)==pix;end++){
+   gdi_pattern_color(d,dx+end,dy+y,&pattern);
+   if(!pattern)break;
+  }
+  color=s->bpp==1?(pix?d->bkcolor:d->textcolor):bitmap_rgb(s,pix);
+  GrSetGCForeground(d->gc,rgb_to_gr(color));GrFillRect(d->wid,d->gc,dx+x,dy+y,end-x,1);
+  x=end;
+ }
+ GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+ return 1;
+}
+#endif
+
 int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
 {
  struct dc*d=dc_get(dd);int m=di(sd),dm=di(dd),db=-1,b,row,col,end,bit;
@@ -573,6 +610,9 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
        ||dm<0
 #endif
       )
+#endif
+#if W16_PM_INDIRECT_BRUSH
+    &&(rop!=0x00ca0749UL||dm>=0||m<0)
 #endif
     )||w<=0||h<=0)return 0;
  {
@@ -595,6 +635,9 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
  if(!clip_axis(&dx,&sx,&w,dw-left,s->w)||!clip_axis(&dy,&sy,&h,dh-top,s->h))return 1;
  dx+=left;dy+=top;
  if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
+#if W16_PM_INDIRECT_BRUSH
+ if(rop==0x00ca0749UL)return bitmap_brush_mask(d,s,dx,dy,sx,sy,w,h);
+#endif
  if(rop==0x00220326UL||rop==0x00660046UL)return 0;
  /* E2 is S ? P : D. A monochrome source expands using the destination
   * text/background colours; admit only full-bit masks (also their inverse).
