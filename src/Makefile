@@ -159,6 +159,17 @@ $(CARDS_OBJS) $(addprefix .ro/,$(CARDS_OBJS)): ../build/.pm-cards
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_CARDS)"; then \
 	  printf '%s\n' '$(W16_PM_CARDS)' > $@.tmp && mv $@.tmp $@; fi
 
+# Protected-mode named module preload, window DC, and real GDI region objects.
+W16_PM_FREECELL ?= 0
+FREECELL_OBJS := api.o kernel.o user.o main.o gdi.o bitmap.o bitmap_stretch.o thunk.o
+$(FREECELL_OBJS) $(addprefix .ro/,$(FREECELL_OBJS)): CFLAGS += -DW16_PM_FREECELL=$(W16_PM_FREECELL)
+$(FREECELL_OBJS) $(addprefix .ro/,$(FREECELL_OBJS)): ../build/.pm-freecell
+.PHONY: force-freecell-config
+../build/.pm-freecell: force-freecell-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_FREECELL)"; then \
+	  printf '%s\n' '$(W16_PM_FREECELL)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

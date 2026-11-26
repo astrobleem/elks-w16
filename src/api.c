@@ -67,6 +67,9 @@ u32 g_SetBitmapDimension(u16,u16);
 #if W16_PM_CLIP_QUERY
 u32 g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
 #endif
+#if W16_PM_FREECELL
+u32 g_CreateRectRgn(u16,u16),g_CombineRgn(u16,u16),u_FlashWindow(u16,u16),u_GetWindowDC(u16,u16);
+#endif
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 g_GetBkColor(u16,u16);
@@ -386,7 +389,14 @@ const struct api W16_RO_FAR api_table[] = {
 #endif
     { G,  58, W16_RO_STRING("CREATEHATCHBRUSH"), 0, API_MISSING, 0 },
     { G,  63, W16_RO_STRING("CREATEPOLYGONRGN"), 0, API_MISSING, 0 },
+#if W16_PM_FREECELL
+    { G,  64, W16_RO_STRING("CreateRectRgn"), 8, 0, H(g_CreateRectRgn) },
+    { G,  47, W16_RO_STRING("CombineRgn"), 8, 0, H(g_CombineRgn) },
+    { U,  67, W16_RO_STRING("GetWindowDC"), 2, 0, H(u_GetWindowDC) },
+    { U, 105, W16_RO_STRING("FlashWindow"), 4, 0, H(u_FlashWindow) },
+#else
     { G,  64, W16_RO_STRING("CREATERECTRGN"), 0, API_MISSING, 0 },
+#endif
     { G,99,W16_RO_STRING("LPtoDP"),8,0,H(g_LPtoDP) },
     { G,67,W16_RO_STRING("DPtoLP"),8,0,H(g_DPtoLP) },
     { G,  70, W16_RO_STRING("EnumFonts"), 14, 0, H(g_EnumFonts) },

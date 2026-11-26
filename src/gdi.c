@@ -106,7 +106,13 @@ static u32 clip_api(u16 ss,u16 ap,int exclude)
  i=(d->hdc-HDC_BASE)>>1;
  old=clip_live[i];
  if(!old){
-  if(d->w)base=clip_rect(0,0,d->w->cw,d->w->ch);
+  if(d->w){
+#if W16_PM_FREECELL
+   if(DC_WHOLE(d))base=clip_rect(0,0,d->w->w,d->w->h);
+   else
+#endif
+   base=clip_rect(0,0,d->w->cw,d->w->ch);
+  }
   else{GR_SCREEN_INFO si;GrGetScreenInfo(&si);base=clip_rect(0,0,si.cols,si.rows);}
   old=base;
  }
@@ -182,6 +188,69 @@ u32 g_RectVisible(u16 ss,u16 ap)
 #endif
 
 GR_GC_ID gdi_gc;
+#if W16_PM_FREECELL
+#if !W16_PM_SCREEN_REGION
+#error W16_PM_FREECELL needs real Nano-X screen regions
+#endif
+#define HREG_BASE 0x0e00
+#define HREG_MAX 16
+static GR_REGION_ID app_regions[HREG_MAX];
+static int region_index(u16 h)
+{
+ u16 n=(u16)(h-HREG_BASE)/2;
+ return h>=HREG_BASE&&!(h&1)&&n<HREG_MAX&&app_regions[n]?n:-1;
+}
+u32 g_CreateRectRgn(u16 ss,u16 ap)
+{
+ GR_GC_INFO gi;GR_RECT box;
+ GR_REGION_ID region;
+ int i,l,t,r,b;
+ if(!w16_pm||ap>0xfff8u)return 0;
+ memset(&gi,0,sizeof gi);GrGetGCInfo(gdi_gc,&gi);
+ if(!(gi.mode&GR_MODE_HAVE_SCREEN_REGION))return 0;
+ for(i=0;i<HREG_MAX&&app_regions[i];i++);
+ if(i==HREG_MAX)return 0;
+ l=(i16)AW(6);t=(i16)AW(4);r=(i16)AW(2);b=(i16)AW(0);
+ if(l>r){int x=l;l=r;r=x;}if(t>b){int y=t;t=b;b=y;}
+ if((long)r-l>32767L||(long)b-t>32767L)return 0;
+ region=clip_rect(l,t,r,b);
+ if(!region)return 0;
+ if(GrGetRegionBox(region,&box)==MWREGION_ERROR){GrDestroyRegion(region);return 0;}
+ app_regions[i]=region;return HREG_BASE+2*i;
+}
+u32 g_CombineRgn(u16 ss,u16 ap)
+{
+ int dst,a,b,kind,mode;
+ GR_REGION_ID r,ra,rb;
+ GR_RECT box;
+ if(!w16_pm||ap>0xfff8u)return 0;
+ dst=region_index(AW(6));a=region_index(AW(4));b=region_index(AW(2));mode=AW(0);
+ if(dst<0||a<0||mode<1||mode>5||(mode!=5&&b<0))return 0;
+ ra=app_regions[a];rb=mode==5?ra:app_regions[b];r=GrNewRegion();
+ if(!r)return 0;
+ switch(mode){
+ case 1: GrIntersectRegion(r,ra,rb);break;
+ case 2: case 5: GrUnionRegion(r,ra,rb);break;
+ case 3: GrXorRegion(r,ra,rb);break;
+ case 4: GrSubtractRegion(r,ra,rb);break;
+ }
+ kind=GrGetRegionBox(r,&box);
+ if(kind<MWREGION_NULL||kind>MWREGION_COMPLEX){GrDestroyRegion(r);return 0;}
+ GrDestroyRegion(app_regions[dst]);app_regions[dst]=r;return kind;
+}
+static u32 select_app_region(struct dc*d,int region)
+{
+ GR_REGION_ID out,src;
+ GR_RECT box;
+ int kind,index=(d->hdc-HDC_BASE)>>1;
+ if(!clip_ready(d)||!(out=GrNewRegion()))return 0;
+ src=app_regions[region];GrUnionRegion(out,src,src);
+ kind=GrGetRegionBox(out,&box);
+ if(kind<MWREGION_NULL||kind>MWREGION_COMPLEX){GrDestroyRegion(out);return 0;}
+ clip_set(d,index,out);
+ return kind;
+}
+#endif
 
 #define PS_NULL 5
 #define OPAQUE 2
@@ -256,6 +325,9 @@ static u8 srv_exclend;                  /* the server implements GR_MODE_EXCLUDE
 
 static void gs_mode(struct gcstate *g, int mode)
 {
+#if W16_PM_FREECELL
+    if(g!=&gcs[MAXDC])mode|=DC_CHILD_MODE(&dcs[g-gcs]);
+#endif
     if (srv_exclend)
         mode |= GR_MODE_EXCLUDEENDPOINT;
     if (nocache || !(g->known & K_MODE) || g->mode != mode) {
@@ -392,6 +464,11 @@ void gdi_shutdown(void)
             GrDestroyGC(gcs[i].gc);
         gcs[i].gc = 0;
     }
+#if W16_PM_FREECELL
+    for(i=0;i<HREG_MAX;i++)if(app_regions[i]){
+        GrDestroyRegion(app_regions[i]);app_regions[i]=0;
+    }
+#endif
     if (gdi_gc)
         GrDestroyGC(gdi_gc);
     gdi_gc = 0;
@@ -435,6 +512,15 @@ u16 dc_create(struct wnd *w, int paint)
     d->textcolor = 0; d->bkcolor = 0xFFFFFFul; d->bkmode = OPAQUE;
     return d->hdc;
 }
+
+#if W16_PM_FREECELL
+u16 dc_create_window(struct wnd*w)
+{
+ u16 h=dc_create(w,0);struct dc*d=dc_get(h);
+ if(d&&w){d->wid=w->frame;gs_mode(GS(d),GR_MODE_COPY);}
+ return h;
+}
+#endif
 
 void dc_release(u16 hdc)
 {
@@ -556,6 +642,9 @@ u32 g_DeleteObject(u16 ss, u16 ap)
     u16 h = AW(0), i;
     struct gobj *o = obj_get(h);
     if(clipboard_owns_gdi(h))return 0;
+#if W16_PM_FREECELL
+    {int n=region_index(h);if(n>=0){GrDestroyRegion(app_regions[n]);app_regions[n]=0;return 1;}}
+#endif
     {int r=bitmap_delete(h);if(r>=0)return r;}
     if(palette_valid(h)){
         if(h==HSTOCK+2*15)return 1;
@@ -584,6 +673,9 @@ u32 g_SelectObject(u16 ss, u16 ap)
     u16 h = AW(0), prev;
     struct dc *d = dc_get(AW(2));
     struct gobj *o = obj_get(h);
+#if W16_PM_FREECELL
+    {int n=region_index(h);if(n>=0)return d?select_app_region(d,n):0;}
+#endif
     if (!d) return o?bitmap_object(AW(2),o->type,h):bitmap_select(AW(2),h);
     if (!o) return 0;
     switch (o->type) {
@@ -1606,7 +1698,11 @@ u32 g_GetPixel(u16 ss, u16 ap)
     x=(i16)AW(2);y=(i16)AW(0);d=dc_get(AW(4));
     if(!d)return bitmap_getpixel(AW(4),x,y);
     why=2;
+#if W16_PM_FREECELL
+    if (x<0 || y<0 || (d->w && (DC_WHOLE(d)?(x>=d->w->w||y>=d->w->h):(x>=d->w->cw||y>=d->w->ch))))
+#else
     if (x<0 || y<0 || (d->w && (x>=d->w->cw || y>=d->w->ch)))
+#endif
         goto failed;
     memset(&gi,0,sizeof(gi));GrGetGCInfo(d->gc,&gi);
     why=3;
@@ -1634,7 +1730,12 @@ failed:
 u32 g_GetDCOrg(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(0));int x=0,y=0;
- if(d&&d->w)win_client_origin(d->w,&x,&y);
+ if(d&&d->w){
+  win_client_origin(d->w,&x,&y);
+#if W16_PM_FREECELL
+  if(DC_WHOLE(d)){x-=d->w->cx;y-=d->w->cy;}
+#endif
+ }
  return (u16)x|((u32)(u16)y<<16);
 }
 

@@ -8,7 +8,13 @@ void bitmap_display_bounds(struct dc*d,int*l,int*t,int*r,int*b)
 {
  GR_SCREEN_INFO si;
  *l=*t=0;
- if(d->w){*r=d->w->cw;*b=d->w->ch;}
+ if(d->w){
+#if W16_PM_FREECELL
+  if(DC_WHOLE(d)){*r=d->w->w;*b=d->w->h;}
+  else
+#endif
+  {*r=d->w->cw;*b=d->w->ch;}
+ }
  else{GrGetScreenInfo(&si);*r=si.cols;*b=si.rows;}
  if(d->paint){
   if(d->paint_l>*l)*l=d->paint_l;
@@ -166,7 +172,7 @@ static int stretch_mono_mask(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
   if(sum==0||sum==765)return 0;
  }
  for(x=0;x<w;x++)xmap[x]=sx+(xskip+x)*sw/dw;
- GrSetGCMode(d->gc,GR_MODE_COPY);
+ DC_DRAW_MODE(d,GR_MODE_COPY);
  GrSetGCForeground(d->gc,rgb_to_gr(white?0xffffffUL:0));
  GrSetGCUseBackground(d->gc,0);
  for(base=0;base<h;base+=rows){
@@ -181,7 +187,7 @@ static int stretch_mono_mask(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
  }
  GrSetGCUseBackground(d->gc,old->usebackground);
  GrSetGCForeground(d->gc,old->foreground);
- GrSetGCMode(d->gc,old->mode);
+ DC_DRAW_MODE(d,old->mode);
  return 1;
 }
 
@@ -240,7 +246,7 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  if(mask&&(rop==0x00bb0226UL||pair))return 0;
 #endif
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
- GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ DC_DRAW_MODE(d,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
  if(pair&&rop==0x00cc0020UL&&
     stretch_pair_bitmap(s,d,&old,(int)(sx+left-dx),(int)(sy+2*(top-dy)),
                       (int)left,(int)top,(int)(right-left),(int)(bottom-top)))goto restore;
@@ -256,6 +262,6 @@ u32 g_StretchBlt(u16 ss,u16 ap)
   }
  }
 restore:
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+ GrSetGCForeground(d->gc,old.foreground);DC_DRAW_MODE(d,old.mode);
  return 1;
 }

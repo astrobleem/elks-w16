@@ -466,7 +466,14 @@ static int capture_copy(struct dc*src,int dm,int dx,int dy,int sx,int sy,int w,i
  ok=1;limit=16384/c.image.stride;
  while(c.rows<c.image.h){
   c.base=c.rows;rows=c.image.h-c.rows;if(rows>limit)rows=limit;
+#if W16_PM_FREECELL
+  /* SRCCOPY clips the destination, not the source DC. Use the independent
+   * unclipped scratch GC; the server still requires the whole source
+   * rectangle to be visible in, and owned by, the requested window. */
+  if(!GrCapturePixels(src->wid,gdi_gc,ax,ay+c.base,ww,rows,capture_row,&c)||
+#else
   if(!GrCapturePixels(src->wid,src->gc,ax,ay+c.base,ww,rows,capture_row,&c)||
+#endif
      !c.valid||c.rows!=c.base+rows){ok=0;break;}
  }
  if(ok&&c.near_pixels){
@@ -580,7 +587,7 @@ static int bitmap_brush_mask(struct dc*d,struct bitmap*s,int dx,int dy,int sx,in
  }
  memset(&old,0,sizeof(old));GrGetGCInfo(d->gc,&old);
  if(old.gcid!=d->gc||old.fgispixelval||old.bgispixelval)return 0;
- GrSetGCMode(d->gc,GR_MODE_COPY);
+ DC_DRAW_MODE(d,GR_MODE_COPY);
  for(y=0;y<h;y++)for(x=0;x<w;){
   int pix=bitmap_index(s,sx+x,sy+y);
   gdi_pattern_color(d,dx+x,dy+y,&pattern);
@@ -593,7 +600,7 @@ static int bitmap_brush_mask(struct dc*d,struct bitmap*s,int dx,int dy,int sx,in
   GrSetGCForeground(d->gc,rgb_to_gr(color));GrFillRect(d->wid,d->gc,dx+x,dy+y,end-x,1);
   x=end;
  }
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+ GrSetGCForeground(d->gc,old.foreground);DC_DRAW_MODE(d,old.mode);
  return 1;
 }
 #endif
@@ -648,23 +655,23 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
      (d->textcolor==0xffffffUL&&d->bkcolor==0))||
      !gdi_pattern_color(d,dx,dy,&rgb))return 0;
   invert=d->textcolor!=0;
-  GrGetGCInfo(d->gc,&old);GrSetGCMode(d->gc,GR_MODE_COPY);
+  GrGetGCInfo(d->gc,&old);DC_DRAW_MODE(d,GR_MODE_COPY);
   for(row=0;row<h;row++)for(col=0;col<w;col++){
    if(bitmap_index(s,sx+col,sy+row)==invert)continue;
    gdi_pattern_color(d,dx+col,dy+row,&rgb);
    GrSetGCForeground(d->gc,rgb_to_gr(rgb));
    GrFillRect(d->wid,d->gc,dx+col,dy+row,1,1);
   }
-  GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);return 1;
+  GrSetGCForeground(d->gc,old.foreground);DC_DRAW_MODE(d,old.mode);return 1;
  }
  GrGetGCInfo(d->gc,&old);
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
 #if W16_PM_SCREEN_REGION && W16_PM_SRCPAINT
  if(rop==0x00ee0086UL&&!(old.mode&GR_MODE_HAVE_SCREEN_OR))return 0;
- GrSetGCMode(d->gc,rop==0x00ee0086UL?GR_MODE_OR:rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ DC_DRAW_MODE(d,rop==0x00ee0086UL?GR_MODE_OR:rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
 #else
- GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ DC_DRAW_MODE(d,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
 #endif
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
@@ -673,13 +680,21 @@ int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
   else{struct dib_rgb*c=&s->palette[bit];rgb=(u32)c->r|((u32)c->g<<8)|((u32)c->b<<16);}
   GrSetGCForeground(d->gc,rgb_to_gr(rgb));GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
  }
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);return 1;
+ GrSetGCForeground(d->gc,old.foreground);DC_DRAW_MODE(d,old.mode);return 1;
 }
 
 u32 g_BitBlt(u16 ss,u16 ap)
 {
+#if W16_PM_FREECELL
+ int result=bitmap_blit(AW(18),(i16)AW(16),(i16)AW(14),(i16)AW(12),(i16)AW(10),
+                    AW(8),(i16)AW(6),(i16)AW(4),AL(0));
+ if(opt_trace&&dc_get(AW(8)))wlog("w16: screen blit %04x->%04x %dx%d src %d,%d dst %d,%d rop %08lx result %d\n",
+              AW(8),AW(18),(i16)AW(12),(i16)AW(10),(i16)AW(6),(i16)AW(4),(i16)AW(16),(i16)AW(14),AL(0),result);
+ return result;
+#else
  return bitmap_blit(AW(18),(i16)AW(16),(i16)AW(14),(i16)AW(12),(i16)AW(10),
                     AW(8),(i16)AW(6),(i16)AW(4),AL(0));
+#endif
 }
 
 struct bitmap *bitmap_dc_bitmap(u16 dc)
@@ -972,14 +987,14 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
   for(row=0;row<hh;row++)for(col=0;col<ww;col++)
    bitmap_put(&BITMAP(db),dx+col,dy+row,map[bitmap_index(s,sx+col,sy+row)]);
  }else{
-  GrGetGCInfo(d->gc,&old);GrSetGCMode(d->gc,GR_MODE_COPY);
+  GrGetGCInfo(d->gc,&old);DC_DRAW_MODE(d,GR_MODE_COPY);
   for(row=0;row<hh;row++)for(col=0;col<ww;col=end){
    u8 index=bitmap_index(s,sx+col,sy+row);
    for(end=col+1;end<ww&&bitmap_index(s,sx+end,sy+row)==index;end++);
    GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,index)));
    GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
   }
-  GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+  GrSetGCForeground(d->gc,old.foreground);DC_DRAW_MODE(d,old.mode);
  }
  release_bitmap(i);return hh;
 }

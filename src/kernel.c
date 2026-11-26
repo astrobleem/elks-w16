@@ -128,6 +128,9 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
  }
  if(!name[0] || strlen(name)>8)return 0;
  if(module_name_equal(name,m->name))return m->dgroup;
+#if W16_PM_FREECELL
+ if(w16_aux&&w16_aux->loaded&&module_name_equal(name,w16_aux->name))return w16_aux->dgroup;
+#endif
  for(i=0;i<m->nmod;i++) {
   dll=m->dependencies[i];
   if(dll && dll->loaded && (module_name_equal(name,m->modname[i]) || module_name_equal(name,dll->name)))return dll->dgroup;
@@ -137,31 +140,36 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
 #if W16_PM_CARDS
 /* Only aliases already resident in this task are eligible: no implicit
  * file search or loading over the caller's active NE image. */
-static struct {u16 module,count;} library_refs[2];
+#if W16_PM_FREECELL
+#define PINREFS 3
+#else
+#define PINREFS 2
+#endif
+static struct {u16 module,count;} library_refs[PINREFS];
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
- u16 h,i,empty=2;
+ u16 h,i,empty=PINREFS;
  if(!w16_pm||ap>0xfffcu||(!AW(0)&&!AW(2)))return 2;
  h=k_GetModuleHandle(ss,ap);
  if(!h){
   if(opt_trace)wlog("w16: LoadLibrary: requested module is not preloaded\n");
   return 2; /* Win16 ERROR_FILE_NOT_FOUND in the configured module namespace */
  }
- for(i=0;i<2;i++){
+ for(i=0;i<PINREFS;i++){
   if(library_refs[i].module==h){
    if(library_refs[i].count==0xffffu)return 8;
    library_refs[i].count++;return h;
   }
-  if(!library_refs[i].module&&empty==2)empty=i;
+  if(!library_refs[i].module&&empty==PINREFS)empty=i;
  }
- if(empty==2)return 8;
+ if(empty==PINREFS)return 8;
  library_refs[empty].module=h;library_refs[empty].count=1;return h;
 }
 u32 k_FreeLibrary(u16 ss,u16 ap)
 {
  u16 i,h;
  if(!w16_pm||ap>0xfffeu||!(h=AW(0)))return 0;
- for(i=0;i<2;i++)if(library_refs[i].module==h){
+ for(i=0;i<PINREFS;i++)if(library_refs[i].module==h){
   if(!--library_refs[i].count)library_refs[i].module=0;
   break;
  }
@@ -346,6 +354,9 @@ struct ne_module *w16_instance(u16 ds)
     int i;
     if(!ds) return 0;
     if(w16_mod && w16_mod->dgroup==ds) return w16_mod;
+#if W16_PM_FREECELL
+    if(w16_aux&&w16_aux->loaded&&w16_aux->dgroup==ds)return w16_aux;
+#endif
     for(i=0;w16_mod && i<w16_mod->nmod;i++) {
         struct ne_module *m=w16_mod->dependencies[i];
         if(m && m->loaded && m->dgroup==ds) return m;

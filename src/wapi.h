@@ -209,6 +209,14 @@ void      cursor_census(u16 *n);
 GR_COLOR  rgb_to_gr(u32 colorref);
 u32       brush_color(u16 hbrush, int *isnull);
 u16       dc_create(struct wnd *w, int paint);
+#if W16_PM_FREECELL
+u16       dc_create_window(struct wnd *w);
+#define DC_WHOLE(d) ((d)->w && (d)->wid==(d)->w->frame)
+#define DC_CHILD_MODE(d) ((DC_WHOLE(d)&&!((d)->w->style&0x02000000UL))?GR_MODE_EXCLUDECHILDREN:0)
+#define DC_DRAW_MODE(d,mode) GrSetGCMode((d)->gc,(mode)|DC_CHILD_MODE(d))
+#else
+#define DC_DRAW_MODE(d,mode) GrSetGCMode((d)->gc,(mode))
+#endif
 void      dc_release(u16 hdc);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);

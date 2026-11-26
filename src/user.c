@@ -83,6 +83,9 @@ char opt_dump[40];
 int  opt_ready;
 static char readyfile[40] = "/tmp/w16.ready";
 static u16 activation_serial;
+#if W16_PM_FREECELL
+static u8 flash_caption[MAXWIN];  /* 0 normal, 1 highlight, 2 passive */
+#endif
 static u16 capture_hwnd, focus_hwnd;    /* SetCapture / SetFocus */
 static u16 key_mods;                    /* MWKMOD_* of the latest key event (GetKeyState, accelerators) */
 static u16 mouse_buttons;               /* MWBUTTON_* of the latest mouse event */
@@ -360,7 +363,12 @@ static void draw_nc(struct wnd *w)
         GrRect(f, gc, b - 1, b - 1, W - 2 * (b - 1), H - 2 * (b - 1));
     if ((w->style & WS_CAPTION) == WS_CAPTION) {
         int x0 = b, x1 = W - b, y = b;
+#if W16_PM_FREECELL
+        int passive=flash_caption[w-wins]==2;
+        gdi_fill(f,passive?white:GR_RGB(0,0,170),x0,y,x1-x0,CAPH);
+#else
         gdi_fill(f, GR_RGB(0, 0, 170), x0, y, x1 - x0, CAPH);
+#endif
         if (w->style & WS_SYSMENU) {
             nc_sysbox(w, 0);
             x0 += CAPH + 1;
@@ -386,6 +394,9 @@ static void draw_nc(struct wnd *w)
         gdi_text_size(w->title, n, &tw, &th, &tb);
         gdi_fg(white);
         gdi_usebg(0);
+#if W16_PM_FREECELL
+        if(passive)gdi_fg(black);
+#endif
         GrText(f, gc, x0 + ((x1 - x0) - tw) / 2 > x0 ? x0 + ((x1 - x0) - tw) / 2 : x0, y + 1, w->title, n,
                GR_TFASCII | GR_TFTOP);
         gdi_fg(black);
@@ -1736,6 +1747,9 @@ static void destroy_window(struct wnd *w)
     free_controls(hwnd);
     free(w->extra); w->extra=0;
     placement_forget(w);
+#if W16_PM_FREECELL
+    flash_caption[w-wins]=0;
+#endif
     w->used = 0;
 }
 
@@ -2271,6 +2285,21 @@ u32 u_GetActiveWindow(u16 ss,u16 ap)
     return w?w->hwnd:0;
 }
 
+#if W16_PM_FREECELL
+u32 u_FlashWindow(u16 ss,u16 ap)
+{
+ struct wnd*w;u8 *state;int active;
+ if(ap>0xfffcu||!(w=win_get(AW(2)))||!w->visible||
+    (w->style&WS_CAPTION)!=WS_CAPTION)return 0;
+ state=&flash_caption[w-wins];
+ active=*state?*state==1:(u16)u_GetActiveWindow(0,0)==w->hwnd;
+ if(AW(0))*state=active?2:1;
+ else *state=0;
+ draw_nc(w);
+ return active;
+}
+#endif
+
 /* This task can activate its own top-level windows. Foreign Nano-X focus
  * has no Win16 HWND and must never be fabricated as a previous active window. */
 u32 u_SetActiveWindow(u16 ss,u16 ap)
@@ -2572,6 +2601,17 @@ u32 u_GetDC(u16 ss, u16 ap)
         return 0;
     return dc_create(w, 0);
 }
+
+#if W16_PM_FREECELL
+u32 u_GetWindowDC(u16 ss,u16 ap)
+{
+ struct wnd*w;u16 h;
+ if(ap>0xfffeu)return 0;
+ h=AW(0);w=win_get(h);
+ if(h&&h!=DESKTOP_HWND&&!w)return 0;
+ return dc_create_window(w);
+}
+#endif
 
 /* ReleaseDC(hWnd, hDC) */
 u32 u_ReleaseDC(u16 ss, u16 ap)

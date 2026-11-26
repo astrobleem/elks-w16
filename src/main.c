@@ -211,8 +211,40 @@ int  task_setup(struct ne_module *m, const char *path, int argc, char **argv);
 u16  W16_CDECL w16_start16(const u16 *regs);
 void W16_CDECL w16_thunk_done(void);
 
+#if W16_PM_FREECELL
+static const char *auxpath;
+static char auxname[9];
+static struct ne_module aux;
+struct ne_module *w16_aux;
+static int prepare_aux(int checkonly)
+{
+ int e;
+ aux.fd=-1;
+ if(!auxpath)return 0;
+ if(!w16_pm)return W16_EIMPORT;
+ e=ne_open_library(&aux,auxpath);
+ if(!e&&strcmp(auxname,aux.name))e=W16_EIMPORT;
+ if(!e&&aux.heap<8192&&(u32)aux.heap_start+8192<=0xfff0UL)e=ne_reserve_library_heap(&aux,8192);
+ if(!e)e=ne_check_imports(&aux);
+ if(!e)e=ne_load(&aux);
+ if(!e&&!checkonly)e=ne_pm_seal(&aux);
+ if(!e)w16_aux=&aux;
+ return e;
+}
+static void free_aux(void)
+{
+ if(auxpath)ne_free(&aux);
+ w16_aux=0;
+}
+#else
+#define free_aux() ((void)0)
+#endif
+
 static void usage(void)
 {
+#if W16_PM_FREECELL
+    fputs("Optional PM preload for a named library: -L MODULE=DLL\n",stderr);
+#endif
     fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-l MODULE=DLL] PROGRAM.EXE [ARGS...]\n", stderr);
     exit(2);
 }
@@ -231,6 +263,15 @@ int main(int argc, char **argv)
         char *o = argv[i] + 1;
         if (!strcmp(o, "d") && i + 1 < argc) { strncpy(opt_dump, argv[++i], sizeof(opt_dump) - 1); continue; }
         if (!strcmp(o, "q") && i + 1 < argc) { opt_quit_s = atoi(argv[++i]); continue; }
+#if W16_PM_FREECELL
+        if(!strcmp(o,"L")&&i+1<argc){
+            const char *a=argv[++i],*eq=strchr(a,'=');
+            unsigned j,n=eq?(unsigned)(eq-a):0;
+            if(auxpath||!eq||!n||n>8||!eq[1])usage();
+            for(j=0;j<n;j++)auxname[j]=a[j]>='a'&&a[j]<='z'?a[j]-32:a[j];
+            auxname[n]=0;auxpath=eq+1;continue;
+        }
+#endif
         if (!strcmp(o,"l") && i+1<argc) {
             const char *arg=argv[++i], *eq=strchr(arg,'=');
             unsigned j,n=eq?(unsigned)(eq-arg):0;
@@ -288,6 +329,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
     dll.fd=-1;
+#if W16_PM_FREECELL
+    aux.fd=-1; /* a refused preload must not close descriptor zero */
+#endif
     e = ne_open(&m, path);
 #ifdef W16_STARTUP_TRACE
     wlog("w16: NE header %d; GrOpen next\n", e);
@@ -325,13 +369,21 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         if(!e && w16_pm && !checkonly) e=ne_pm_seal(&dll);
         if(!e) e=ne_bind_library(&m,dllindex,&dll);
     }
+#if W16_PM_FREECELL
+    if(!e&&auxpath){
+        if((dllpath&&!strcmp(dllname,auxname))||!strcmp(m.name,auxname)||
+           (u32)m.init_sp<(u32)m.seg[m.autodata-1].minalloc+26) e=W16_EIMPORT;
+        else e=prepare_aux(checkonly);
+        if(e)wlog("w16: named preload %s rejected: %s\n",auxpath,ne_errstr(e));
+    }
+#endif
     if (!e) e = ne_check_imports(&m);
     if (!e) e = ne_load(&m);
     if (!e && w16_pm && !checkonly) e = ne_pm_seal(&m);
     if (!e) e = task_setup(&m,path,argc,argv);
     if (e) {
         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&dll); free_aux();
         if (graphics_open) { GrClose(); w16_pm_graphics(0); }
         w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
@@ -340,7 +392,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     wlog("w16: %s loaded: %u segments, %lu bytes, %u fixups (%u import references), DGROUP %04x (%u bytes)\n",
          path, m.nseg, (unsigned long)m.total_bytes, m.nreloc, m.nimport, m.dgroup, m.dgroup_size);
     if (checkonly) {
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&dll); free_aux();
         w16_thunk_done();
         wlog("w16: check only (-n): all segments freed\n");
         /* Use explicit libc teardown, as on the run path. Returning from
@@ -349,7 +401,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     }
     w16_mod = &m;
     if (user_init()) {
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&dll); free_aux();
         GrClose();
         w16_pm_graphics(0);
         w16_thunk_done();
@@ -391,6 +443,20 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
             goto finished;
         }
     }
+#if W16_PM_FREECELL
+    if(w16_aux){
+        u16 dr[13];
+        memcpy(dr,regs,sizeof(dr));
+        dr[0]=aux.ip;dr[1]=aux.seg[aux.cs-1].sel;
+        dr[4]=aux.dgroup;dr[6]=dr[7]=0;
+        dr[8]=aux.heap;dr[9]=dr[10]=0;dr[11]=aux.dgroup;dr[12]=0;
+        code=w16_init16(dr);
+        if(code!=1){
+            wlog("w16: named preload initializer %s failed: %u\n",auxpath,code);
+            code=code?code:W16_EIMPORT;goto finished;
+        }
+    }
+#endif
     launch_reply(m.dgroup);
     code = w16_start16(regs);
 finished:
@@ -404,7 +470,10 @@ finished:
     {
         u32 bytes = m.total_bytes + dll.total_bytes;
         u16 nseg = m.nseg + dll.nseg;
-        ne_free(&m); ne_free(&dll);
+#if W16_PM_FREECELL
+        if(w16_aux){bytes+=w16_aux->total_bytes;nseg+=w16_aux->nseg;}
+#endif
+        ne_free(&m); ne_free(&dll); free_aux();
         w16_thunk_done();
         wlog("w16: program exited with code %u; freed %u segments + PSP/environment (%lu bytes)\n", code, nseg,
              (unsigned long)bytes);
