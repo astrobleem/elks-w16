@@ -156,6 +156,7 @@ struct dc {
     i16 wx,wy,vx,vy,wex,wey,vex,vey;
     int  curx, cury;
     i16 brushx, brushy;
+    i16 paint_l, paint_t, paint_r, paint_b; /* frozen device clip from BeginPaint */
 };
 
 #define HWND_BASE  0x0100

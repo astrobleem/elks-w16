@@ -16,7 +16,7 @@ NANOX_LIB ?= $(MWDIR)/src/lib/libnano-X-medium.a
 CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcall -Wall -Wno-unused-function \
           -I$(TOPDIR)/include -I$(TOPDIR)/libc/include -I$(TOPDIR)/elks/include \
           -I$(MWDIR)/src/include -DELKS=1 -DW16_COMPACT_LOG -DMWCONFIG_FILE='"mwconfig.elks"'
-OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o scrollbar.o menu.o cursor.o pointer.o gdi.o mapping.o polygon.o oval.o bitmap.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o displayic.o ansistr.o dlgtmpl.o profile.o thunk.o
+OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o scrollbar.o menu.o cursor.o pointer.o gdi.o mapping.o polygon.o oval.o bitmap.o bitmap_stretch.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o displayic.o ansistr.o dlgtmpl.o profile.o thunk.o
 
 
 # Keep USER/menu helpers out of line within the native code-group limits.
@@ -43,6 +43,8 @@ w16-medium.ld: ../scripts/w16-link-layout.sh
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 gdi.o bitmap.o polygon.o oval.o: polygon.h
+
+bitmap.o bitmap_stretch.o .ro/bitmap.o .ro/bitmap_stretch.o: bitmap_priv.h dib.h
 
 api.o: api-slots.h
 

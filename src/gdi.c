@@ -781,11 +781,17 @@ u32 u_FillRect(u16 ss, u16 ap)
     struct dc *d = dc_get(AW(6));
     int l, t, r, b, isnull;
     u32 c;
-    if (!d)
+    if ((!d&&!bitmap_rop2(AW(6),0))||!seg||off>0xfff8u)
         return 0;
     l = (i16)rd16(seg, off); t = (i16)rd16(seg, off + 2); r = (i16)rd16(seg, off + 4); b = (i16)rd16(seg, off + 6);
-    if(!gdi_map_rect(d,&l,&t,&r,&b))return 0;
     c = brush_color(hbr, &isnull);
+    if (!d) {
+        struct gobj *o=obj_get(hbr);
+        if(r<=l||b<=t)return 1;
+        if((long)r-l>32767L||(long)b-t>32767L)return 0;
+        return bitmap_patblt(AW(6),l,t,r-l,b-t,0x00f00021UL,c,o?o->style:0,isnull);
+    }
+    if(!gdi_map_rect(d,&l,&t,&r,&b))return 0;
     if (isnull || r <= l || b <= t)
         return 1;
     gs_mode(GS(d), GR_MODE_COPY);

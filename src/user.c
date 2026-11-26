@@ -922,6 +922,7 @@ u32 u_BeginPaint(u16 ss, u16 ap)
 {
     u16 off = AW(0), seg = AW(2), hdc, ferase = 0;
     struct wnd *w = win_get(AW(4));
+    struct dc *paintdc;
     int l, t, r, b;
     if (!w)
         return 0;
@@ -932,6 +933,10 @@ u32 u_BeginPaint(u16 ss, u16 ap)
     if (!w->invalid)
         win_invalidate_all(w, 0);
     l = w->ul; t = w->ut; r = w->ur; b = w->ub;
+    paintdc = dc_get(hdc);
+    paintdc->paint_l = l; paintdc->paint_t = t;
+    paintdc->paint_r = r; paintdc->paint_b = b;
+    if (opt_trace) wlog("w16: BeginPaint %04x %d,%d..%d,%d\n", hdc, l,t,r,b);
     if (w->erase) {
         w->erase = 0;
         ferase = win_send(w, WM_ERASEBKGND, hdc, 0) ? 0 : 1;

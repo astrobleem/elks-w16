@@ -4,16 +4,31 @@
 #include <stdlib.h>
 #include "wapi.h"
 #include "polygon.h"
-#include "dib.h"
+#include "bitmap_priv.h"
 #define BBASE 0x0a00
 #define DBASE 0x0c00
 #define NB 16
 #define ND 8
 #define DEFAULT_BITMAP 0x0aff
-#define BITMAP_BANK_BYTES 16384UL
-#define BITMAP_BANKS 10
-struct bitmap {u16 w,h,dimx,dimy,bank[BITMAP_BANKS],stride;u8 used,bpp;struct dib_rgb palette[16];};
+/* Preserve real-mode near and far budgets. Only PM gets extra bitmap
+ * descriptors, each 16-entry page allocated on demand. */
+#define BITMAP_PM_PAGES 5
 static struct bitmap bitmaps[NB];
+static struct bitmap *bitmap_pages[BITMAP_PM_PAGES];
+
+static struct bitmap *bitmap_slot(u16 i)
+{
+ struct bitmap *p;
+ if(i<NB)return &bitmaps[i];
+ i-=NB;
+ p=bitmap_pages[i/NB];
+ return p?p+(i%NB):0;
+}
+
+#define BITMAP(i) (*bitmap_slot(i))
+
+static int bitmap_limit(void){return w16_pm?NB*(1+BITMAP_PM_PAGES):NB;}
+
 struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;};
 static struct memory_dc memory[ND];
 #define MEMORY_SAVE_DEPTH 4
@@ -23,7 +38,7 @@ static struct memory_dc *memory_saved[ND];
 static struct memory_dc memory_saved[ND][MEMORY_SAVE_DEPTH];
 #endif
 static u8 memory_saved_count[ND];
-static int bi(u16 h){u16 n=(h-BBASE)/2;return h>=BBASE&&!(h&1)&&n<NB&&bitmaps[n].used?n:-1;}
+static int bi(u16 h){u16 n=(h-BBASE)/2;struct bitmap*p;return h>=BBASE&&!(h&1)&&n<bitmap_limit()&&(p=bitmap_slot(n))&&p->used?n:-1;}
 static int di(u16 h){u16 n=(h-DBASE)/2;return h>=DBASE&&!(h&1)&&n<ND&&memory[n].used?n:-1;}
 static int bitmap_referenced(u16 h,int exclude)
 {
@@ -90,7 +105,7 @@ int bitmap_object_used(u16 object)
 }
 static void release_pixels(struct bitmap*b)
 {int j;for(j=0;j<BITMAP_BANKS;j++)if(b->bank[j]){seg_free(b->bank[j]);b->bank[j]=0;}}
-static void release_bitmap(int i){release_pixels(&bitmaps[i]);memset(&bitmaps[i],0,sizeof(bitmaps[i]));}
+static void release_bitmap(int i){struct bitmap*p=bitmap_slot(i);if(p&&p->used){release_pixels(p);memset(p,0,sizeof(*p));}}
 static int allocate_pixels(struct bitmap*b,u32 bytes)
 {
  int j;u16 n,seg;
@@ -116,7 +131,9 @@ void bitmap_shutdown(void){int i;
 #ifdef W16_LAZY_UI
  for(i=0;i<ND;i++){free(memory_saved[i]);memory_saved[i]=0;}
 #endif
-for(i=0;i<NB;i++)release_bitmap(i);memset(memory,0,sizeof(memory));memset(memory_saved_count,0,sizeof(memory_saved_count));}
+for(i=0;i<bitmap_limit();i++)release_bitmap(i);
+for(i=0;i<BITMAP_PM_PAGES;i++){free(bitmap_pages[i]);bitmap_pages[i]=0;}
+memset(memory,0,sizeof(memory));memset(memory_saved_count,0,sizeof(memory_saved_count));}
 /* Clipboard transfer/release is refused while a live or saved DC selects it. */
 int bitmap_clipboard(u16 h,int release)
 {int i=bi(h);if(i<0||bitmap_referenced(h,-1))return 0;if(release)release_bitmap(i);return 1;}
@@ -131,14 +148,25 @@ u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)
 /* All owned pixels use bounded far storage, never the server near heap. */
 static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
- int i;u16 stride=((w*bpp+15)/16)*2;
+ int i,limit=bitmap_limit();u16 stride;
+ struct bitmap *p;
  if(!w||!h||w>4096||h>4096||(bpp!=1&&bpp!=4))return -1;
- for(i=0;i<NB&&bitmaps[i].used;i++);if(i==NB)return -1;
- if(!allocate_pixels(&bitmaps[i],(u32)stride*h))return -1;
- bitmaps[i].w=w;bitmaps[i].h=h;bitmaps[i].stride=stride;bitmaps[i].bpp=bpp;
+ stride=((w*bpp+15)/16)*2;
+ for(i=0;i<limit;i++){
+  p=bitmap_slot(i);
+  if(!p){
+   p=calloc(NB,sizeof(*p));
+   if(!p)return -1;
+   bitmap_pages[i/NB-1]=p;
+  }
+  if(!p->used)break;
+ }
+ if(i==limit)return -1;
+ if(!allocate_pixels(p,(u32)stride*h))return -1;
+ p->used=1;p->w=w;p->h=h;p->stride=stride;p->bpp=bpp;
  return i;
 }
-static u8 bitmap_index(struct bitmap*b,u16 x,u16 y)
+u8 bitmap_index(struct bitmap*b,u16 x,u16 y)
 {
  u32 at=(u32)y*b->stride+(b->bpp==1?x/8:x/2);
  u8 v=rd8(b->bank[(unsigned)(at/BITMAP_BANK_BYTES)],(u16)(at%BITMAP_BANK_BYTES));
@@ -152,7 +180,7 @@ static void bitmap_put(struct bitmap*b,u16 x,u16 y,u8 index)
  u8 mask=(b->bpp==1?1:15)<<shift;
  wr8(seg,off,(rd8(seg,off)&~mask)|(index<<shift));
 }
-static u32 bitmap_rgb(struct bitmap*b,u8 index)
+u32 bitmap_rgb(struct bitmap*b,u8 index)
 {struct dib_rgb*c=&b->palette[index];return b->bpp==1?(index?0xffffffUL:0):(u32)c->r|((u32)c->g<<8)|((u32)c->b<<16);}
 static u8 bitmap_nearest(struct bitmap*b,u32 rgb)
 {
@@ -162,11 +190,26 @@ static u8 bitmap_nearest(struct bitmap*b,u32 rgb)
   dist=dr*dr+dg*dg+db*db;if(dist<closest){closest=dist;best=i;}
  }return best;
 }
+/* Write each fully covered packed byte once, keeping the outer pixels intact. */
+static void bitmap_solid_rect(struct bitmap*b,int l,int t,int r,int end,u8 index)
+{
+ int ppb=b->bpp==1?8:2,first=(l+ppb-1)/ppb,last=r/ppb,n=last-first;
+ int row,col;
+ u8 packed=b->bpp==1?(index?0xff:0):index*0x11;
+ if(n>0)memset(w16_scratch,packed,n);
+ for(row=t;row<end;row++){
+  if(n<=0){for(col=l;col<r;col++)bitmap_put(b,col,row,index);continue;}
+  for(col=l;col<first*ppb;col++)bitmap_put(b,col,row,index);
+  bitmap_write(b,(u32)row*b->stride+first,w16_scratch,n);
+  for(col=last*ppb;col<r;col++)bitmap_put(b,col,row,index);
+ }
+}
+
 int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style,int nullbrush)
 {
  int m=di(h),i,row,col;u8 index=0,mask;struct bitmap*b;
  long l=x,t=y,r,bot,ww=w,hh=height;
- if(m<0||(i=bi(memory[m].bitmap))<0)return 0;b=&bitmaps[i];
+ if(m<0||(i=bi(memory[m].bitmap))<0)return 0;b=&BITMAP(i);
  if(rop!=0x00f00021UL&&rop!=0x005a0049UL&&rop!=0x00550009UL&&rop!=0x00000042UL&&rop!=0x00ff0062UL)return 0;
  if(rop==0x00f00021UL||rop==0x005a0049UL){
   if(nullbrush)return 1;if(style!=0)return 0;index=bitmap_nearest(b,color);
@@ -175,12 +218,13 @@ int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style
  if(ww<0){l+=ww;ww=-ww;}if(hh<0){t+=hh;hh=-hh;}r=l+ww;bot=t+hh;
  if(l<0)l=0;if(t<0)t=0;if(r>b->w)r=b->w;if(bot>b->h)bot=b->h;
  mask=b->bpp==1?1:15;
+ if(r<=l||bot<=t)return 1;
  if(rop==0x00ff0062UL)index=mask;
+ if(rop!=0x00550009UL&&rop!=0x005a0049UL){
+  bitmap_solid_rect(b,l,t,r,bot,index);return 1;
+ }
  for(row=t;row<bot;row++)for(col=l;col<r;col++){
-  u8 out=index;
-  if(rop==0x00550009UL)out=bitmap_index(b,col,row)^mask;
-  else if(rop==0x005a0049UL)out=bitmap_index(b,col,row)^index;
-  bitmap_put(b,col,row,out);
+  bitmap_put(b,col,row,bitmap_index(b,col,row)^(rop==0x00550009UL?mask:index));
  }
  return 1;
 }
@@ -204,7 +248,7 @@ int bitmap_lineto(u16 h,i16 x,i16 y,u32 color,u16 style,u16 width,int nullpen)
  int m=di(h),i,ax,ay,bx=x,by=y;long xx,yy,dx,dy,err,e2,sx,sy;u8 index;struct bitmap*b;
  if(m<0||(i=bi(memory[m].bitmap))<0)return 0;
  if(!nullpen&&(style!=0||width>1))return 0;
- b=&bitmaps[i];index=bitmap_nearest(b,color);
+ b=&BITMAP(i);index=bitmap_nearest(b,color);
  ax=memory[m].curx;ay=memory[m].cury;
  if(!memory_point(m,&ax,&ay)||!memory_point(m,&bx,&by))return 0;
  memory[m].curx=x;memory[m].cury=y;x=bx;y=by;
@@ -231,7 +275,7 @@ int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,
  int m=di(h),b,i,count=n<0?-n:n;struct polygon_memory out;
  if(m<0||(b=bi(memory[m].bitmap))<0)return 0;
  for(i=0;i<(count?count:2);i++)if(!memory_point(m,&p[i].x,&p[i].y))return 0;
- out.b=&bitmaps[b];out.pen=bitmap_nearest(out.b,pen);
+ out.b=&BITMAP(b);out.pen=bitmap_nearest(out.b,pen);
  out.brush=bitmap_nearest(out.b,brush);out.rop=memory[m].rop2;
  /* Stock gray brushes realize as 2x2 stipples on monochrome targets, not
   * nearest black/white. Paintbrush uses DKGRAY_BRUSH for its spray mask. */
@@ -253,7 +297,7 @@ int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int n
  x0=l;y0=t;x1=r;y1=bot;
  if(!memory_point(m,&x0,&y0)||!memory_point(m,&x1,&y1))return 0;
  l=x0;t=y0;r=x1;bot=y1;
- b=&bitmaps[i];pi=bitmap_nearest(b,pen);bindex=bitmap_nearest(b,brush);
+ b=&BITMAP(i);pi=bitmap_nearest(b,pen);bindex=bitmap_nearest(b,brush);
  x0=l<0?0:l;y0=t<0?0:t;x1=(long)r>b->w?b->w:r;y1=(long)bot>b->h?b->h:bot;
  for(y=y0;y<y1;y++)for(x=x0;x<x1;x++){
   int edge=x==l||x==(long)r-1||y==t||y==(long)bot-1;
@@ -264,14 +308,14 @@ int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int n
 }
 u32 bitmap_getpixel(u16 h,i16 x,i16 y)
 {
- int m=di(h),i;if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=bitmaps[i].w||y>=bitmaps[i].h)return 0xffffffffUL;
- return bitmap_rgb(&bitmaps[i],bitmap_index(&bitmaps[i],x,y));
+ int m=di(h),i;if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=BITMAP(i).w||y>=BITMAP(i).h)return 0xffffffffUL;
+ return bitmap_rgb(&BITMAP(i),bitmap_index(&BITMAP(i),x,y));
 }
 u32 bitmap_setpixel(u16 h,i16 x,i16 y,u32 rgb)
 {
  int m=di(h),i;u8 index;
- if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=bitmaps[i].w||y>=bitmaps[i].h||(rgb&0xff000000UL))return 0xffffffffUL;
- index=bitmap_nearest(&bitmaps[i],rgb);bitmap_put(&bitmaps[i],x,y,index);return bitmap_rgb(&bitmaps[i],index);
+ if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=BITMAP(i).w||y>=BITMAP(i).h||(rgb&0xff000000UL))return 0xffffffffUL;
+ index=bitmap_nearest(&BITMAP(i),rgb);bitmap_put(&BITMAP(i),x,y,index);return bitmap_rgb(&BITMAP(i),index);
 }
 u32 bitmap_getcolor(u16 h,int bk)
 {
@@ -300,12 +344,12 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
   if(!(black0&&white1))bpp=4;
  }
  i=allocate_bitmap(d.width,d.height,bpp);if(i<0)return 0;
- memcpy(bitmaps[i].palette,d.palette,d.colors*sizeof(d.palette[0]));
+ memcpy(BITMAP(i).palette,d.palette,d.colors*sizeof(d.palette[0]));
  for(y=0;y<d.height;y++)for(x=0;x<d.width;x+=n){
   n=d.width-x;if(n>32)n=32;if(!dib_read_indices(&d,read_bitmap,&r,x,y,pixels,n)){release_bitmap(i);return 0;}
-  for(j=0;j<n;j++)bitmap_put(&bitmaps[i],x+j,y,pixels[j]);
+  for(j=0;j<n;j++)bitmap_put(&BITMAP(i),x+j,y,pixels[j]);
  }
- bitmaps[i].used=1;return BBASE+2*i;
+ return BBASE+2*i;
 }
 /* Clip both rectangles together in widened arithmetic, preserving source phase. */
 static int clip_axis(long *dst,long *src,long *n,long limit,long slimit){long q;if(*dst<0){q=-*dst;*dst=0;*src+=q;*n-=q;}if(*src<0){q=-*src;*src=0;*dst+=q;*n-=q;}if(*n>limit-*dst)*n=limit-*dst;if(*n>slimit-*src)*n=slimit-*src;return *n>0;}
@@ -360,7 +404,7 @@ static int capture_copy(struct dc*src,int dm,int dx,int dy,int sx,int sy,int w,i
 #ifdef GR_MODE_HAVE_CAPTUREPIXELS
  struct capture_stage c;struct bitmap*d;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
  GR_SCREEN_INFO si;long xx=dx,yy=dy,ax=sx,ay=sy,ww=w,hh=h;int db=bi(memory[dm].bitmap),sw,sh,j,ok,rows,limit;
- if(db<0||bitmaps[db].bpp!=4)return 0;d=&bitmaps[db];
+ if(db<0||BITMAP(db).bpp!=4)return 0;d=&BITMAP(db);
  if(src->w){sw=src->w->cw;sh=src->w->ch;}else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);sw=si.cols;sh=si.rows;}
  if(!clip_axis(&xx,&ax,&ww,d->w,sw)||!clip_axis(&yy,&ay,&hh,d->h,sh))return 1;
  memset(&c,0,sizeof(c));c.image.w=ww;c.image.h=hh;c.image.stride=(ww+1)/2;c.image.bpp=4;c.valid=1;
@@ -432,7 +476,7 @@ int bitmap_flood(u16 h,struct dc*d,int x,int y,u32 boundary,int mode,u32 brush,
   else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);w=si.cols;hgt=si.rows;}
  }else{
   if(m<0||(i=bi(memory[m].bitmap))<0||!memory_point(m,&x,&y))return 0;
-  dest=&bitmaps[i];w=dest->w;hgt=dest->h;pi=bitmap_nearest(dest,brush);
+  dest=&BITMAP(i);w=dest->w;hgt=dest->h;pi=bitmap_nearest(dest,brush);
  }
  if(w<1||hgt<1||w>640||hgt>480||x<0||y<0||x>=w||y>=hgt)return 0;
  memset(&row,0,sizeof row);row.w=w;
@@ -471,23 +515,28 @@ int bitmap_flood(u16 h,struct dc*d,int x,int y,u32 boundary,int mode,u32 brush,
  done:if(opt_trace)wlog("w16: flood result %d discovered spans %d\n",ok,count);free(spans);return ok;
 }
 
-u32 g_BitBlt(u16 ss,u16 ap)
+int bitmap_blit(u16 dd,int ax,int ay,int ww,int hh,u16 sd,int bx,int by,u32 rop)
 {
- struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
+ struct dc*d=dc_get(dd);int m=di(sd),dm=di(dd),db=-1,b,row,col,end,bit;
+ struct bitmap*s;long dx=ax,dy=ay,w=ww,h=hh,sx=bx,sy=by;int dw,dh;
+ GR_GC_INFO old;int left=0,top=0;
  if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL)||w<=0||h<=0)return 0;
  {
-  int ax=dx,ay=dy,bx=sx,by=sy;struct dc*src=dc_get(AW(8));
+  struct dc*src=dc_get(sd);
   if(!(dm>=0?memory_point(dm,&ax,&ay):gdi_map_point(d,&ax,&ay)))return 0;
   if(m>=0){if(!memory_point(m,&bx,&by))return 0;}
   else if(!src||!gdi_map_point(src,&bx,&by))return 0;
   dx=ax;dy=ay;sx=bx;sy=by;
   if(m<0)return dm>=0&&rop==0x00cc0020UL?capture_copy(src,dm,dx,dy,sx,sy,w,h):0;
  }
- b=bi(memory[m].bitmap);if(b<0)return 0;s=&bitmaps[b];
- if(dm>=0){db=bi(memory[dm].bitmap);if(db<0||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL))return 0;dw=bitmaps[db].w;dh=bitmaps[db].h;}
- else if(d->w){dw=d->w->cw;dh=d->w->ch;}else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
- if(!clip_axis(&dx,&sx,&w,dw,s->w)||!clip_axis(&dy,&sy,&h,dh,s->h))return 1;
- if(dm>=0)return memory_copy(&bitmaps[db],dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
+ b=bi(memory[m].bitmap);if(b<0)return 0;s=&BITMAP(b);
+ if(dm>=0){db=bi(memory[dm].bitmap);if(db<0||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL))return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
+ else bitmap_display_bounds(d,&left,&top,&dw,&dh);
+ /* Clip the target first, adjusting the source by the same phase. */
+ dx-=left;dy-=top;
+ if(!clip_axis(&dx,&sx,&w,dw-left,s->w)||!clip_axis(&dy,&sy,&h,dh-top,s->h))return 1;
+ dx+=left;dy+=top;
+ if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
  if(rop==0x00220326UL||rop==0x00660046UL)return 0;
  /* E2 is S ? P : D. A monochrome source expands using the destination
   * text/background colours; admit only full-bit masks (also their inverse).
@@ -521,6 +570,19 @@ u32 g_BitBlt(u16 ss,u16 ap)
  GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);return 1;
 }
 
+u32 g_BitBlt(u16 ss,u16 ap)
+{
+ return bitmap_blit(AW(18),(i16)AW(16),(i16)AW(14),(i16)AW(12),(i16)AW(10),
+                    AW(8),(i16)AW(6),(i16)AW(4),AL(0));
+}
+
+struct bitmap *bitmap_dc_bitmap(u16 dc)
+{
+ int m=di(dc),b;
+ if(m<0||(b=bi(memory[m].bitmap))<0)return 0;
+ return bitmap_slot(b);
+}
+
 /* Win16 BITMAP: four WORDs, two BYTEs, then a null far bmBits pointer.
  * Owned backing pixels are not a caller-accessible DIB section. */
 u32 g_GetObject(u16 ss,u16 ap)
@@ -528,10 +590,10 @@ u32 g_GetObject(u16 ss,u16 ap)
  int i=bi(AW(6));u16 off=AW(0),seg=AW(2),bpp;u8 out[14];
  if(i<0)return palette_object(AW(6),(i16)AW(4),seg,off);
  if((i16)AW(4)<14||!seg||(u32)off+14>65536UL)return 0;
- memset(out,0,sizeof(out));bpp=bitmaps[i].bpp;
- out[2]=bitmaps[i].w;out[3]=bitmaps[i].w>>8;
- out[4]=bitmaps[i].h;out[5]=bitmaps[i].h>>8;
- {u16 stride=((bitmaps[i].w*bpp+15)/16)*2;out[6]=stride;out[7]=stride>>8;}
+ memset(out,0,sizeof(out));bpp=BITMAP(i).bpp;
+ out[2]=BITMAP(i).w;out[3]=BITMAP(i).w>>8;
+ out[4]=BITMAP(i).h;out[5]=BITMAP(i).h>>8;
+ {u16 stride=((BITMAP(i).w*bpp+15)/16)*2;out[6]=stride;out[7]=stride>>8;}
  out[8]=1;out[9]=bpp;fcopy_out(seg,off,out,14);return 14;
 }
 
@@ -539,8 +601,8 @@ u32 g_GetObject(u16 ss,u16 ap)
 u32 g_SetBitmapDimension(u16 ss,u16 ap)
 {
  int i=bi(AW(4));u32 old;if(i<0)return 0;
- old=(u32)bitmaps[i].dimx|((u32)bitmaps[i].dimy<<16);
- bitmaps[i].dimx=AW(2);bitmaps[i].dimy=AW(0);return old;
+ old=(u32)BITMAP(i).dimx|((u32)BITMAP(i).dimy<<16);
+ BITMAP(i).dimx=AW(2);BITMAP(i).dimy=AW(0);return old;
 }
 
 /* DDB byte order is top-down, WORD-aligned packed rows, matching GetObject.
@@ -549,7 +611,7 @@ u32 bitmap_bits(u16 h,u32 count,u16 seg,u16 off,int set)
 {
  int i=bi(h);u32 size,at;struct bitmap*b;
  if(i<0 || (count & 0x80000000UL))return 0;
- b=&bitmaps[i];size=(u32)b->stride*b->h;
+ b=&BITMAP(i);size=(u32)b->stride*b->h;
  if(!seg&&!off)return set?0:size;
  if(count>size)count=size;
  if((u32)off+count>65536UL || ((u32)seg<<4)+off+count>0x100000UL)return 0;
@@ -566,7 +628,7 @@ u32 bitmap_bits(u16 h,u32 count,u16 seg,u16 off,int set)
 int bitmap_pattern(u16 h,u8*w,u8*height,u16*rows,u32*colors)
 {
  int i=bi(h),x,y,two=0;struct bitmap*b;u16 row;u8 v;u32 rgb;
- if(i<0)return 0;b=&bitmaps[i];
+ if(i<0)return 0;b=&BITMAP(i);
  if(b->w>16||b->h>16)return 0;
  colors[0]=colors[1]=bitmap_rgb(b,bitmap_index(b,0,0));
  for(y=0;y<b->h;y++){
@@ -593,15 +655,15 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
  if(opt_trace)wlog("w16: bitmap request dc=%04x %dx%d memory=%d\n",hdc,w,h,m);
  if(w<0||h<0||w>4096||h>4096)return 0;
- if(m>=0){b=bi(memory[m].bitmap);mono=b<0||bitmaps[b].bpp==1;}
+ if(m>=0){b=bi(memory[m].bitmap);mono=b<0||BITMAP(b).bpp==1;}
  else if(!dc_get(hdc)){wlog("bitmap: unknown DC\n");return 0;}
  if(!w||!h){w=h=1;mono=1;}
  if(!mono){memset(p,0,sizeof(*p));GrGetSystemPalette(p);wlog("bitmap: palette count %d\n",p->count);if(p->count<1||p->count>16)return 0;}
  i=allocate_bitmap(w,h,mono?1:4);if(i<0){wlog("bitmap: allocation failed\n");return 0;}
  if(!mono)for(j=0;j<16;j++){
-  bitmaps[i].palette[j].r=p->palette[j].r;bitmaps[i].palette[j].g=p->palette[j].g;bitmaps[i].palette[j].b=p->palette[j].b;
+  BITMAP(i).palette[j].r=p->palette[j].r;BITMAP(i).palette[j].g=p->palette[j].g;BITMAP(i).palette[j].b=p->palette[j].b;
  }
- bitmaps[i].used=1;return BBASE+2*i;
+ return BBASE+2*i;
 }
 
 /* General 1-plane DDBs; small monochrome brush patterns retain their old path.
@@ -617,13 +679,13 @@ u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
  if(bpp==4){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}
  i=allocate_bitmap(w,h,bpp);if(i<0)return 0;
  if(bpp==4)for(j=0;j<16;j++){
-  bitmaps[i].palette[j].r=p->palette[j].r;bitmaps[i].palette[j].g=p->palette[j].g;bitmaps[i].palette[j].b=p->palette[j].b;
+  BITMAP(i).palette[j].r=p->palette[j].r;BITMAP(i).palette[j].g=p->palette[j].g;BITMAP(i).palette[j].b=p->palette[j].b;
  }
  if(seg||off)for(y=0;y<h;y++)for(x=0;x<stride;x++){
   u8 v=rd8(seg,(u16)(off+(u32)y*stride+x));
-  bitmap_write(&bitmaps[i],(u32)y*stride+x,&v,1);
+  bitmap_write(&BITMAP(i),(u32)y*stride+x,&v,1);
  }
- bitmaps[i].used=1;return BBASE+2*i;
+ return BBASE+2*i;
 }
 
 int bitmap_brushorg(u16 h,i16 x,i16 y,u32 *old)
@@ -644,174 +706,6 @@ u32 g_SetStretchBltMode(u16 ss,u16 ap)
  return old;
 }
 
-/* Bounded memory-to-display scaling. COLORONCOLOR uses nearest-neighbour
- * sampling; BLACKONWHITE supports the exact vertical row pair below. Destination
- * clipping preserves the sampling phase. Other stretch paths fail before drawing. */
-/* BLACKONWHITE for the observed 2:1 vertical reduction combines both rows.
- * The source is an owned 1/4bpp DDB: combine its stored pixel bits before RGB expansion. */
-static u8 stretch_index(struct bitmap *s,u16 x,u16 y,int pair)
-{
- u8 c=bitmap_index(s,x,y);
- return pair?(c&bitmap_index(s,x,y+1)):c;
-}
-/* Expand a 4bpp row pair from packed bytes, including odd source starts
- * and independently crossed far-bank boundaries. Each packed byte is fetched
- * once per source row; the two nibbles share that address calculation. */
-static void stretch_color_row(struct bitmap*s,u16 x,u16 y,u8*out,int w)
-{
- u32 at=(u32)y*s->stride+x/2,next=at+s->stride;
- u16 bank=at/BITMAP_BANK_BYTES,off=at%BITMAP_BANK_BYTES;
- u16 bank2=next/BITMAP_BANK_BYTES,off2=next%BITMAP_BANK_BYTES;
- int low=x&1;
- while(w){
-  u8 c=rd8(s->bank[bank],off)&rd8(s->bank[bank2],off2);
-  if(!low){*out++=c>>4;w--;}
-  if(w){*out++=c&15;w--;}
-  low=0;
-  if(++off==BITMAP_BANK_BYTES){off=0;bank++;}
-  if(++off2==BITMAP_BANK_BYTES){off2=0;bank2++;}
- }
-}
-/* The pinned palette server uses RGB Manhattan distance. Only its live,
- * canonical black/white palette permits exact color-index merging here;
- * other palettes retain the per-index path. No luminance approximation. */
-static int stretch_mono_colors(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
- int sx,int sy,int dx,int dy,int w,int h)
-{
- GR_PALETTE*p=(GR_PALETTE*)w16_scratch;GR_BITMAP*bits=(GR_BITMAP*)w16_scratch;
- u8*row=(u8*)w16_scratch+480;u16 light=0;int i,x,y,base,rows,wpr=(w+15)>>4,batch=480/(2*wpr);
- if(!batch||480+w>W16_SCRATCH)return 0;
- memset(p,0,sizeof(*p));GrGetSystemPalette(p);
- if(p->count!=2||p->palette[0].r||p->palette[0].g||p->palette[0].b||
-    p->palette[1].r!=255||p->palette[1].g!=255||p->palette[1].b!=255)return 0;
- for(i=0;i<16;i++)if((unsigned)s->palette[i].r+s->palette[i].g+s->palette[i].b>382)light|=(u16)(1u<<i);
- GrSetGCForeground(d->gc,rgb_to_gr(0xffffffUL));GrSetGCBackground(d->gc,rgb_to_gr(0));
- GrSetGCUseBackground(d->gc,1);
- for(base=0;base<h;base+=rows){
-  rows=h-base;if(rows>batch)rows=batch;memset(bits,0,2*wpr*rows);
-  for(y=0;y<rows;y++){
-   stretch_color_row(s,sx,sy+2*(base+y),row,w);
-   for(x=0;x<w;x++)if(light&(u16)(1u<<row[x]))bits[y*wpr+(x>>4)]|=(GR_BITMAP)(0x8000u>>(x&15));
-  }
-  GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,bits);
- }
- GrSetGCBackground(d->gc,old->background);GrSetGCUseBackground(d->gc,old->usebackground);return 1;
-}
-/* Cache one bounded tile of reduced indices, then send transparent COPY
- * masks for its present palette entries. Each destination pixel belongs to one
- * mask; neither the DC clip nor palette lookup is approximated. */
-static int stretch_color_pair(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
- int sx,int sy,int dx,int dy,int w,int h)
-{
- GR_BITMAP *bits=(GR_BITMAP*)w16_scratch;u8 *indices;
- int wpr=(w+15)>>4,batch=480/(2*wpr),base,rows,x,y,i;u16 present;
- if(stretch_mono_colors(s,d,old,sx,sy,dx,dy,w,h))return 1;
- if(batch>W16_SCRATCH/(w+2*wpr))batch=W16_SCRATCH/(w+2*wpr);
- if(!batch)return 0;
- indices=(u8*)bits+2*wpr*batch;
- GrSetGCUseBackground(d->gc,0);
- for(base=0;base<h;base+=rows){
-  rows=h-base;if(rows>batch)rows=batch;present=0;
-  for(y=0;y<rows;y++){
-   u8 *row=indices+y*w;
-   stretch_color_row(s,sx,sy+2*(base+y),row,w);
-   for(x=0;x<w;x++)present|=(u16)(1u<<row[x]);
-  }
-  for(i=0;i<16;i++)if(present&(u16)(1u<<i)){
-   memset(bits,0,2*wpr*rows);
-   for(y=0;y<rows;y++)for(x=0;x<w;x++)
-    if(indices[y*w+x]==i)bits[y*wpr+(x>>4)]|=(GR_BITMAP)(0x8000u>>(x&15));
-   GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,i)));
-   GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,bits);
-  }
- }
- GrSetGCUseBackground(d->gc,old->usebackground);return 1;
-}
-/* Exact opaque mono/two-index color row-pair copy. Each packet has <=480 bytes of MSB-first
- * words, leaving room for the Nano-X header in its 512-byte request limit.
- * SRCAND deliberately retains the run path: GrBitmap's background prefill and
- * conversion blitters do not promise equivalent raster operations. */
-static int stretch_pair_bitmap(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
- int sx,int sy,int dx,int dy,int w,int h)
-{
- GR_BITMAP *bits=(GR_BITMAP*)w16_scratch;int x,y,base,rows,wpr,batch;u32 fg,bg;
- if(old->fgispixelval||old->bgispixelval||
-    (s->bpp==1&&((d->textcolor|d->bkcolor)&0xff000000UL))||w>640)return 0;
- wpr=(w+15)>>4;batch=480/(2*wpr);
- if(!batch||2*wpr*batch>W16_SCRATCH)return 0;
- /* A colored one-bit resource lives in a 4bpp DDB. Prove the sampled
-  * output still has only indices 0/1 before changing any destination pixel. */
- if(s->bpp!=1){
-  if(s->bpp!=4)return 0;
-  for(y=0;y<h;y++)for(x=0;x<w;x++)
-   if(stretch_index(s,sx+x,sy+2*y,1)>1)
-    return stretch_color_pair(s,d,old,sx,sy,dx,dy,w,h);
- }
- fg=s->bpp==1?d->bkcolor:bitmap_rgb(s,1);
- bg=s->bpp==1?d->textcolor:bitmap_rgb(s,0);
- GrSetGCForeground(d->gc,rgb_to_gr(fg));
- GrSetGCBackground(d->gc,rgb_to_gr(bg));
- GrSetGCUseBackground(d->gc,1);
- for(base=0;base<h;base+=rows){
-  rows=h-base;if(rows>batch)rows=batch;
-  memset(bits,0,2*wpr*rows);
-  for(y=0;y<rows;y++)for(x=0;x<w;x++)
-   if(stretch_index(s,sx+x,sy+2*(base+y),1))
-    bits[y*wpr+(x>>4)]|=(GR_BITMAP)(0x8000u>>(x&15));
-  GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,bits);
- }
- GrSetGCBackground(d->gc,old->background);
- GrSetGCUseBackground(d->gc,old->usebackground);
- return 1;
-}
-u32 g_StretchBlt(u16 ss,u16 ap)
-{
- struct dc*d=dc_get(AW(22));int m=di(AW(12)),b,x,y,end,limitx,limity,pair;u32 rop=AL(0);
- long dx=(i16)AW(20),dy=(i16)AW(18),dw=(i16)AW(16),dh=(i16)AW(14);
- long sx=(i16)AW(10),sy=(i16)AW(8),sw=(i16)AW(6),sh=(i16)AW(4),left,top,right,bottom;
- struct bitmap*s;GR_SCREEN_INFO si;GR_GC_INFO old;
- int ax,ay,bx,by;
- if(!d||m<0||(b=bi(memory[m].bitmap))<0)return 0;
- if((rop!=0x00cc0020UL&&rop!=0x008800c6UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;
- pair=d->stretchmode==1;
- if(d->stretchmode!=3&&!pair)return 0;
- /* Logical destination extents are transformed without losing the source phase.
-  * Mirrored destination extents remain explicitly unsupported here. */
- if(dx+dw>32767L||dy+dh>32767L)return 0;
- ax=(int)dx;ay=(int)dy;bx=(int)(dx+dw);by=(int)(dy+dh);
- if(!gdi_map_point(d,&ax,&ay)||!gdi_map_point(d,&bx,&by))return 0;
- dx=ax;dy=ay;dw=(long)bx-ax;dh=(long)by-ay;
- if(dw<=0||dh<=0)return 0;
- if(pair&&(dw!=sw||sh!=2*dh))return 0;
- s=&bitmaps[b];
- if(sx<0||sy<0||sx+sw>s->w||sy+sh>s->h)return 0;
- if(d->w){limitx=d->w->cw;limity=d->w->ch;}
- else{GrGetScreenInfo(&si);limitx=si.cols;limity=si.rows;}
- left=dx<0?0:dx;top=dy<0?0:dy;right=dx+dw;bottom=dy+dh;
- if(right>limitx)right=limitx;if(bottom>limity)bottom=limity;
- if(left>=right||top>=bottom)return 1;
- GrGetGCInfo(d->gc,&old);
- if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
- GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
- if(pair&&rop==0x00cc0020UL&&
-    stretch_pair_bitmap(s,d,&old,(int)(sx+left-dx),(int)(sy+2*(top-dy)),
-                      (int)left,(int)top,(int)(right-left),(int)(bottom-top)))goto restore;
- for(y=(int)top;y<bottom;y++){
-  u16 yy=(u16)(sy+((long)y-dy)*sh/dh);
-  for(x=(int)left;x<right;x=end){
-   u8 index=stretch_index(s,(u16)(sx+((long)x-dx)*sw/dw),yy,pair);u32 rgb;
-   for(end=x+1;end<right;end++)
-    if(stretch_index(s,(u16)(sx+((long)end-dx)*sw/dw),yy,pair)!=index)break;
-   rgb=s->bpp==1?(index?d->bkcolor:d->textcolor):bitmap_rgb(s,index);
-   GrSetGCForeground(d->gc,rgb_to_gr(rgb));
-   GrFillRect(d->wid,d->gc,x,y,end-x,1);
-  }
- }
-restore:
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
- return 1;
-}
-
 /* DIB scan bands use bottom-up numbering and a band-local far buffer. No
  * full-image staging allocation: a 640x480 DDB remains in its existing banks.
  * BI_RGB indexed RGB and SetDIBits logical-palette tables are supported. */
@@ -829,7 +723,7 @@ static u32 bitmap_dib_transfer(u16 hdc,u16 hb,u16 start,u16 count,
  u8 map[16],v,index,shift,entry[4];u16 pal=0;struct dc*dc;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
  if(i<0||(!dc_get(hdc)&&di(hdc)<0)||usage>1||(get&&usage)||!dib_span(is,io,4))return 0;
- b=&bitmaps[i];size=dib_long(is,io);core=size==12;
+ b=&BITMAP(i);size=dib_long(is,io);core=size==12;
  if((size!=40&&!core)||!dib_span(is,io,size))return 0;
  depth=rd16(is,io+(core?10:14));query=get&&!bs&&!bo&&!depth;
  if(query){
@@ -925,11 +819,11 @@ static int dib_device_bitmap(u16 hdc,u16 width,u16 height)
  memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return -1;
  i=allocate_bitmap(width,height,4);if(i<0)return -1;
  for(j=0;j<16;j++){
-  bitmaps[i].palette[j].r=p->palette[j].r;
-  bitmaps[i].palette[j].g=p->palette[j].g;
-  bitmaps[i].palette[j].b=p->palette[j].b;
+  BITMAP(i).palette[j].r=p->palette[j].r;
+  BITMAP(i).palette[j].g=p->palette[j].g;
+  BITMAP(i).palette[j].b=p->palette[j].b;
  }
- bitmaps[i].used=1;return i;
+ return i;
 }
 u32 g_CreateDIBitmap(u16 ss,u16 ap)
 {
@@ -955,7 +849,7 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
  sy=(long)height-(i16)AW(14)-hh;
  x=dx;y=dy;if(!(dm>=0?memory_point(dm,&x,&y):gdi_map_point(d,&x,&y)))return 0;
  dx=x;dy=y;
- if(dm>=0){db=bi(memory[dm].bitmap);if(db<0)return 0;dw=bitmaps[db].w;dh=bitmaps[db].h;}
+ if(dm>=0){db=bi(memory[dm].bitmap);if(db<0)return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
  else if(d->w){dw=d->w->cw;dh=d->w->ch;}
  else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
  /* Only the supplied scan band is valid; clipping keeps destination phase. */
@@ -963,14 +857,14 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
  if(sy<top){q=top-sy;sy+=q;dy+=q;hh-=q;}
  if(sy+hh>bottom)hh=bottom-sy;
  if(hh<=0||!clip_axis(&dx,&sx,&ww,dw,width)||!clip_axis(&dy,&sy,&hh,dh,height))return 0;
- i=dib_device_bitmap(hdc,width,height);if(i<0)return 0;s=&bitmaps[i];
+ i=dib_device_bitmap(hdc,width,height);if(i<0)return 0;s=&BITMAP(i);
  if(bitmap_dib_transfer(hdc,BBASE+2*i,start,count,AW(8),AW(6),AW(4),AW(2),AW(0),0)!=count){
   release_bitmap(i);return 0;
  }
  if(dm>=0){
-  u8 map[16];for(col=0;col<16;col++)map[col]=bitmap_nearest(&bitmaps[db],bitmap_rgb(s,col));
+  u8 map[16];for(col=0;col<16;col++)map[col]=bitmap_nearest(&BITMAP(db),bitmap_rgb(s,col));
   for(row=0;row<hh;row++)for(col=0;col<ww;col++)
-   bitmap_put(&bitmaps[db],dx+col,dy+row,map[bitmap_index(s,sx+col,sy+row)]);
+   bitmap_put(&BITMAP(db),dx+col,dy+row,map[bitmap_index(s,sx+col,sy+row)]);
  }else{
   GrGetGCInfo(d->gc,&old);GrSetGCMode(d->gc,GR_MODE_COPY);
   for(row=0;row<hh;row++)for(col=0;col<ww;col=end){
@@ -1007,7 +901,7 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
   checked=1;
  }
  if(!compatible)return 0;
- d=&memory[m];b=&bitmaps[bb];a=d->textalign;
+ d=&memory[m];b=&BITMAP(bb);a=d->textalign;
  for(k=0;k<n;k++){c=rd8(seg,off+k);width+=rasterfont_width(c);}
  if(a&1){x=d->curx;y=d->cury;}
  tx=x;ty=y;

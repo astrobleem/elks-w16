@@ -20,7 +20,7 @@ static int requests;
 static void GrGetSystemPalette(GR_PALETTE*p){requests++;*p=native_palette;}
 typedef u16 GR_BITMAP;
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
-struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
+struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;u8 paint;i16 paint_l,paint_t,paint_r,paint_b;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
 struct ne_module{u16 dgroup;}mod={5},lib={6};static struct ne_module*w16_mod=&mod;
 static struct ne_module*expected_owner=&mod;
@@ -32,13 +32,14 @@ static u16 args[14];
 #define GR_MODE_AND 1
 #define MWROP_COPY 0
 #define GR_RGB(r,g,b) ((r)|((g)<<8)|((b)<<16))
-static u8 resource[65536],rams[32][16384],output[65536];static u16 length;
+#define RAM_COUNT 98
+static u8 resource[65536],rams[RAM_COUNT][16384],output[65536];static u16 length;
 #define ram rams[0]
-static int segused[32],pixused[16];
+static int segused[RAM_COUNT],pixused[16];
 static int outputwrites;
 static void fcopy_out(u16 seg,u16 off,const void*p,u16 n){
  if(seg==99){assert((u32)off+n<=65536);memcpy(output+off,p,n);outputwrites++;}
- else{assert(seg>=1&&seg<=32&&segused[seg-1]&&(u32)off+n<=16384);memcpy(rams[seg-1]+off,p,n);}
+ else{assert(seg>=1&&seg<=RAM_COUNT&&segused[seg-1]&&(u32)off+n<=16384);memcpy(rams[seg-1]+off,p,n);}
 }
 static int failafter=-1,maxallocbytes=16384;
 static int seglive,pixlive,gclive,segfail,pixfail,gcfail,readfail,readcount;
@@ -84,11 +85,11 @@ static int ne_read(struct ne_module*m,u32 o,void*p,u16 n){
  if(++readcount==readfail)return -1;
  if(o+n>length)return -1;memcpy(p,resource+o,n);return 0;
 }
-static int seg_alloc(u16 n,u16*s){int i;if(segfail||failafter==0||n*16>maxallocbytes)return -1;if(failafter>0)failafter--;assert(n*16<=sizeof ram);for(i=0;i<32&&segused[i];i++);if(i==32)return -1;segused[i]=1;seglive++;*s=i+1;memset(rams[i],0xa5,sizeof ram);return 0;}
-static void seg_free(u16 s){assert(s>=1&&s<=32&&segused[s-1]);segused[s-1]=0;seglive--;}
-static void fzero(u16 s,u16 o,u16 n){assert(s>=1&&s<=32&&segused[s-1]&&o+n<=sizeof ram);memset(rams[s-1]+o,0,n);}
-static u8 rd8(u16 s,u16 o){if(s==99)return output[o];assert(s>=1&&s<=32&&segused[s-1]&&o<sizeof ram);return rams[s-1][o];}
-static void wr8(u16 s,u16 o,u8 v){if(s==99){output[o]=v;return;}assert(s>=1&&s<=32&&segused[s-1]&&o<sizeof ram);rams[s-1][o]=v;}
+static int seg_alloc(u16 n,u16*s){int i;if(segfail||failafter==0||n*16>maxallocbytes)return -1;if(failafter>0)failafter--;assert(n*16<=sizeof ram);for(i=0;i<RAM_COUNT&&segused[i];i++);if(i==RAM_COUNT)return -1;segused[i]=1;seglive++;*s=i+1;memset(rams[i],0xa5,sizeof ram);return 0;}
+static void seg_free(u16 s){assert(s>=1&&s<=RAM_COUNT&&segused[s-1]);segused[s-1]=0;seglive--;}
+static void fzero(u16 s,u16 o,u16 n){assert(s>=1&&s<=RAM_COUNT&&segused[s-1]&&o+n<=sizeof ram);memset(rams[s-1]+o,0,n);}
+static u8 rd8(u16 s,u16 o){if(s==99)return output[o];assert(s>=1&&s<=RAM_COUNT&&segused[s-1]&&o<sizeof ram);return rams[s-1][o];}
+static void wr8(u16 s,u16 o,u8 v){if(s==99){output[o]=v;return;}assert(s>=1&&s<=RAM_COUNT&&segused[s-1]&&o<sizeof ram);rams[s-1][o]=v;}
 static int GrNewPixmap(int w,int h,void*p){assert(!"unexpected native allocation");return 0;}
 static void GrDestroyWindow(int p){assert(!"unexpected native destruction");}
 static int GrNewGC(void){assert(!"unexpected GC allocation");return 0;}
@@ -138,7 +139,7 @@ code+=gdi[gdi.index('int gdi_pattern_color('):gdi.index('/* Monochrome pattern p
 code+=r"""
 typedef int GR_SIZE;
 #define wlog(...) ((void)0)
-static int opt_trace;
+static int opt_trace,w16_pm;
 static u16 testfont_bits[224*13];static u8 testfont_width[224];
 static u8 rasterfont_width(u8 c){return testfont_width[c<32?0:c-32];}
 static u16 rasterfont_row(u8 c,int row){return testfont_bits[(c<32?0:c-32)*13+row];}
@@ -147,7 +148,9 @@ static void gdi_text_size(const char*s,int n,GR_SIZE*w,GR_SIZE*h,GR_SIZE*b){
 }
 """
 code+='#include <stdlib.h>\nstatic int flood_malloc_fail,flood_malloc_limit;\nstatic void*test_malloc(size_t n){return flood_malloc_fail||(flood_malloc_limit&&n>flood_malloc_limit)?0:malloc(n); }\n#define malloc test_malloc\n'
-code+=(root/'src/bitmap.c').read_text().replace('#include "wapi.h"','').replace('#include "dib.h"','')
+code+=(root/'src/bitmap_priv.h').read_text().replace('#include "dib.h"','')
+for src in ('bitmap.c','bitmap_stretch.c'):
+ code+=(root/'src'/src).read_text().replace('#include "wapi.h"','').replace('#include "bitmap_priv.h"','')
 code+='\n#undef malloc\n'
 gdi=(root/'src/gdi.c').read_text()
 code+=gdi[gdi.index('u32 g_GetBkColor('):gdi.index('u32 g_SetBkColor(')]
@@ -663,8 +666,59 @@ static void memory_mask_test(void){
  bitmap_shutdown();memset(bmps,0,sizeof bmps);testbrush.style=0;
  puts("Memory E2 mono expansion, pattern phase, clipping and unsupported-brush refusal passed");
 }
+static void pm_bitmap_limit_test(void)
+{
+ u16 d,h,late;int i,k,limit=NB*(1+BITMAP_PM_PAGES);
+ for(k=0;k<2;k++){
+  w16_pm=k;setup(36,36,1);
+  for(i=0;i<(k?limit:NB);i++){
+   h=load();assert(h==BBASE+2*i);
+   assert(bitmap_index(bitmap_slot(i),1,0)==pattern(1,0));
+  }
+  assert(!load());
+  if(k){
+   late=BBASE+2*(i-1);d=dcnew();assert(bitmap_select(d,late)==DEFAULT_BITMAP);
+   assert(!bitmap_delete(late));assert(bitmap_deletedc(d));
+   assert(bitmap_delete(late));segfail=1;assert(!load());segfail=0;
+   assert(!bitmap_slot(i-1)->used);assert(load()==late);
+  }else for(i=0;i<BITMAP_PM_PAGES;i++)assert(!bitmap_pages[i]);
+  bitmap_shutdown();clean();
+  for(i=0;i<BITMAP_PM_PAGES;i++)assert(!bitmap_pages[i]);
+ }
+ w16_pm=0;
+ puts("Bitmap capacity: real mode 16, PM 96 actual resources, late handle reuse and teardown passed");
+}
+static void stretch_unit_test(void)
+{
+ u16 d,e,b,c;int i,j;
+ setup(36,36,1);b=load();d=dcnew();assert(bitmap_select(d,b));
+ e=dcnew();c=bitmap_create(35,35,1,1,0,0);assert(bitmap_select(e,c));
+ gdi_map_init(&dest);dest.stretchmode=1;
+ /* Equal rectangles, but negative dest origin clips one column and two rows. */
+ args[0]=0x0020;args[1]=0xcc;args[2]=args[3]=36;args[4]=args[5]=0;
+ args[6]=d;args[7]=args[8]=36;args[9]=-2;args[10]=-1;args[11]=e;
+ assert(g_StretchBlt(0,0));
+ for(j=0;j<35;j++)for(i=0;i<35;i++)
+  assert(bitmap_index(bitmap_slot(bi(c)),i,j)==(j<34?pattern(i+1,j+2):0));
+ assert(stretch(d,-1,-2,36,36,0,0,36,36,0x00cc0020UL));
+ for(j=0;j<34;j++)for(i=0;i<35;i++)
+  assert(surface[100*j+i]==(pattern(i+1,j+2)?dest.bkcolor:dest.textcolor));
+ /* Frozen paint clip preserves source phase and pixels outside the dirtied region. */
+ memset(surface,0xaa,sizeof surface);
+ dest.paint=1;dest.paint_l=6;dest.paint_t=4;dest.paint_r=19;dest.paint_b=22;
+ assert(blit(d,-1,-2,0,0,36,36,0x00cc0020UL));
+ for(j=0;j<35;j++)for(i=0;i<35;i++){
+  u32 expected=(j>=4&&j<22&&i>=6&&i<19)?
+    (pattern(i+1,j+2)?dest.bkcolor:dest.textcolor):0xaaaaaaaaUL;
+  assert(surface[100*j+i]==expected);
+ }
+ dest.paint=0;
+ bitmap_shutdown();clean();
+ puts("Unit-scale BLACKONWHITE StretchBlt matches 36x36 clipped display and memory pixels");
+}
 int main(int argc,char**argv){
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
+ pm_bitmap_limit_test();stretch_unit_test();
  stretch_row_tests();stretch_batch_tests();
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();
