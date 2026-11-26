@@ -139,6 +139,7 @@ code+=gdi[gdi.index('int gdi_pattern_color('):gdi.index('/* Monochrome pattern p
 code+=r"""
 typedef int GR_SIZE;
 #define wlog(...) ((void)0)
+#define W16_PM_RASTER_MASKS 1
 static int opt_trace,w16_pm;
 static u16 testfont_bits[224*13];static u8 testfont_width[224];
 static u8 rasterfont_width(u8 c){return testfont_width[c<32?0:c-32];}

@@ -138,6 +138,7 @@ static int stretch_pair_bitmap(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
  GrSetGCUseBackground(d->gc,old->usebackground);
  return 1;
 }
+#if W16_PM_RASTER_MASKS
 /* For true black/white on an indexed target, AND and MERGEPAINT are
  * transparent copies: only black source pixels write (black and white
  * respectively). Batch them without requiring destination readback, an
@@ -184,14 +185,21 @@ static int stretch_mono_mask(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
  return 1;
 }
 
+#endif
+
 u32 g_StretchBlt(u16 ss,u16 ap)
 {
- struct dc*d=dc_get(AW(22));int x,y,end,minx,miny,limitx,limity,pair,mask;u32 rop=AL(0);
+ struct dc*d=dc_get(AW(22));int x,y,end,minx,miny,limitx,limity,pair;u32 rop=AL(0);
  long dx=(i16)AW(20),dy=(i16)AW(18),dw=(i16)AW(16),dh=(i16)AW(14);
  long sx=(i16)AW(10),sy=(i16)AW(8),sw=(i16)AW(6),sh=(i16)AW(4),left,top,right,bottom;
  struct bitmap*s;GR_GC_INFO old;
  int ax,ay,bx,by;
+#if W16_PM_RASTER_MASKS
+ int mask;
  if((rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00bb0226UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;
+#else
+ if((rop!=0x00cc0020UL&&rop!=0x008800c6UL)||dw<=0||dh<=0||sw<=0||sh<=0)return 0;
+#endif
  /* At unit scale there is no discarded row or column to combine.
   * Only MM_TEXT can substitute BitBlt without changing its extents. */
  if(rop==0x00cc0020UL&&dw==sw&&dh==sh&&(!d||d->mapmode==1))
@@ -206,20 +214,26 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  if(!gdi_map_point(d,&ax,&ay)||!gdi_map_point(d,&bx,&by))return 0;
  dx=ax;dy=ay;dw=(long)bx-ax;dh=(long)by-ay;
  if(dw<=0||dh<=0)return 0;
+#if W16_PM_RASTER_MASKS
  /* BLACKONWHITE combines bits only when shrinking. For the bounded
   * monochrome mask path, both axes enlarge (or retain their extent). */
  mask=w16_pm&&s->bpp==1&&dw>=sw&&dh>=sh&&
       (rop==0x008800c6UL||rop==0x00bb0226UL);
  if(!mask&&(rop==0x00bb0226UL||(pair&&(dw!=sw||sh!=2*dh))))return 0;
+#else
+ if(pair&&(dw!=sw||sh!=2*dh))return 0;
+#endif
  if(sx<0||sy<0||sx+sw>s->w||sy+sh>s->h)return 0;
  bitmap_display_bounds(d,&minx,&miny,&limitx,&limity);
  left=dx<minx?minx:dx;top=dy<miny?miny:dy;right=dx+dw;bottom=dy+dh;
  if(right>limitx)right=limitx;if(bottom>limity)bottom=limity;
  if(left>=right||top>=bottom)return 1;
  GrGetGCInfo(d->gc,&old);
+#if W16_PM_RASTER_MASKS
  if(mask&&stretch_mono_mask(s,d,&old,left,top,right-left,bottom-top,left-dx,top-dy,
                             sx,sy,sw,sh,dw,dh,rop==0x00bb0226UL))return 1;
  if(mask&&(rop==0x00bb0226UL||pair))return 0;
+#endif
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
  if(pair&&rop==0x00cc0020UL&&

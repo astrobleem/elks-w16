@@ -46,6 +46,18 @@ gdi.o bitmap.o polygon.o oval.o: polygon.h
 
 bitmap.o bitmap_stretch.o .ro/bitmap.o .ro/bitmap_stretch.o: bitmap_priv.h dib.h
 
+# Default the splash masks OFF to keep the small real-mode NE image unchanged.
+# A protected-mode build can opt in without rebuilding Nano-X.
+W16_PM_RASTER_MASKS ?= 0
+bitmap_stretch.o .ro/bitmap_stretch.o: CFLAGS += -DW16_PM_RASTER_MASKS=$(W16_PM_RASTER_MASKS)
+bitmap_stretch.o .ro/bitmap_stretch.o: ../build/.pm-raster-masks
+.PHONY: force-mask-config
+../build/.pm-raster-masks: force-mask-config
+	@mkdir -p ../build
+	@printf '%s\n' '$(W16_PM_RASTER_MASKS)' > $@.tmp
+	@cmp -s $@.tmp $@ || cp $@.tmp $@
+
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h
