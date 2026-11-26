@@ -6,6 +6,30 @@ Actual captures from prior emulator runs of `w16` on ELKS. Images are kept as su
 
 Tandy and PCjr target 320×200 with 16 colours; their captures are displayed at 640×400 or include emulator window controls. The separate experimental VGA build runs at 640×480 with 16 colours. All machines shown below are **emulated**. These images do not establish physical-hardware compatibility or performance.
 
+## Windows Entertainment Pack
+
+Original games running under W16 on ELKS in QEMU. The captures show the tested actions, not full-game completion or physical hardware results.
+
+### Pipe Dream: connected flow
+
+[![Green liquid passing from the source into a placed cross piece](screenshots/wep-pipe-dream-flow-qemu.png)](screenshots/wep-pipe-dream-flow-qemu.png)
+
+The placed cross piece was empty before starting flow. Liquid entered it from below, then the run returned to the ELKS prompt with exit code 0. [Before flow](screenshots/wep-pipe-dream-placed-qemu.png) · [Shell after exit](screenshots/wep-pipe-dream-shell-qemu.png)
+
+### Other games
+
+| Game | Capture |
+| :--- | :--- |
+| Taipei | [Board after removing a pair](screenshots/wep-taipei-pair-removed-qemu.png) |
+| Pegged | [Board after a jump](screenshots/wep-pegged-jump-qemu.png) |
+| WinMine | [Flag and revealed cells](screenshots/wep-winmine-flag-reveal-qemu.png) |
+| TicTactics | [Board after a move](screenshots/wep-tictactics-move-qemu.png) |
+| TetraVex | [Numbered puzzle tiles](screenshots/wep-tetravex-qemu.png) |
+| Golf | [Original table](screenshots/wep-golf-qemu.png) |
+| Cruel | [Original table](screenshots/wep-cruel-qemu.png) |
+| FreeCell | [Cards in the free cell and foundation](screenshots/wep-freecell-qemu.png) |
+| TriPeaks | [Table after playing a card](screenshots/wep-tripeaks-qemu.png) |
+
 ## Windows 3.0 applications
 
 ### Reversi after several moves

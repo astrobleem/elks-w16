@@ -59,6 +59,21 @@ The supported programs and display configurations are listed below. This is not 
 | **Windows 3.0 Program Manager** | Groups and launch/close of Solitaire with `-T` on emulated 8088 CGA; full hardware support unverified | Bring your own EXE, configuration and group files |
 | **Windows 3.0 SOLITAIRE** | First deal and close on emulated CGA; basic moves and Options on experimental VGA | Bring your own copy |
 
+### Windows Entertainment Pack
+
+The original game binaries were supplied separately and are not included. These are specific interactions exercised in QEMU with the experimental W16 compatibility build, not a claim that the full packs or every game path work.
+
+| Games | What was exercised |
+| :--- | :--- |
+| **Taipei, Pegged, WinMine, TicTactics** | Remove a matching pair; make a peg jump; flag and reveal cells; make a board move |
+| **Pipe Dream, TetraVex** | Place a connected pipe and send liquid through it; place a numbered tile |
+| **FreeCell, TriPeaks** | Move a card to a free cell and send an ace home; play a four onto a three |
+| **Golf, Cruel** | Reach the original card tables; Golf also opened its About dialog |
+
+[![Pipe Dream with green liquid crossing a player-placed pipe on ELKS in QEMU](docs/screenshots/wep-pipe-dream-flow-qemu.png)](docs/gallery.md#windows-entertainment-pack)
+
+See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actual runs. These results do not establish that W16 starts under the ELKS protected-mode kernel on a physical CompuADD.
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |
