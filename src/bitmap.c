@@ -132,7 +132,7 @@ u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)
 static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
  int i;u16 stride=((w*bpp+15)/16)*2;
- if(!w||!h||w>640||h>480||(bpp!=1&&bpp!=4))return -1;
+ if(!w||!h||w>4096||h>4096||(bpp!=1&&bpp!=4))return -1;
  for(i=0;i<NB&&bitmaps[i].used;i++);if(i==NB)return -1;
  if(!allocate_pixels(&bitmaps[i],(u32)stride*h))return -1;
  bitmaps[i].w=w;bitmaps[i].h=h;bitmaps[i].stride=stride;bitmaps[i].bpp=bpp;
@@ -591,12 +591,13 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 {
  u16 hdc=AW(4);int w=(i16)AW(2),h=(i16)AW(0),m=di(hdc),i,b,j,mono=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(w<0||h<0||w>640||h>480)return 0;
+ if(opt_trace)wlog("w16: bitmap request dc=%04x %dx%d memory=%d\n",hdc,w,h,m);
+ if(w<0||h<0||w>4096||h>4096)return 0;
  if(m>=0){b=bi(memory[m].bitmap);mono=b<0||bitmaps[b].bpp==1;}
- else if(!dc_get(hdc))return 0;
+ else if(!dc_get(hdc)){wlog("bitmap: unknown DC\n");return 0;}
  if(!w||!h){w=h=1;mono=1;}
- if(!mono){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}
- i=allocate_bitmap(w,h,mono?1:4);if(i<0)return 0;
+ if(!mono){memset(p,0,sizeof(*p));GrGetSystemPalette(p);wlog("bitmap: palette count %d\n",p->count);if(p->count<1||p->count>16)return 0;}
+ i=allocate_bitmap(w,h,mono?1:4);if(i<0){wlog("bitmap: allocation failed\n");return 0;}
  if(!mono)for(j=0;j<16;j++){
   bitmaps[i].palette[j].r=p->palette[j].r;bitmaps[i].palette[j].g=p->palette[j].g;bitmaps[i].palette[j].b=p->palette[j].b;
  }
@@ -608,7 +609,9 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
 {
  int i,j;u16 stride,x,y;u32 bytes;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||w>640||h>480)return 0;
+ if(opt_trace)wlog("bitmap: CreateBitmap %ux%u planes=%u bpp=%u bits=%04x:%04x\n",w,h,planes,bpp,seg,off);
+ planes=(u8)planes; bpp=(u8)bpp;
+ if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||w>4096||h>4096)return 0;
  stride=((w*bpp+15)/16)*2;bytes=(u32)stride*h;
  if((seg||off)&&((u32)off+bytes>65536UL||((u32)seg<<4)+off+bytes>0x100000UL))return 0;
  if(bpp==4){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}

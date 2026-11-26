@@ -676,6 +676,7 @@ static void translate_event(GR_EVENT *ev)
         u32 lp = 1ul | ((u32)(ev->keystroke.scancode & 0xFF) << 16);
         key_mods = ev->keystroke.modifiers;
         w = win_by_nx(ev->keystroke.wid, &isclient);
+        if (opt_debugport) wlog("KEY nx=%u mapped=%04x vk=%04x blocked=%u\n",ev->keystroke.wid,w?w->hwnd:0,vk,w?blocked(w):0);
         if (w && blocked(w))
             break;
         if(key_mods&MWKMOD_ALT)lp|=0x20000000UL;
@@ -772,6 +773,7 @@ static void translate_event(GR_EVENT *ev)
         break;
     }
     case GR_EVENT_TYPE_MOUSE_POSITION: {
+        if (opt_debugport) wlog("MOVE nx=%u x=%d y=%d\n",ev->mouse.wid,ev->mouse.rootx,ev->mouse.rooty);
         struct wnd *t;
         int x = ev->mouse.x, y = ev->mouse.y;
         u16 mk;
@@ -1581,12 +1583,29 @@ static int show_window(struct wnd *w,u16 cmd)
  if(cmd!=4&&cmd!=6&&cmd!=7&&cmd!=8){
   struct wnd *child=mdi_child(w);
   if(child==w&&!(w->style&WS_MINIMIZE))mdi_activate(win_get(w->parent),hwnd);
-  else if(!w->parent)set_focus(w);
+  else if (!w->parent) {
+    u16 h=w->hwnd;
+    int changed = focus_hwnd != h;
+    set_focus(w);
+    w=win_get(h);
+    if (changed && w && focus_hwnd == h) {
+        win_send(w, 0x001c, 1, 0);
+        w=win_get(h);
+        if(w) win_send(w,0x0006,1,0);
+    }
+  }
  }
  return prev;
 }
 u32 u_ShowWindow(u16 ss,u16 ap)
 {return ap<=0xfffcu&&win_get(AW(2))?show_window(win_get(AW(2)),AW(0)):0;}
+u32 u_OpenIcon(u16 ss,u16 ap)
+{
+    struct wnd *w = ap <= 0xfffeu ? win_get(AW(0)) : 0;
+    if (!w || !(w->style & WS_MINIMIZE)) return 0;
+    show_window(w, 9); /* SW_RESTORE */
+    return 1;
+}
 /* Win3 private placement ABI: hwnd, optional RECT far*, optional POINT far*. */
 u32 u_GetInternalWindowPos(u16 ss,u16 ap)
 {
@@ -2106,6 +2125,7 @@ u32 u_GetMessage(u16 ss, u16 ap)
     u16 off = AW(6), seg = AW(8);
     struct qmsg m;
     next_msg(&m, 1);
+    if (opt_debugport) wlog("GOT hwnd=%04x msg=%04x wp=%04x\n",m.hwnd,m.msg,m.wp);
     write_msg(seg, off, &m);
     return m.msg != WM_QUIT;
 }
@@ -2118,6 +2138,8 @@ u32 u_PeekMessage(u16 ss, u16 ap)
     u16 off = AW(8), seg = AW(10), flags = AW(0);
     struct qmsg m;
     GR_EVENT ev;
+    static u16 left=40;
+    if (opt_debugport && left) {--left;wlog("PEEK hwnd=%04x range=%04x-%04x remove=%u\n",AW(6),AW(4),AW(2),flags);}
     if (!(flags & 1)) {                 /* PM_NOREMOVE */
         for (;;) {
             GrGetNextEventTimeout(&ev, GR_TIMEOUT_POLL);
@@ -2125,9 +2147,18 @@ u32 u_PeekMessage(u16 ss, u16 ap)
                 break;
             translate_event(&ev);
         }
-        if (!qcount)
+        if (qcount) {
+            write_msg(seg, off, &queue[qhead]);
+            return 1;
+        }
+        if (!quit_pending)
             return 0;
-        write_msg(seg, off, &queue[qhead]);
+        /* A PeekMessage(PM_NOREMOVE) loop must see WM_QUIT without consuming it. */
+        memset(&m, 0, sizeof(m));
+        m.msg = WM_QUIT;
+        m.wp = quit_code;
+        m.time = msgclock + 1;
+        write_msg(seg, off, &m);
         return 1;
     }
     if (!next_msg(&m, 0))
@@ -2520,7 +2551,7 @@ u32 u_wsprintf(u16 ss, u16 ap)
     char c;
     for (;;) {
         char tmp[12], *p;
-        int left = 0, zero = 0, width = 0, islong = 0, len, neg;
+        int left = 0, zero = 0, width = 0, prec = -1, islong = 0, len, neg;
         u32 v;
         c = (char)rd8(fseg, foff++);
         if (!c)
@@ -2533,6 +2564,13 @@ u32 u_wsprintf(u16 ss, u16 ap)
         if (c == '-') { left = 1; c = (char)rd8(fseg, foff++); }
         if (c == '0') { zero = 1; c = (char)rd8(fseg, foff++); }
         while (c >= '0' && c <= '9') { width = width * 10 + c - '0'; c = (char)rd8(fseg, foff++); }
+        if (c == '.') {
+            prec = 0; c = (char)rd8(fseg, foff++);
+            while (c >= '0' && c <= '9') {
+                if (prec < 1023) { prec = prec * 10 + c - '0'; if (prec > 1023) prec = 1023; }
+                c = (char)rd8(fseg, foff++);
+            }
+        }
         if (c == 'l' || c == 'L') { islong = 1; c = (char)rd8(fseg, foff++); }
         p = tmp + sizeof(tmp) - 1; *p = 0; neg = 0;
         switch (c) {
@@ -2545,6 +2583,19 @@ u32 u_wsprintf(u16 ss, u16 ap)
                 *--p = dgt < 10 ? '0' + dgt : (c == 'x' ? 'a' : 'A') + dgt - 10;
                 v /= (c == 'x' || c == 'X') ? 16 : 10;
             } while (v);
+            if (prec >= 0) {
+                int digits, zeros, pad;
+                if (prec == 0 && *p == '0') ++p;
+                digits = strlen(p);
+                zeros = prec > digits ? prec - digits : 0;
+                pad = width - digits - zeros - neg;
+                while (!left && pad-- > 0 && n < 1023) wr8(oseg,ooff+n++,' ');
+                if (neg && n < 1023) wr8(oseg,ooff+n++,'-');
+                while (zeros-- > 0 && n < 1023) wr8(oseg,ooff+n++,'0');
+                while (*p && n < 1023) wr8(oseg,ooff+n++,*p++);
+                while (left && pad-- > 0 && n < 1023) wr8(oseg,ooff+n++,' ');
+                continue;
+            }
             if (neg) *--p = '-';
             break;
         case 'c':
@@ -2554,7 +2605,7 @@ u32 u_wsprintf(u16 ss, u16 ap)
             u16 so = rd16(ss, va), sg = rd16(ss, va + 2), k;
             va += 4;
             len = 0;
-            while (rd8(sg, so + len) && len < 512) len++;
+            while (len < 512 && (prec < 0 || len < prec) && rd8(sg, so + len)) len++;
             for (k = 0; !left && (int)k + len < width; k++) if (n < 1023) wr8(oseg, ooff + n++, ' ');
             for (k = 0; k < len; k++) if (n < 1023) wr8(oseg, ooff + n++, rd8(sg, so + k));
             for (k = 0; left && (int)k + len < width; k++) if (n < 1023) wr8(oseg, ooff + n++, ' ');

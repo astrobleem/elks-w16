@@ -46,7 +46,7 @@ u32 u_GetDlgItemText(u16,u16),u_SendDlgItemMessage(u16,u16);
 u32 u_DlgDirList(u16,u16),u_DlgDirSelect(u16,u16);
 u32 u_GetDesktopHwnd(u16,u16);
 u32 u_InitApp(u16, u16), u_PostQuitMessage(u16, u16), u_GetClientRect(u16, u16), u_BeginPaint(u16, u16);
-u32 u_EndPaint(u16, u16), u_CreateWindow(u16, u16), u_ShowWindow(u16, u16), u_DestroyWindow(u16, u16);
+u32 u_OpenIcon(u16, u16), u_EndPaint(u16, u16), u_CreateWindow(u16, u16), u_ShowWindow(u16, u16), u_DestroyWindow(u16, u16);
 u32 u_RegisterClass(u16, u16), u_DefWindowProc(u16, u16), u_GetMessage(u16, u16), u_TranslateMessage(u16, u16);
 u32 u_DispatchMessage(u16, u16), u_UpdateWindow(u16, u16), u_InvalidateRect(u16, u16), u_LoadCursor(u16, u16);
 u32 u_DrawIcon(u16,u16),u_CopyIcon(u16,u16),u_DestroyIcon(u16,u16);
@@ -130,6 +130,7 @@ const struct api W16_RO_FAR api_table[] = {
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
     { U,36,W16_RO_STRING("GetWindowText"),8,0,H(u_GetWindowText) },
     { U,38,W16_RO_STRING("GetWindowTextLength"),2,0,H(u_GetWindowTextLength) },
+    { U,13,W16_RO_STRING("GetTickCount"),0,0,H(u_GetCurrentTime) },
     { U,15,W16_RO_STRING("GetCurrentTime"),0,0,H(u_GetCurrentTime) },
     { U,150,W16_RO_STRING("LoadMenu"),6,0,H(u_LoadMenu) },
     { U,158,W16_RO_STRING("SetMenu"),4,0,H(u_SetMenu) },
@@ -236,6 +237,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  39, W16_RO_STRING("BeginPaint"),        6, 0, H(u_BeginPaint) },
     { U,  40, W16_RO_STRING("EndPaint"),          6, 0, H(u_EndPaint) },
     { U,  41, W16_RO_STRING("CreateWindow"),     30, 0, H(u_CreateWindow) },
+    { U,  44, W16_RO_STRING("OpenIcon"),          2, 0, H(u_OpenIcon) },
     { U,  42, W16_RO_STRING("ShowWindow"),        4, 0, H(u_ShowWindow) },
     { U,  53, W16_RO_STRING("DestroyWindow"),     2, 0, H(u_DestroyWindow) },
     { U,  37, W16_RO_STRING("SetWindowText"),     6, 0, H(u_SetWindowText) },
