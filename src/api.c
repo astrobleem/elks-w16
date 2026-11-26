@@ -45,6 +45,9 @@ u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboa
 u32 u_GetDlgItemText(u16,u16),u_SendDlgItemMessage(u16,u16);
 u32 u_DlgDirList(u16,u16),u_DlgDirSelect(u16,u16);
 u32 u_GetDesktopHwnd(u16,u16);
+#if W16_PM_VALIDATE_RECT
+u32 u_ValidateRect(u16,u16);
+#endif
 u32 u_InitApp(u16, u16), u_PostQuitMessage(u16, u16), u_GetClientRect(u16, u16), u_BeginPaint(u16, u16);
 u32 u_OpenIcon(u16, u16), u_EndPaint(u16, u16), u_CreateWindow(u16, u16), u_ShowWindow(u16, u16), u_DestroyWindow(u16, u16);
 u32 u_RegisterClass(u16, u16), u_DefWindowProc(u16, u16), u_GetMessage(u16, u16), u_TranslateMessage(u16, u16);
@@ -270,6 +273,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 114, W16_RO_STRING("DispatchMessage"),   4, 0, H(u_DispatchMessage) },
     { U, 124, W16_RO_STRING("UpdateWindow"),      2, 0, H(u_UpdateWindow) },
     { U, 125, W16_RO_STRING("InvalidateRect"),    8, 0, H(u_InvalidateRect) },
+#if W16_PM_VALIDATE_RECT
+    { U, 127, W16_RO_STRING("ValidateRect"),      6, 0, H(u_ValidateRect) },
+#endif
     { U, 154, W16_RO_STRING("CheckMenuItem"),     6, 0, H(u_CheckMenuItem) },
     { U, 155, W16_RO_STRING("EnableMenuItem"),    6, 0, H(u_EnableMenuItem) },
     { U, 157, W16_RO_STRING("GetMenu"),           2, 0, H(u_GetMenu) },

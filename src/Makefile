@@ -94,6 +94,16 @@ bitmap.o .ro/bitmap.o: ../build/.pm-srcpaint
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_SRCPAINT)"; then \
 	  printf '%s\n' '$(W16_PM_SRCPAINT)' > $@.tmp && mv $@.tmp $@; fi
 
+# Bounded single-rectangle update validation for the PM WEP companions.
+W16_PM_VALIDATE_RECT ?= $(W16_PM_WEP)
+api.o user.o .ro/api.o .ro/user.o: CFLAGS += -DW16_PM_VALIDATE_RECT=$(W16_PM_VALIDATE_RECT)
+api.o user.o .ro/api.o .ro/user.o: ../build/.pm-validate-rect
+.PHONY: force-validate-config
+../build/.pm-validate-rect: force-validate-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_VALIDATE_RECT)"; then \
+	  printf '%s\n' '$(W16_PM_VALIDATE_RECT)' > $@.tmp && mv $@.tmp $@; fi
+
 api.o: api-slots.h
 
 main.o int21.o: int21.h

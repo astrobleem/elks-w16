@@ -2415,6 +2415,43 @@ u32 u_InvalidateRect(u16 ss, u16 ap)
     return 0;
 }
 
+#if W16_PM_VALIDATE_RECT
+/* Remove dirty bounds only when the exact remainder is empty or one rectangle.
+ * A hole, corner cut or split needs a region, not a guessed bounding box.
+ * In that case fail without deleting any part of the recorded update. */
+u32 u_ValidateRect(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    struct ne_module *owner;
+    u16 seg,off;
+    int l,t,r,b;
+    if(ap>0xfffau || !(w=win_get(AW(4))))return 0;
+    seg=AW(2);off=AW(0);
+    if(!seg&&!off){w->invalid=w->erase=0;return 1;}
+    /* The stack and the app/companion's ordinary data blocks own RECTs here.
+     * A general GlobalAlloc/foreign selector is outside this bounded API. */
+    owner=w16_instance(seg);
+    if(!owner || (u32)off+8>owner->dgroup_size)return 0;
+    if(!w->invalid)return 1;
+    l=(i16)rd16(seg,off);  t=(i16)rd16(seg,off+2);
+    r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
+    if(l<w->ul)l=w->ul;if(t<w->ut)t=w->ut;
+    if(r>w->ur)r=w->ur;if(b>w->ub)b=w->ub;
+    if(l>=r||t>=b)return 1;
+    if(l==w->ul&&r==w->ur){
+        if(t==w->ut&&b==w->ub)w->invalid=w->erase=0;
+        else if(t==w->ut)w->ut=b;
+        else if(b==w->ub)w->ub=t;
+        else return 0;
+    }else if(t==w->ut&&b==w->ub){
+        if(l==w->ul)w->ul=r;
+        else if(r==w->ur)w->ur=l;
+        else return 0;
+    }else return 0;
+    return 1;
+}
+#endif
+
 /* Resource images share genuine lockable native global storage until task
  * shutdown. Cache only resource identity and handle; DrawIcon takes a fresh
  * snapshot so application edits through LockResource remain visible. */
