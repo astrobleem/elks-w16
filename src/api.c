@@ -73,6 +73,9 @@ u32 g_CreateRectRgn(u16,u16),g_CombineRgn(u16,u16),u_FlashWindow(u16,u16),u_GetW
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 g_GetBkColor(u16,u16);
+#if W16_PM_TRIPEAKS
+u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
+#endif
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
 #if W16_PM_ARC
 u32 g_Arc(u16,u16),g_GetViewportOrg(u16,u16);
@@ -347,6 +350,10 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  68, W16_RO_STRING("DeleteDC"),          2, 0, H(g_DeleteDC) },
     { G,  69, W16_RO_STRING("DeleteObject"),      2, 0, H(g_DeleteObject) },
     { G,  80, W16_RO_STRING("GetDeviceCaps"),     4, 0, H(g_GetDeviceCaps) },
+#if W16_PM_TRIPEAKS
+    { G,  81, W16_RO_STRING("GetMapMode"),        2, 0, H(g_GetMapMode) },
+    { G,  90, W16_RO_STRING("GetTextColor"),      2, 0, H(g_GetTextColor) },
+#endif
     { G,  87, W16_RO_STRING("GetStockObject"),    2, 0, H(g_GetStockObject) },
     { G,  91, W16_RO_STRING("GetTextExtent"),     8, 0, H(g_GetTextExtent) },
     { G,  93, W16_RO_STRING("GetTextMetrics"),    6, 0, H(g_GetTextMetrics) },

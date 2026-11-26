@@ -92,7 +92,13 @@
 #define R2_WHITE        16
 
 #define CLASS_MDICLIENT (-2)
+#if W16_PM_TRIPEAKS
+/* TriPeaks uses a top-level window, 30 card children and a status
+ * window. Leave room for the original 10-control card back dialog. */
+#define MAXWIN   44
+#else
 #define MAXWIN   32
+#endif
 #define MAXCLASS 8
 #define MAXDC    6
 
@@ -161,6 +167,9 @@ struct dc {
 
 #define HWND_BASE  0x0100
 #define HDC_BASE   0x0200
+#if HWND_BASE+4*MAXWIN > HDC_BASE
+#error Window handles overlap device contexts
+#endif
 #define HSTOCK     0x0300       /* stock objects: HSTOCK + 2 * index */
 #define HOBJ_BASE  0x0400
 #define HCURSOR_BASE 0x0500     /* cursors: HCURSOR_BASE + 2 * index (cursor.c) */
@@ -282,6 +291,9 @@ u32 bitmap_getpixel(u16 dc,i16 x,i16 y);
 u32 bitmap_setpixel(u16 dc,i16 x,i16 y,u32 rgb);
 u32 bitmap_origin(u16 h,int set,int viewport,i16 x,i16 y);
 u32 bitmap_getcolor(u16 h,int bk);
+#if W16_PM_TRIPEAKS
+u16 bitmap_mapmode(u16 h);
+#endif
 u32 bitmap_setcolor(u16 dc,u32 rgb,int bk);
 int bitmap_delete(u16 h);
 int bitmap_deletedc(u16 h);

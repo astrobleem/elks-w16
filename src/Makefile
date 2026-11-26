@@ -172,6 +172,17 @@ $(FREECELL_OBJS) $(addprefix .ro/,$(FREECELL_OBJS)): ../build/.pm-freecell
 
 api.o: api-slots.h
 
+# Protected-mode TriPeaks profile: DC state queries and child window capacity.
+W16_PM_TRIPEAKS ?= 0
+TRIPEAKS_OBJS := api.o gdi.o mapping.o bitmap.o thunk.o user.o cursor.o menu.o drag.o
+$(TRIPEAKS_OBJS) $(addprefix .ro/,$(TRIPEAKS_OBJS)): CFLAGS += -DW16_PM_TRIPEAKS=$(W16_PM_TRIPEAKS)
+$(TRIPEAKS_OBJS) $(addprefix .ro/,$(TRIPEAKS_OBJS)): ../build/.pm-tripeaks
+.PHONY: force-tripeaks-config
+../build/.pm-tripeaks: force-tripeaks-config
+	@mkdir -p ../build
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PM_TRIPEAKS)"; then \
+	  printf '%s\n' '$(W16_PM_TRIPEAKS)' > $@.tmp && mv $@.tmp $@; fi
+
 main.o int21.o: int21.h
 
 main.o kernel.o user.o launch.o: launch.h

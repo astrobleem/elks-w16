@@ -702,6 +702,14 @@ u32 g_GetBkColor(u16 ss,u16 ap)
     return d?d->bkcolor:bitmap_getcolor(AW(0),1);
 }
 
+#if W16_PM_TRIPEAKS
+u32 g_GetTextColor(u16 ss,u16 ap)
+{
+    struct dc *d=dc_get(AW(0));
+    return d?d->textcolor:bitmap_getcolor(AW(0),0);
+}
+#endif
+
 u32 g_SetBkColor(u16 ss, u16 ap)
 {
     struct dc *d = dc_get(AW(4));

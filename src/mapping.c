@@ -39,11 +39,23 @@ static u32 pack(i16 x,i16 y){return ((u32)(u16)y<<16)|(u16)x;}
 u32 g_SetMapMode(u16 ss,u16 ap)
 {
     struct dc*d=dc_get(AW(2));u16 mode=AW(0),old;
+#if W16_PM_TRIPEAKS
+    if(!d)return mode==1?bitmap_mapmode(AW(2)):0;
+    if(mode!=1&&mode!=8)return 0;
+#else
     if(!d||(mode!=1&&mode!=8))return 0;
+#endif
     old=d->mapmode;d->mapmode=mode;
     if(mode==1)d->wex=d->wey=d->vex=d->vey=1;
     return old;
 }
+#if W16_PM_TRIPEAKS
+u32 g_GetMapMode(u16 ss,u16 ap)
+{
+    struct dc *d=dc_get(AW(0));
+    return d?d->mapmode:bitmap_mapmode(AW(0));
+}
+#endif
 static u32 set_pair(u16 ss,u16 ap,int viewport,int extent)
 {
     struct dc*d=dc_get(AW(4));i16 x=(i16)AW(2),y=(i16)AW(0),*px,*py;u32 old;

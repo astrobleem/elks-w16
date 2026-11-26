@@ -335,6 +335,13 @@ u32 bitmap_getcolor(u16 h,int bk)
  int m=di(h);if(m<0)return 0xffffffffUL;
  return bk?memory[m].bkcolor:memory[m].textcolor;
 }
+#if W16_PM_TRIPEAKS
+u16 bitmap_mapmode(u16 h)
+{
+ /* Compatible bitmap DCs support MM_TEXT only. */
+ return di(h)>=0?1:0;
+}
+#endif
 u32 bitmap_setcolor(u16 h,u32 rgb,int bk)
 {
  int m=di(h);u32 old;if(m<0||(rgb&0xff000000UL))return 0xffffffffUL;
