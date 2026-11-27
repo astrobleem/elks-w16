@@ -336,10 +336,13 @@ The game was run with the unmodified FreeCell EXE and its two original DLLs
 in a DOSBox-X 386-class emulator, under real-mode ELKS with VGA and 640 KiB.
 On deal #14185, 10♣ highlighted, moved to the first free cell, and A♥
 automatically moved to a foundation. The result showed Cards Left: 51.
+Game → Exit and OK on the resignation notice returned code 0.
 The same move left 10,855 unexpected changed pixels before the bitmap
 changes, and none afterward, excluding the cards, cursor, counter, and
-the king graphic that follows the pointer. This is not a physical or
-8088 result.
+the king graphic that follows the pointer. A separate DOSBox-X 8086-class
+VGA guest replayed the same deal, highlight, move and clean exit with the
+unmodified game and CARDS.DLL, and a locally converted 8086-safe WEPUTIL.DLL.
+Neither run is a physical Tandy or Tandy video-mode result.
 
 The resource bitmap profile caches source rows and can retain small card
 graphics with different palettes without duplicating all their decoded
