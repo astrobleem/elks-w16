@@ -529,20 +529,20 @@ On the guest, start the matching server and run
 the guest. No game files are included.
 
 The emulated 8088 Tandy kept the normal mode 09h framebuffer reservation
-and 608 KiB of ELKS-visible RAM. With 32 KiB deliberately held back by
-the test launcher, the earlier runtime reached TetraVex's 306×222
-compatible bitmap and the game showed “Out of Memory.” The compact
-runtime drew the board, moved the first tile, and returned code 0 from
-Game → Exit with 48 KiB held back.
-With 64 KiB held back, the compact runtime still reached the bitmap's
-memory limit. This is a controlled allocator test, not a physical
-Tandy result.
+and 608 KiB of ELKS-visible RAM. The earlier full runtime hit TetraVex's
+306×222 bitmap allocation limit with 32 KiB deliberately held back, and
+could not start Nano-X with 48 KiB held back. The first compact runtime
+placed a tile and exited at 48 KiB but reported “Out of Memory” at 56 KiB.
+At that point it had 36,032 bytes free in total, with a largest extent of
+31,248 bytes. Smaller bitmap banks alone did not resolve the failure.
 
-For the same source and Tandy Nano-X client, the full NE runtime was
-231,746 bytes; the compact one was 177,498 bytes. The full runtime
-could not start Nano-X in the 48 KiB case. A separate diagnostic build
-observed 44,224 bytes free, with a largest extent of 36,512 bytes,
-immediately before the compact runtime created the bitmap in that
-case. With 64 KiB held back, only 27,840 bytes were free, so smaller
-allocation chunks alone could not supply the 34,192 bytes required
-for the bitmap. [First tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
+The current compact build allocates bitmap descriptors only for live
+handles. It keeps the same handle and bitmap-size limits, using 3,072
+fewer bytes of fixed data. With 56 KiB held back, it drew the board,
+moved a tile, and returned code 0 from Game → Exit. At 64 KiB held
+back it still reported “Out of Memory.” These controlled allocator
+tests do not establish timing or compatibility on a physical Tandy. [Tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
+
+Using the same source before the descriptor change and the same Tandy
+Nano-X client, the full NE runtime was 231,746 bytes and the first
+compact one was 177,498 bytes. The current compact runtime is 177,290 bytes.
