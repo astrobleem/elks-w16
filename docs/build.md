@@ -370,7 +370,11 @@ w16 -l WEPUTIL=weputil.dll pipe.exe
 The original Best of Windows Entertainment Pack PIPE.EXE ran under stock
 real-mode ELKS in DOSBox-X's 8086 CPU mode, with 640 KiB and VGA. This run
 used a locally converted 8086-safe WEPUTIL.DLL. The board and pipe queue
-drew, liquid flowed through a placed elbow, and Game → Exit returned code 0.
+drew, and liquid flowed through a placed elbow. A longer mouse replay
+connected 18 pieces and filled the distance indicator at a score of 1,000.
+The board did not advance during the observed cleanup; Game → Exit still
+returned code 0. This functional replay used increased emulator cycles,
+not 8088 hardware timing.
 [Flow capture](screenshots/wep-pipe-dream-real-mode-vga-flow.png).
 The 30-control Hall of Fame dialog is not supported yet. Neither a full
 round nor physical Tandy display or timing has been verified.
