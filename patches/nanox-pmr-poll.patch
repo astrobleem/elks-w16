@@ -1,0 +1,30 @@
+--- a/src/nanox/srvmain.c
++++ b/src/nanox/srvmain.c
+@@ -373,6 +373,14 @@
+ 	struct timeval tout;
+ 	struct timeval *to;
+ 	static int updatecount;
++#if ELKS
++	/* PMR has no descriptor. Keep bounded work per select iteration. */
++	if (mouse_fd == -3 && mousedev.Poll && mousedev.Poll()) {
++		int budget = 16;
++		while (budget-- && GsCheckMouseEvent()) {}
++	}
++#endif
++
+ 
+ #if CONFIG_ARCH_PC98
+ 	if (GsCheckMouseEvent())
+@@ -496,6 +504,12 @@
+ 			tout.tv_usec = WAITTIME;
+ 		}
+ 	}
++#if ELKS
++	if (mouse_fd == -3 && mousedev.Poll && mousedev.Poll() &&
++	    (to == NULL || tout.tv_sec || tout.tv_usec > 20000)) {
++		to = &tout; tout.tv_sec = 0; tout.tv_usec = 20000;
++	}
++#endif
+ 	if (updatecount) --updatecount;
+ 
+ 	/* Wait for some input on any of the fds in the set or a timeout*/

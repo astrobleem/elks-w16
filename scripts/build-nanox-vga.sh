@@ -1,8 +1,10 @@
 #!/bin/sh
 # ELKS_KBD=scancode opts into US set-1 on stock CONFIG_KEYBOARD_SCANCODE kernels; default tty.
-# Optional isolated VGA build. Existing Tandy checkout and defaults are unchanged.
+# Isolated VGA build, or opt-in Tandy mode 09h with a reservation-capable kernel.
 # TOPDIR=built-elks MWDIR=baseline-patched-microwindows sh scripts/build-nanox-vga.sh
-# NANOX_REGIONS=1 opts into dynamic clipping regions in this VGA build.
+# NANOX_REGIONS=1 opts into dynamic clipping regions.
+# NANOX_DISPLAY=tandy selects 320x200x16. NANOX_PMR_DIR is optional and
+# points to the recovered Nano-X PMR adapter's src/drivers directory.
 # NANOX_HEAP=0xfff0 selects ELKS's maximum-heap sentinel; default is 32 KiB.
 set -eu
 : "${TOPDIR:?set TOPDIR to a configured and built ELKS tree}"
@@ -10,7 +12,12 @@ set -eu
 TOPDIR=$(cd "$TOPDIR" && pwd)
 MWDIR=$(cd "$MWDIR" && pwd)
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-OUT=${VGA_OUT:-$ROOT/build/nanox-vga}
+case "${NANOX_DISPLAY:-vga}" in
+    vga) SCREEN_TANDY=n; LABEL="VGA 640x480"; DEFAULT_OUT="$ROOT/build/nanox-vga";;
+    tandy) SCREEN_TANDY=y; LABEL="Tandy 320x200"; DEFAULT_OUT="$ROOT/build/nanox-tandy";;
+    *) printf 'NANOX_DISPLAY must be vga or tandy\n' >&2; exit 1;;
+esac
+OUT=${VGA_OUT:-$DEFAULT_OUT}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 export TOPDIR
@@ -26,6 +33,18 @@ esac
 command -v "$CC" >/dev/null
 command -v "$AR" >/dev/null
 test -f "$TOPDIR/.config"
+if test "$SCREEN_TANDY" = y; then
+    grep -q 'define MEM_GETTANDY' "$TOPDIR/elks/include/linuxmt/mem.h"
+    TANDY_FLAGS='-DSCREEN_TANDY=1 -DMEM_GETPCJR=15'
+    TANDY_LOCAL=-DMEM_GETPCJR=15
+else
+    TANDY_FLAGS=
+    TANDY_LOCAL=
+fi
+if test -n "${NANOX_PMR_DIR:-}" && test "$SCREEN_TANDY" != y; then
+    printf 'The PMR adapter is only supported in the Tandy build\n' >&2
+    exit 1
+fi
 test -f "$MWDIR/src/drivers/scr_tandy.c"
 grep -q GR_MODE_EXCLUDEENDPOINT "$MWDIR/src/include/nano-X.h"
 grep -q rowoff_init "$MWDIR/src/drivers/tandy4.c"
@@ -60,18 +79,27 @@ if test "$NANOX_REGIONS" = 1; then
         -e 's@nanox/srvclip1.o@nanox/srvclip2.o@' "$WORK/src/Makefile.elks"
     grep -Eq '^#define DYNAMICREGIONS[[:space:]]+1[[:space:]]' "$WORK/src/include/mwconfig.elks"
 fi
+if test -n "${NANOX_PMR_DIR:-}"; then
+    for src in elks_pmr.c elks_pmr.h mou_pmr.c; do
+        cp "$NANOX_PMR_DIR/$src" "$WORK/src/drivers/$src"
+    done
+    grep -q '^DRIVERS += drivers/mou_ser.o drivers/kbd_tty.o$' "$WORK/src/Makefile.elks"
+    sed -i 's@drivers/mou_ser.o drivers/kbd_tty.o@drivers/mou_pmr.o drivers/elks_pmr.o drivers/kbd_tty.o@' \
+        "$WORK/src/Makefile.elks"
+    patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-pmr-poll.patch"
+fi
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.vga"
 # Empty PC98 is essential: upstream uses ifdef, so even CONFIG_ARCH_PC98=n selects it.
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY=n SCREEN_CGA=n clean
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY=n SCREEN_CGA=n \
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" clean
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" \
     ELKS_KBD="${ELKS_KBD:-tty}" NANOX_HEAP="$NANOX_HEAP" bin/nano-x
 mkdir -p "$WORK/medium"
 for source in nanox/client.c nanox/nxproto.c nanox/nxutil.c drivers/osdep.c; do
     object="$WORK/medium/$(basename "$source" .c).o"
     "$CC" -mcmodel=medium -melks-libc -mregparmcall -march=i8086 -Os \
         -ffunction-sections -fdata-sections \
-        -DELKS=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 \
+        -DELKS=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 $TANDY_FLAGS \
         '-DMWCONFIG_FILE="mwconfig.elks"' -DMWPIXEL_FORMAT=MWPF_PALETTE \
         -DSCREEN_PIXTYPE=MWPF_PALETTE \
         -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
@@ -89,5 +117,5 @@ cp -R "$WORK/src/include/." "$OUT/src/include/"
 cp "$OUT/libnano-X-medium.a" "$OUT/src/lib/libnano-X-medium.a"
 mkdir -p "$OUT/src/fonts/compiled"
 cp "$WORK/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
-printf '\nVGA 640x480 server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$OUT" "$OUT"
+printf '\n%s server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$LABEL" "$OUT" "$OUT"
 printf 'Build w16 with MWDIR=%s (matching headers and medium archive).\n' "$OUT"
