@@ -377,9 +377,25 @@ requirement. Once flow ended, clicking inside the board advanced to
 Level 2 with the carried score of 1,950. Game → Exit returned code 0.
 [Level 1 route](screenshots/wep-pipe-dream-real-mode-vga-flow.png) ·
 [Level 2 board](screenshots/wep-pipe-dream-real-mode-vga-level2.png).
-The next-level prompt is not reliably legible, and the 30-control Hall of
-Fame dialog is not supported. The functional replay ran at increased
-emulator cycles. This is not a physical 8088 timing or Tandy video test.
+The next-level prompt is not reliably legible. The functional replay ran
+at increased emulator cycles. This is not a physical 8088 timing or Tandy
+video test.
+
+For **Game → High Scores** use the roomy VGA profile. On the build host,
+make a compact runtime from the game and the 8086-safe companion:
+
+```sh
+python3 tools/w16compact.py --large-windows --heap-kib 14   --output w16pipe pipe.exe weputil.dll
+```
+
+Use the same region-enabled VGA Nano-X server with a 14 KiB heap
+(`chmem -h 14336 /path/to/nano-x` on a **copy** of the server). Run
+`w16pipe -l WEPUTIL=weputil.dll pipe.exe` from a writable guest directory.
+The larger profile keeps 40 window slots and enough heap for the
+30-control score dialog. On the emulated 8088, an earned score of 50
+accepted a name, drew it in both score lists, saved to the game's own
+score file, and exited with code 0.
+[High Scores capture](screenshots/wep-pipe-dream-real-mode-vga-scores.png).
 
 The tall atlas uses bounded far memory. The bitmap profile adds indexed
 memory-DC AND/OR operations for sprite masks. The clip profile implements

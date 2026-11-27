@@ -25,7 +25,8 @@ ro=sec.get('.sharedconst');groups=code+[d]+([ro] if ro and ro[5] else [])
 need(len(groups)<=5,'ELKS native segment limit exceeded')
 if ro:need(not(ro[2]&1),'shared constants must not be writable')
 blobs=[bytearray(contents(h)) for h in groups];bases=[h[3] for h in groups]
-minimum=[len(x) for x in blobs];minimum[3]+=z[5];heap=0x2800;stack=0x1800
+minimum=[len(x) for x in blobs];minimum[3]+=z[5];heap=int(sys.argv[3],0) if len(sys.argv)>3 else 0x2800;stack=0x1800
+need(0<heap<=0xfff0 and heap%16==0,'invalid near heap size')
 for i,m in enumerate(minimum):need(0<m<=0xfff0 and bases[i]%16==0,'invalid segment extent')
 for i in range(len(groups)):
  for j in range(i):need(bases[i]+minimum[i]<=bases[j] or bases[j]+minimum[j]<=bases[i],'overlapping segment extents')

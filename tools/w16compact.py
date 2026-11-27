@@ -93,6 +93,10 @@ def compact_table(source, inputs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--large-windows", action="store_true",
+                        help="allow 40 Win16 windows instead of 32")
+    parser.add_argument("--heap-kib", type=int, choices=(10, 14), default=10,
+                        help="Win16 runtime heap in KiB (default: 10)")
     parser.add_argument("inputs", type=Path, nargs="+", metavar="EXE_OR_DLL")
     a = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
@@ -117,7 +121,8 @@ def main():
             subprocess.run(["make", "-C", str(src), f"CC={cc}", f"TOPDIR={topdir}",
                             f"MWDIR={mwdir}", "W16_RM_CLIP=1", "W16_RM_RLE4=1",
                             "W16_RM_RESOURCE_BITMAPS=1", "W16_RM_PATTERN_BRUSH=1",
-                            "W16_RM_LARGE_WINDOWS=0", "w16-ro.ne"], check=True)
+                            f"W16_RM_LARGE_WINDOWS={int(a.large_windows)}",
+                            f"W16_NE_HEAP={a.heap_kib * 1024}", "w16-ro.ne"], check=True)
             with a.output.open("xb") as dst:
                 dst.write((src/"w16-ro.ne").read_bytes())
                 os.fchmod(dst.fileno(), 0o755)

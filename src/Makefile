@@ -162,15 +162,22 @@ RO_OBJS = $(addprefix .ro/,$(OBJS))
 .ro/taskimage-asm.o: taskimage.S taskimage.h
 	mkdir -p .ro
 	$(CC) $(CFLAGS) -DW16_SHARED_RODATA -DW16_LAZY_UI -c -o $@ $<
-w16-ro.elf: $(RO_OBJS) $(NANOX_LIB) w16-ne.ld
+# The compact builder uses a fresh worktree for optional heap profiles.
+W16_NE_HEAP ?= 0x2800
+.PHONY: force-ne-heap
+.ro/heap: force-ne-heap
+	@mkdir -p .ro
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_NE_HEAP)"; then \
+	  printf '%s\n' '$(W16_NE_HEAP)' > $@.tmp && mv $@.tmp $@; fi
+w16-ro.elf: $(RO_OBJS) $(NANOX_LIB) w16-ne.ld .ro/heap
 	mkdir -p ../build
 	@ne_crt=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-file-name=crt0.o); \
 	ne_libc=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-file-name=libc.a); \
 	ne_gcc=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-libgcc-file-name); \
-	ia16-elf-ld.gold -m i386elks --gc-sections --defsym=_heap=0x2800 --defsym=_stack=0x1800 \
+	ia16-elf-ld.gold -m i386elks --gc-sections --defsym=_heap=$(W16_NE_HEAP) --defsym=_stack=0x1800 \
 	-T w16-ne.ld -Map ../build/w16-ro.map -o $@ "$$ne_crt" $(RO_OBJS) $(NANOX_LIB) "$$ne_gcc" "$$ne_libc" "$$ne_gcc"
 w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py
-	python3 ../scripts/elf2w16ne.py $< $@
+	python3 ../scripts/elf2w16ne.py $< $@ $(W16_NE_HEAP)
 
 .PHONY: check-shared-rodata
 check-shared-rodata: w16-ro.ne

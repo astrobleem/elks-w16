@@ -41,3 +41,6 @@ __pycache__/
 
 /src/.rm-windows
 /src/.rm-windows.tmp
+
+/src/.ro/heap
+/src/.ro/heap.tmp
