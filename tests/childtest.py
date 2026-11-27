@@ -600,6 +600,17 @@ int main(void){u16 id;int x,y;unsigned frame;
   assert(rd32(w16_app_ss,data+14)==0&&rd16(w16_app_ss,data+18)==260&&rd16(w16_app_ss,data+20)==65);
   assert(rd32(w16_app_ss,data+22)==0);
   free_controls(HWND_BASE);assert(!win_get(handle));w16_app_sp=200;
+  /* Applications can also create a regular default push button directly. */
+  wins[0].isdialog=0;
+  fcopy_out(arg,0x670,"Deal",5);
+  wr16(arg,off+22,0x670);wr16(arg,off+24,arg);
+  wr32(arg,off+18,WS_CHILD|WS_VISIBLE|1);
+  handle=u_CreateWindow(arg,off);button=win_get(handle);
+  assert(button&&button->ctl==CTL_BUTTON&&button->parent==HWND_BASE);
+  assert(button->id==301&&button->visible&&!strcmp(button->title,"Deal"));
+  free_controls(HWND_BASE);assert(!win_get(handle));
+  wr32(arg,off+18,WS_CHILD|WS_VISIBLE|3); /* autocheck box is not a push button */
+  assert(!u_CreateWindow(arg,off));
  }
  memset(wins,0,sizeof(wins));
  drag_protocol();

@@ -1,4 +1,4 @@
-/* Native Win16 dialog buttons that paint via the owner's WM_DRAWITEM. */
+/* Native Win16 push buttons, including dialog-owner WM_DRAWITEM buttons. */
 #include <string.h>
 #include "wapi.h"
 
@@ -8,16 +8,17 @@ u16 owner_button_create(u16 ss, u16 ap)
     int x=(i16)AW(16), y=(i16)AW(14), width=(i16)AW(12), height=(i16)AW(10);
     u32 style=AL(18);
     char cls[24];
-    int i;
+    int i, kind = style & 0xf;
     if (AW(28)) fstrncpy_in(cls, AW(28), AW(26), sizeof(cls));
     else strcpy(cls, "(atom)");
     for (i=0; cls[i]; i++)
         if (cls[i]>='a' && cls[i]<='z') cls[i]-='a'-'A';
-    if (strcmp(cls,"BUTTON") || (style & 0xf)!=BS_OWNERDRAW) {
-        wlog("w16: CreateWindow: class \"%s\" is not registered (system control classes are not provided)\n", cls);
+    if (strcmp(cls,"BUTTON") || (kind > 1 && kind != BS_OWNERDRAW)) {
+        wlog("w16: CreateWindow: unsupported built-in class \"%s\" or style\n", cls);
         return 0;
     }
-    if (!d || !d->isdialog || d->ended || !(style&WS_CHILD) || (style&WS_POPUP) ||
+    if (!d || d->ctl || (d->isdialog && d->ended) || (kind == BS_OWNERDRAW && !d->isdialog) ||
+        !(style&WS_CHILD) || (style&WS_POPUP) ||
         width<1 || height<1 || width>32760 || height>32760)
         return 0;
     w=win_alloc();

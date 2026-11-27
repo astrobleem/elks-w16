@@ -32,7 +32,7 @@ The placed cross piece was empty before starting flow. Liquid entered it from be
 | TicTactics | [Board after a move](screenshots/wep-tictactics-move-qemu.png) |
 | TetraVex | [Numbered puzzle tiles](screenshots/wep-tetravex-qemu.png) |
 | Golf | [Original table](screenshots/wep-golf-qemu.png) · [Finished hand in real mode](screenshots/wep-golf-real-mode-vga-full-hand.png) |
-| Cruel | [Original table](screenshots/wep-cruel-qemu.png) |
+| Cruel | [Original table](screenshots/wep-cruel-qemu.png) · [Foundation move in real mode](screenshots/wep-cruel-real-mode-vga-foundation.png) |
 | FreeCell | [Cards in the free cell and foundation](screenshots/wep-freecell-qemu.png) |
 | TriPeaks | [First move](screenshots/wep-tripeaks-qemu.png) · [After playing an uncovered card](screenshots/wep-tripeaks-exposed-card-qemu.png) · [Full quit prompt](screenshots/wep-tripeaks-full-quit-qemu.png) |
 

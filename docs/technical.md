@@ -255,7 +255,7 @@ UnlockSegment, MakeProcInstance, FreeProcInstance, LocalAlloc, LocalFree, LocalL
 LocalUnlock, LocalSize, GlobalLock, GlobalUnlock, FindResource, LoadResource, LockResource,
 FreeResource, GetInstanceData, GetProfileInt, GetProfileString, WriteProfileString, lstrcpy,
 lstrcat, lstrlen, DOS3Call and the selector constants (`__AHSHIFT`, `__AHINCR`, `__WINFLAGS`,
-`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level and a bounded set of registered child windows),
+`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level, bounded registered child windows, and built-in push buttons),
 ShowWindow, UpdateWindow, DestroyWindow, DefWindowProc, GetMessage, TranslateMessage,
 DispatchMessage, PostQuitMessage, BeginPaint, EndPaint, InvalidateRect, GetClientRect, GetDC,
 ReleaseDC, SetTimer, KillTimer, SetRect, OffsetRect, InflateRect, FillRect, GetSysColor,

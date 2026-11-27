@@ -804,7 +804,7 @@ static void translate_event(GR_EVENT *ev)
             focus_hwnd=w->hwnd;GrSetFocus(w->frame);
             w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);
         }
-        if (w->ctl) {                   /* built-in control: push buttons notify their dialog */
+        if (w->ctl) {                   /* built-in push buttons notify their parent */
             if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && (ev->button.changebuttons & MWBUTTON_L)) {
                 if (down) {
                     w->pressed = 1;

@@ -451,3 +451,21 @@ exposed to play. [Finished hand](screenshots/wep-golf-real-mode-vga-full-hand.pn
 This is functional coverage, not a physical 8088 timing test. The callback
 support is for resident Win16 procedures and supported built-in
 control defaults, not an implementation of all Win16 control behavior.
+
+
+### Cruel on real-mode VGA
+
+Use the [Taipei VGA profile](#taipei-on-real-mode-vga). Supply the original
+`cruel.exe` and `cards.dll` from the first Windows Entertainment Pack:
+
+```sh
+w16 -l CARDS=cards.dll cruel.exe
+```
+
+On 640 KiB real-mode ELKS in DOSBox-X's 8086 mode, the original app
+created its Deal button as a child of a regular window. A mouse drag
+moved 2♦ to the diamond foundation and revealed 6♠ in the source pile.
+[Foundation move](screenshots/wep-cruel-real-mode-vga-foundation.png).
+The button support is limited to standard and default push buttons plus
+the existing owner-drawn dialog buttons. Physical timing, a full game
+and the optional About library are not covered by this test.
