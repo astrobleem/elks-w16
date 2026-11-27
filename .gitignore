@@ -28,3 +28,6 @@ __pycache__/
 
 /src/w16-ro.elf
 /src/w16-ro.ne
+
+/src/.rm-rle4
+/src/.rm-rle4.tmp
