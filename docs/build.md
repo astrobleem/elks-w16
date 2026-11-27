@@ -287,3 +287,19 @@ Use a patched ELKS tree for the keyboard and headless-kernel checks. With `MWDIR
 - **Unsupported import or executable:** compatibility is limited to the implemented API and real-mode NE format. Try `w16 -n program.exe` to check loading, or inspect it with `tools/w16census.py` on the host.
 
 Use `w16 -v program.exe` for a log or `w16 -t program.exe` for API/INT 21h tracing. The [runtime reference](technical.md#runtime-reference) documents every option and loader exit code.
+
+
+### Taipei on real-mode VGA
+
+Build the paired region-capable Nano-X VGA server/client with
+`ELKS_KBD=tty NANOX_HEAP=0x2000 NANOX_REGIONS=1` using
+`scripts/build-nanox-vga.sh`. Build W16 against that client with
+`W16_RM_RESOURCE_BITMAPS=1 W16_RM_CLIP=1`. The resource profile keeps
+small uncompressed tiles file-backed until written. Clipping is needed
+to preserve the rest of the board after a move.
+
+Start the matching Nano-X server before running W16 on the memory-constrained
+guest. From the directory containing your original `tp.exe` and
+`aboutwep.dll`, run `w16 -l ABOUTWEP=aboutwep.dll tp.exe`.
+The full board and one matching pair were verified in an emulated VGA
+real-mode session. This is not a Tandy, physical machine, or protected-mode result.
