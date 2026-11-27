@@ -40,6 +40,15 @@ $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-clip
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_CLIP)"; then \
 	  printf '%s\n' '$(W16_RM_CLIP)' > $@.tmp && mv $@.tmp $@; fi
 
+# Keep the smaller pattern snapshot table unless the WEP profile opts in.
+W16_RM_PATTERN_BRUSH ?= 0
+gdi.o .ro/gdi.o: CFLAGS += -DW16_RM_PATTERN_BRUSH=$(W16_RM_PATTERN_BRUSH)
+gdi.o .ro/gdi.o: .rm-pattern
+.PHONY: force-rm-pattern
+.rm-pattern: force-rm-pattern
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_PATTERN_BRUSH)"; then \
+	  printf '%s\n' '$(W16_RM_PATTERN_BRUSH)' > $@.tmp && mv $@.tmp $@; fi
+
 all: w16
 
 # Keep the installed name stable. The historical two-group a.out runtime no
@@ -91,7 +100,7 @@ w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 

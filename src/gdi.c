@@ -25,7 +25,11 @@
 struct gobj { u8 type, used, null; u16 style, width; u32 color; };   /* fonts: style = height, width = weight;
                                                                         pattern brushes: style BS_PATTERN, width = bitmap */
 #define BS_PATTERN 3
+#if W16_RM_PATTERN_BRUSH
+#define MAXBMP 8 /* TetraVex keeps eight transition brush snapshots. */
+#else
 #define MAXBMP 4
+#endif
 static struct { u8 used, w, h, mono; u16 rows[16]; u32 colors[2]; } bmps[MAXBMP];      /* monochrome bitmaps up to 16x16 */
 static struct gobj stock[NSTOCK];
 static struct gobj objs[MAXOBJ];
@@ -879,7 +883,10 @@ static u16 create_pattern_brush(u16 bitmap)
 {
  int i,type;u16 h;
  for(i=0;i<MAXBMP&&bmps[i].used;i++);
- if(i==MAXBMP)return 0;
+ if(i==MAXBMP){
+  if(opt_trace)wlog("w16: no free pattern brush snapshot (%u slots)\n",MAXBMP);
+  return 0;
+ }
  type=bitmap_pattern(bitmap,&bmps[i].w,&bmps[i].h,bmps[i].rows,bmps[i].colors);
  if(!type)return 0;
  bmps[i].mono=type==1;
