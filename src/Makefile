@@ -22,6 +22,15 @@ OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o files.o filelist.o p
 # Keep USER/menu helpers out of line within the native code-group limits.
 user.o menu.o: CFLAGS += -fno-inline
 
+# Opt in on the stock real-mode build. Keep default native code size unchanged.
+W16_RM_RLE4 ?= 0
+bitmap.o dib.o .ro/bitmap.o .ro/dib.o: CFLAGS += -DW16_RM_RLE4=$(W16_RM_RLE4)
+bitmap.o dib.o .ro/bitmap.o .ro/dib.o: dib.h .rm-rle4
+.PHONY: force-rm-rle4
+.rm-rle4: force-rm-rle4
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_RLE4)"; then \
+	  printf '%s\n' '$(W16_RM_RLE4)' > $@.tmp && mv $@.tmp $@; fi
+
 all: w16
 
 # Keep the installed name stable. The historical two-group a.out runtime no
@@ -73,7 +82,7 @@ w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 

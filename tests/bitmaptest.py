@@ -166,6 +166,34 @@ static void setup(int w,int h,int bpp){
 }
 static u16 load(void){args[2]=5;return u_LoadBitmap(0,0);}
 static void clean(void){int i;assert(!seglive&&!pixlive&&!gclive);for(i=0;i<NB;i++)assert(!bitmaps[i].used&&!bitmaps[i].bank[0]);}
+static void rle4_resource_test(void){
+ static const u8 stream[]={3,0x12,0,5,0x34,0x56,0x70,0,1,0x80,0,0,
+  0,2,2,0,3,0xab,0,0,0,4,0xc1,0xd2,0,1};
+ setup(9,3,4);wordput(16,2);wordput(20,sizeof(stream));
+ memcpy(resource+104,stream,sizeof(stream));length=104+sizeof(stream);
+#if W16_RM_RLE4
+ {
+  static const u8 expected[3][9]={{12,1,13,2,0,0,0,0,0},
+   {0,0,10,11,10,0,0,0,0},{1,2,1,3,4,5,6,7,8}};
+  u16 b; int x,y,i;
+  b=load();assert(b);
+  for(y=0;y<3;y++)for(x=0;x<9;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==expected[y][x]);
+  assert(bitmap_delete(b)==1);clean();
+  wordput(20,0);
+  for(i=0;i<sizeof(stream);i++){length=104+i;assert(!load());clean();}
+  wordput(20,sizeof(stream)-1);length=104+sizeof(stream);assert(!load());clean();
+  wordput(20,sizeof(stream)+1);assert(!load());clean();wordput(20,sizeof(stream));
+  resource[104]=10;assert(!load());clean();resource[104]=stream[0];
+  resource[118]=10;assert(!load());clean();resource[118]=stream[14];
+  resource[119]=3;assert(!load());clean();resource[119]=stream[15];
+  segfail=1;assert(!load());clean();segfail=0;
+  puts("RLE4 LoadBitmap: exact 27 indices, skips, truncated streams, bad deltas and cleanup passed");
+ }
+#else
+ assert(!load());clean();
+ puts("RLE4 LoadBitmap: default build rejects compressed resources");
+#endif
+}
 static u16 dcnew(void){args[0]=0;return g_CreateCompatibleDC(0,0);}
 static int blit(u16 dc,int dx,int dy,int sx,int sy,int w,int h,u32 rop){
  args[0]=rop;args[1]=rop>>16;args[2]=sy;args[3]=sx;args[4]=dc;args[5]=h;args[6]=w;args[7]=dy;args[8]=dx;args[9]=9;return g_BitBlt(0,0);
@@ -662,6 +690,7 @@ static void memory_mask_test(void){
 }
 int main(int argc,char**argv){
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
+ rle4_resource_test();
  stretch_row_tests();stretch_batch_tests();
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();
@@ -1273,7 +1302,7 @@ int main(int argc,char**argv){
 """
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc','-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc','-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
  args=[str(p/'t')]
  if 'SOL_EXE' in os.environ:
   data=Path(os.environ['SOL_EXE']).read_bytes()

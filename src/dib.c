@@ -7,7 +7,11 @@ static u32 dword(const u8 *p) { return word(p) | ((u32)word(p+2) << 16); }
 static u16 row_stride(u16 width, u16 bpp)
 { return (u16)((((width-1) >> (bpp==1 ? 5 : 3))+1) << 2); }
 
-static int dib_parse(struct dib_info *out,dib_reader read,void *ctx,u32 length,u32 *and_pixels)
+static int dib_parse(struct dib_info *out,dib_reader read,void *ctx,u32 length,u32 *and_pixels
+#if W16_RM_RLE4
+    ,int rle
+#endif
+    )
 {
     struct dib_info d;
     u8 h[40], rgb[4];
@@ -15,13 +19,22 @@ static int dib_parse(struct dib_info *out,dib_reader read,void *ctx,u32 length,u
     u16 header, entry, bpp, i;
     if (!out || !read || length<12 || !read(ctx,0,h,12)) return 0;
     if (dword(h)==12) {
+#if W16_RM_RLE4
+        if (rle) return 0;
+#endif
         header=12; entry=3; w=word(h+4); height=word(h+6);
         if (word(h+8)!=1) return 0;
         bpp=word(h+10);
     } else {
         if (dword(h)!=40 || length<40 || !read(ctx,12,h+12,28)) return 0;
         header=40; entry=4; w=dword(h+4); height=dword(h+8);
-        if (word(h+12)!=1 || dword(h+16)!=0) return 0;
+        if (word(h+12)!=1 || dword(h+16)!=
+#if W16_RM_RLE4
+            (rle ? 2UL : 0UL)
+#else
+            0
+#endif
+            ) return 0;
         bpp=word(h+14); used=dword(h+32);
     }
     if(and_pixels) {
@@ -36,7 +49,15 @@ static int dib_parse(struct dib_info *out,dib_reader read,void *ctx,u32 length,u
     if (header==40 && dword(h+36)>d.colors) return 0;
     d.stride=row_stride(d.width,bpp);
     d.pixels=header+d.colors*entry; d.length=length;
-    if (d.pixels>length || d.height>(length-d.pixels)/d.stride) return 0;
+    if (d.pixels>length) return 0;
+#if W16_RM_RLE4
+    if (rle) {
+        u32 size=dword(h+20);
+        if (bpp!=4 || size>length-d.pixels) return 0;
+        if (size) d.length=d.pixels+size;
+    } else
+#endif
+    if (d.height>(length-d.pixels)/d.stride) return 0;
     if(and_pixels) {
         mask=d.pixels+d.stride*d.height;
         if(d.height>(length-mask)/row_stride(d.width,1))return 0;
@@ -53,9 +74,58 @@ static int dib_parse(struct dib_info *out,dib_reader read,void *ctx,u32 length,u
 }
 
 int dib_open(struct dib_info *out,dib_reader read,void *ctx,u32 length)
-{ return dib_parse(out,read,ctx,length,0); }
+{ return dib_parse(out,read,ctx,length,0
+#if W16_RM_RLE4
+    ,0
+#endif
+    ); }
 int dib_icon_open(struct dib_info *out,dib_reader read,void *ctx,u32 length,u32 *and_pixels)
-{ return and_pixels && dib_parse(out,read,ctx,length,and_pixels); }
+{ return and_pixels && dib_parse(out,read,ctx,length,and_pixels
+#if W16_RM_RLE4
+    ,0
+#endif
+    ); }
+#if W16_RM_RLE4
+int dib_rle4_open(struct dib_info *out,dib_reader read,void *ctx,u32 length)
+{ return dib_parse(out,read,ctx,length,0,1); }
+
+int dib_rle4_decode(const struct dib_info *d,dib_reader read,void *ctx,
+                    dib_rle4_pixel pixel,void *out)
+{
+    u8 pair[2], literal[128];
+    u16 x=0,y=0,n,bytes,i,index;
+    u32 at=d->pixels;
+    while (at<=d->length && d->length-at>=2) {
+        if (!read(ctx,at,pair,2)) return 0;
+        at+=2;
+        if (!pair[0] && pair[1]==1) return 1;
+        if (y>=d->height) return 0;
+        if (!pair[0] && pair[1]==0) { x=0; y++; continue; }
+        if (!pair[0] && pair[1]==2) {
+            if (d->length-at<2 || !read(ctx,at,pair,2)) return 0;
+            at+=2;
+            if (pair[0]>d->width-x || pair[1]>=d->height-y) return 0;
+            x+=pair[0]; y+=pair[1];
+            continue;
+        }
+        n=pair[0] ? pair[0] : pair[1];
+        if (n>d->width-x) return 0;
+        if (!pair[0]) {
+            bytes=((n+1)/2+1)&~1u;
+            if (bytes>d->length-at || !read(ctx,at,literal,bytes)) return 0;
+            at+=bytes;
+        }
+        for (i=0;i<n;i++) {
+            index=pair[0] ? pair[1] : literal[i/2];
+            index=(i&1) ? index&15 : index>>4;
+            if (index>=d->colors) return 0;
+            pixel(out,x++,d->height-1-y,(u8)index);
+        }
+    }
+    return 0;
+}
+#endif
+
 int dib_read_memory(void *ctx,u32 off,void *dst,u16 count)
 {
  const struct dib_memory *m=ctx;
