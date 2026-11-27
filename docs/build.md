@@ -541,7 +541,15 @@ handles. It keeps the same handle and bitmap-size limits, using 3,072
 fewer bytes of fixed data. With 56 KiB held back, it drew the board,
 moved a tile, and returned code 0 from Game → Exit. At 64 KiB held
 back it still reported “Out of Memory.” These controlled allocator
-tests do not establish timing or compatibility on a physical Tandy. [Tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
+tests do not establish timing or compatibility on a physical Tandy.
+[Tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
+
+A separate run at the same 56 KiB setting placed all nine tiles with
+the mouse, showed the original high-score prompt, dismissed it,
+and exited with code 0. The score name edit is covered by an
+unsupported decorative control; the separate 30-control score
+table exceeds W16's current 24-item template limit.
+[Solved board](screenshots/wep-tetravex-compact-tandy-solved.png).
 
 Using the same source before the descriptor change and the same Tandy
 Nano-X client, the full NE runtime was 231,746 bytes and the first
