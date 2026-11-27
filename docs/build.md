@@ -411,6 +411,13 @@ above. Game → Exit displayed the penalty confirmation; Yes returned
 exit code 0. [Exposed cards](screenshots/wep-tripeaks-real-mode-vga-moves.png)
 · [Confirmation](screenshots/wep-tripeaks-real-mode-vga-quit.png).
 
+A separate replay on the same build removed all 28 tableau cards, ending
+with A♠ on K♠. After the table cleared, F2 dealt a visibly different second
+hand without restarting W16. [Last card](screenshots/wep-tripeaks-real-mode-vga-last-card.png)
+· [Second deal](screenshots/wep-tripeaks-real-mode-vga-next-deal.png).
+The emulated mouse replay opened and dismissed the Game menu between
+actions to get a fresh screen capture before confirming each move.
+
 This is a functional replay with increased emulator cycles, not an 8088
-speed or physical Tandy result. A complete hand and Hall of Fame have not
-been verified. No Microsoft binaries are included.
+speed or physical Tandy result. Hall of Fame has not been verified.
+No Microsoft binaries are included.
