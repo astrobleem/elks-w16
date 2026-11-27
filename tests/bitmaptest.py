@@ -22,7 +22,7 @@ typedef u16 GR_BITMAP;
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
 struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
-struct module{u16 dgroup;}mod={5};static struct module*w16_mod=&mod;
+struct ne_module{u16 dgroup;}mod={5};static struct ne_module*w16_mod=&mod;
 static u16 args[14];
 #define AW(n) args[(n)/2]
 #define AL(n) ((u32)AW(n)|((u32)AW((n)+2)<<16))
@@ -76,8 +76,8 @@ static int palette_entry(u16 h,u16 index,u8*out){
 }
 static int rgb_to_gr(u32 c){return c;}
 static void res_name(u16 a,u16 b,char*n,u16*i){n[0]=0;*i=1;}
-static int ne_res_find(struct module*m,int t,char*n,u16 id,u32*o,u16*l){*o=0;*l=length;return 0;}
-static int ne_read(struct module*m,u32 o,void*p,u16 n){
+static int ne_res_find(struct ne_module*m,int t,char*n,u16 id,u32*o,u16*l){*o=0;*l=length;return 0;}
+static int ne_read(struct ne_module*m,u32 o,void*p,u16 n){
  if(++readcount==readfail)return -1;
  if(o+n>length)return -1;memcpy(p,resource+o,n);return 0;
 }
@@ -144,7 +144,10 @@ static void gdi_text_size(const char*s,int n,GR_SIZE*w,GR_SIZE*h,GR_SIZE*b){
 }
 """
 code+='#include <stdlib.h>\nstatic int flood_malloc_fail,flood_malloc_limit;\nstatic void*test_malloc(size_t n){return flood_malloc_fail||(flood_malloc_limit&&n>flood_malloc_limit)?0:malloc(n); }\n#define malloc test_malloc\n'
-code+=(root/'src/bitmap.c').read_text().replace('#include "wapi.h"','').replace('#include "dib.h"','')
+code+="#define W16_EIO 10\nstatic void w16_exit16(u16 code){assert(!code);}\n"
+code+=(root/'src/bitmap-storage.h').read_text().replace('#include "dib.h"','')
+code+=(root/'src/bitmap_assets.c').read_text().replace('#include "wapi.h"','').replace('#include "bitmap-storage.h"','')
+code+=(root/'src/bitmap.c').read_text().replace('#include "wapi.h"','').replace('#include "dib.h"','').replace('#include "bitmap-storage.h"','')
 code+='\n#undef malloc\n'
 gdi=(root/'src/gdi.c').read_text()
 code+=gdi[gdi.index('u32 g_GetBkColor('):gdi.index('u32 g_SetBkColor(')]
@@ -688,7 +691,61 @@ static void memory_mask_test(void){
  bitmap_shutdown();memset(bmps,0,sizeof bmps);testbrush.style=0;
  puts("Memory E2 mono expansion, pattern phase, clipping and unsupported-brush refusal passed");
 }
+#if W16_RM_RESOURCE_BITMAPS
+static void asset_test(void)
+{
+ u16 handles[BITMAP_LIMIT],h,other,dc;int i,x,y;
+ setup(36,36,4);
+ for(i=0;i<BITMAP_LIMIT;i++){
+  handles[i]=load();assert(handles[i]&&bitmap_asset(&bitmaps[bi(handles[i])]));
+ }
+ assert(!load()&&!seglive);
+ h=handles[0];other=handles[BITMAP_LIMIT-1];dc=dcnew();assert(bitmap_select(dc,h));
+ for(y=0;y<36;y++)for(x=0;x<36;x++)
+  assert(bitmap_index(&bitmaps[bi(h)],x,y)==pattern(x,y));
+ assert(bitmap_bits(h,648,99,0,0)==648);
+ assert(bitmap_bits(h,0,0,0,0)==648);
+ segfail=1;
+ assert(bitmap_setpixel(dc,0,0,0)==0xffffffffUL&&bitmap_asset(&bitmaps[bi(h)])&&!seglive);
+ segfail=0;
+ assert(bitmap_setpixel(dc,0,0,0)==0&&!bitmap_asset(&bitmaps[bi(h)])&&seglive==1);
+ assert(bitmap_index(&bitmaps[bi(h)],0,0)==0&&bitmap_index(&bitmaps[bi(other)],0,0)==1);
+ for(i=1;i<BITMAP_LIMIT;i++)assert(bitmap_delete(handles[i])==1);
+ assert(bitmap_delete(h)==0&&bitmap_deletedc(dc)==1&&bitmap_delete(h)==1);
+ bitmap_shutdown();assert(!cache_data&&!asset_has_palette);clean();
+ setup(9,3,1);
+ resource[56]|=0x7f; /* Unused bits in bottom row and padding must become zero. */
+ h=load();assert(h&&bitmap_asset(&bitmaps[bi(h)]));
+ assert(bitmap_bits(h,6,99,0,0)==6&&!(output[5]&0x7f));
+ dc=dcnew();assert(bitmap_select(dc,h));
+ assert(bitmap_patblt(dc,0,0,9,3,0xff0062UL,0,0,0));
+ assert(bitmap_index(&bitmaps[bi(h)],8,2)==1&&seglive==1);
+ bitmap_shutdown();clean();
+ /* Compare the two indexed raster operations against a per-pixel oracle
+  * on a negatively clipped enlargement of the same file-backed bitmap. */
+ setup(9,3,1);h=load();dc=dcnew();assert(bitmap_select(dc,h));
+ gdi_map_init(&dest);dest.stretchmode=1;dest.textcolor=0;dest.bkcolor=0xffffff;
+ memset(&native_palette,0,sizeof native_palette);native_palette.count=16;
+ native_palette.palette[15].r=native_palette.palette[15].g=native_palette.palette[15].b=255;
+ indexed=1;capability=0;
+ for(i=0;i<2;i++){
+  foreground=77;mode=3;usebackground=1;
+  for(x=0;x<10000;x++)surface[x]=6;
+  assert(stretch(dc,-7,-1,18,8,0,0,9,3,i?0xbb0226UL:0x8800c6UL));
+  for(y=0;y<100;y++)for(x=0;x<100;x++)
+   assert(surface[y*100+x]==((x<11&&y<7&&!pattern((x+7)*9/18,(y+1)*3/8))?(i?15:0):6));
+  assert(foreground==77&&mode==3&&usebackground==1&&seglive==0);
+ }
+ native_palette.palette[15].r=254;
+ assert(!stretch(dc,-7,-1,18,8,0,0,9,3,0xbb0226UL));
+ bitmap_shutdown();clean();
+ puts("File-backed bitmap: 96 live handles, exact indices and padding, copy-on-write and failed-allocation preservation passed");
+}
+#endif
 int main(int argc,char**argv){
+#if W16_RM_RESOURCE_BITMAPS
+ asset_test();return 0;
+#endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
  stretch_row_tests();stretch_batch_tests();
@@ -1302,7 +1359,7 @@ int main(int argc,char**argv){
 """
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc','-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc','-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
  args=[str(p/'t')]
  if 'SOL_EXE' in os.environ:
   data=Path(os.environ['SOL_EXE']).read_bytes()

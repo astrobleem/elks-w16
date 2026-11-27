@@ -16,7 +16,7 @@ NANOX_LIB ?= $(MWDIR)/src/lib/libnano-X-medium.a
 CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcall -Wall -Wno-unused-function \
           -I$(TOPDIR)/include -I$(TOPDIR)/libc/include -I$(TOPDIR)/elks/include \
           -I$(MWDIR)/src/include -DELKS=1 -DW16_COMPACT_LOG -DMWCONFIG_FILE='"mwconfig.elks"'
-OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o displayic.o ansistr.o dlgtmpl.o profile.o thunk.o
+OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o displayic.o ansistr.o dlgtmpl.o profile.o thunk.o
 
 
 # Keep USER/menu helpers out of line within the native code-group limits.
@@ -30,6 +30,16 @@ bitmap.o dib.o .ro/bitmap.o .ro/dib.o: dib.h .rm-rle4
 .rm-rle4: force-rm-rle4
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_RLE4)"; then \
 	  printf '%s\n' '$(W16_RM_RLE4)' > $@.tmp && mv $@.tmp $@; fi
+
+# Optional compact backing for small raw NE bitmap resources.
+W16_RM_RESOURCE_BITMAPS ?= 0
+ASSET_OBJS := bitmap.o bitmap_assets.o
+$(ASSET_OBJS) $(addprefix .ro/,$(ASSET_OBJS)): CFLAGS += -DW16_RM_RESOURCE_BITMAPS=$(W16_RM_RESOURCE_BITMAPS)
+$(ASSET_OBJS) $(addprefix .ro/,$(ASSET_OBJS)): bitmap-storage.h .rm-resource
+.PHONY: force-rm-resource
+.rm-resource: force-rm-resource
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_RESOURCE_BITMAPS)"; then \
+	  printf '%s\n' '$(W16_RM_RESOURCE_BITMAPS)' > $@.tmp && mv $@.tmp $@; fi
 
 # The matching Nano-X server and client must be built with NANOX_REGIONS=1.
 W16_RM_CLIP ?= 0
@@ -100,7 +110,7 @@ w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 

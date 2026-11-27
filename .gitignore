@@ -36,3 +36,5 @@ __pycache__/
 /src/.rm-clip.tmp
 /src/.rm-pattern
 /src/.rm-pattern.tmp
+
+/src/.rm-resource
