@@ -112,6 +112,7 @@ u32 u_ShowScrollBar(u16,u16),u_CalcChildScroll(u16,u16),u_ScrollChildren(u16,u16
 u32 u_MoveWindow(u16,u16),u_SetWindowPos(u16,u16);
 u32 u_ScrollWindow(u16,u16);
 u32 u_SetScrollRange(u16,u16),u_SetScrollPos(u16,u16),u_GetScrollPos(u16,u16),u_GetScrollRange(u16,u16);
+u32 u_IsZoomed(u16,u16);
 u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_ClientToScreen(u16, u16);
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
@@ -132,6 +133,8 @@ const struct api W16_RO_FAR api_table[] = {
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
     { U,36,W16_RO_STRING("GetWindowText"),8,0,H(u_GetWindowText) },
     { U,38,W16_RO_STRING("GetWindowTextLength"),2,0,H(u_GetWindowTextLength) },
+    /* Windows 3.x exposes the same elapsed clock under both ordinals. */
+    { U,13,W16_RO_STRING("GetTickCount"),0,0,H(u_GetCurrentTime) },
     { U,15,W16_RO_STRING("GetCurrentTime"),0,0,H(u_GetCurrentTime) },
     { U,150,W16_RO_STRING("LoadMenu"),6,0,H(u_LoadMenu) },
     { U,158,W16_RO_STRING("SetMenu"),4,0,H(u_SetMenu) },
@@ -234,6 +237,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  32, W16_RO_STRING("GetWindowRect"),     6, 0, H(u_GetWindowRect) },
     { U,  28, W16_RO_STRING("ClientToScreen"),    6, 0, H(u_ClientToScreen) },
     { U,  31, W16_RO_STRING("IsIconic"),          2, 0, H(u_IsIconic) },
+    { U, 272, W16_RO_STRING("IsZoomed"),          2, 0, H(u_IsZoomed) },
     { U,   6, W16_RO_STRING("PostQuitMessage"),   2, 0, H(u_PostQuitMessage) },
     { U,  33, W16_RO_STRING("GetClientRect"),     6, 0, H(u_GetClientRect) },
     { U,  39, W16_RO_STRING("BeginPaint"),        6, 0, H(u_BeginPaint) },

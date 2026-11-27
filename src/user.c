@@ -2249,6 +2249,12 @@ u32 u_SetFocus(u16 ss, u16 ap)
 }
 
 u32 u_IsIconic(u16 ss,u16 ap) {struct wnd *w=ap<=0xfffeu?win_get(AW(0)):0;return w&&(w->style&WS_MINIMIZE)!=0;}
+u32 u_IsZoomed(u16 ss,u16 ap)
+{
+    struct wnd *w=ap<=0xfffeu?win_get(AW(0)):0;
+    return w&&(w->style&WS_MAXIMIZE)!=0;
+}
+
 
 /* SetWindowText(hWnd, lpString) */
 u32 u_SetWindowText(u16 ss, u16 ap)
