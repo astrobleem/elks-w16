@@ -644,6 +644,50 @@ u32 u_SetSysModalWindow(u16 ss,u16 ap)
 }
 u32 u_GetSysModalWindow(u16 ss,u16 ap){(void)ss;(void)ap;return sysmodal_hwnd;}
 
+/* Independent of the message queue: a key can go down and up before a
+ * caller polls it. Store the current state and the unreported press separately. */
+static u8 async_down[32], async_pressed[32];
+
+static void async_button(u16 vk, int down, int has_release)
+{
+    u8 mask=(u8)(1u<<(vk&7)), *state=async_down+(vk>>3);
+    if(down && !(*state&mask)) async_pressed[vk>>3]|=mask;
+    if(down && has_release) *state|=mask;
+    else *state&=(u8)~mask;
+}
+
+static void async_observe(GR_EVENT *ev)
+{
+    int down, held;
+    u16 vk, mods, buttons;
+    u8 ascii;
+    switch(ev->type){
+    case GR_EVENT_TYPE_KEY_DOWN:
+    case GR_EVENT_TYPE_KEY_UP:
+        down=ev->type==GR_EVENT_TYPE_KEY_DOWN;
+        /* The tty driver emits presses only and sets scancode to zero. */
+        held=ev->keystroke.scancode!=0;
+        mods=ev->keystroke.modifiers;
+        async_button(0x10,mods&MWKMOD_SHIFT,held);
+        async_button(0x11,mods&MWKMOD_CTRL,held);
+        async_button(0x12,mods&MWKMOD_ALT,held);
+        vk=vk_from_key(ev->keystroke.ch,&ascii);
+        if(vk)async_button(vk,down,held);
+        break;
+    case GR_EVENT_TYPE_BUTTON_DOWN:
+    case GR_EVENT_TYPE_BUTTON_UP:
+        buttons=ev->button.buttons;
+        async_button(1,buttons&MWBUTTON_L,1);
+        async_button(2,buttons&MWBUTTON_R,1);
+        async_button(4,buttons&MWBUTTON_M,1);
+        break;
+    case GR_EVENT_TYPE_FOCUS_OUT:
+        /* Don't retain a key whose release may be sent to a different client. */
+        memset(async_down,0,sizeof(async_down));
+        break;
+    }
+}
+
 static void translate_event(GR_EVENT *ev)
 {
     struct wnd *w;
@@ -653,6 +697,7 @@ static void translate_event(GR_EVENT *ev)
         lat_input("click");
     else if (ev->type == GR_EVENT_TYPE_KEY_DOWN)
         lat_input("key");
+    async_observe(ev);
     pointer_event(ev);
     if (menu_event(ev))                    /* an open menu takes the input */
         return;
@@ -1200,9 +1245,9 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     w->client = GrNewWindow(w->frame, w->cx, w->cy, w->cw ? w->cw : 1, w->ch ? w->ch : 1, 0, bg, 0);
     if (!w->client) { GrDestroyWindow(w->frame); free(w->extra); w->extra=0; w->used = 0; return 0; }
     GrSelectEvents(w->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
-                   GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP | GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_MOUSE_POSITION);
+                   GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP | GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_MOUSE_POSITION);
     GrSelectEvents(w->client, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
-                   GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP | GR_EVENT_MASK_MOUSE_POSITION);
+                   GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP | GR_EVENT_MASK_MOUSE_POSITION);
     cursor_attach(w->frame, w->client);
     if(c->hcursor) cursor_class(w->frame,w->client,c->hcursor);
     vlog("w16: CreateWindow \"%s\" class \"%s\" style %08lx at %d,%d %dx%d -> hwnd %04x (client %dx%d)\n",
@@ -2333,6 +2378,35 @@ u32 u_GetKeyState(u16 ss, u16 ap)
     return down ? 0x8000 : 0;
 }
 
+u32 u_GetAsyncKeyState(u16 ss,u16 ap)
+{
+    GR_EVENT ev;
+    u16 vk,result;
+    static u8 polling;
+    u8 mask;
+    int n,client;
+    if(ap>0xfffeu || (vk=AW(0))>255 || !vk) return 0;
+    /* Poll pending native input without removing any Win16 messages. */
+    if(!polling){
+        polling=1;
+        for(n=0;n<QSIZE && qcount<QSIZE-2;n++){
+            GrGetNextEventTimeout(&ev,GR_TIMEOUT_POLL);
+            if(ev.type==GR_EVENT_TYPE_NONE || ev.type==GR_EVENT_TYPE_TIMEOUT) break;
+            translate_event(&ev);
+        }
+        polling=0;
+    }
+    if(!win_by_nx(GrGetFocus(),&client)){
+        memset(async_down,0,sizeof(async_down));
+        memset(async_pressed,0,sizeof(async_pressed));
+        return 0;
+    }
+    mask=(u8)(1u<<(vk&7));vk>>=3;
+    result=(async_down[vk]&mask?0x8000u:0)|(async_pressed[vk]&mask?1:0);
+    async_pressed[vk]&=(u8)~mask;
+    return result;
+}
+
 u16 user_key_mods(void) { return key_mods; }
 
 /* TranslateMessage preserves ordinary/system character class and key context. */
@@ -2925,7 +2999,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
     }
     w->frame = w->client = GrNewWindow(d->client, w->x, w->y, w->w, w->h, 0, GR_RGB(255, 255, 255), 0);
     GrSelectEvents(w->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
-                   GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
+                   GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     if (it->style & WS_VISIBLE) {
         GrMapWindow(w->frame);
         w->visible = 1;
@@ -3178,9 +3252,9 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
                              GR_RGB(170, 170, 170));
     d->client = GrNewWindow(d->frame, d->cx, d->cy, d->cw, d->ch, 0, GR_RGB(255, 255, 255), 0);
     GrSelectEvents(d->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
-                   GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
+                   GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     GrSelectEvents(d->client, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
-                   GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
+                   GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     for (k = 0; k < dtmpl.nitems; k++) {
         const struct dlg_item *it = &dtmpl.item[k];
         w = ctl_create(d, it, k == 0 ? text0 : 0);
