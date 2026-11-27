@@ -90,6 +90,7 @@ u32 g_SetStretchBltMode(u16,u16),g_StretchBlt(u16,u16);
 u32 g_SetDIBits(u16,u16),g_GetDIBits(u16,u16);
 u32 g_DPtoLP(u16,u16),g_LPtoDP(u16,u16);
 u32 g_SetMapMode(u16,u16),g_SetWindowOrg(u16,u16),g_SetViewportOrg(u16,u16),g_SetWindowExt(u16,u16),g_SetViewportExt(u16,u16),g_GetWindowOrg(u16,u16);
+u32 g_GetViewportOrg(u16,u16);
 u32 g_CreatePalette(u16,u16),g_GetPaletteEntries(u16,u16),g_GetNearestPaletteIndex(u16,u16);
 u32 u_SelectPalette(u16,u16),u_RealizePalette(u16,u16);
 u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
@@ -346,6 +347,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 351, W16_RO_STRING("ExtTextOut"),       22, 0, H(g_ExtTextOut) },
     { G, 75, W16_RO_STRING("GetBkColor"), 2, 0, H(g_GetBkColor) },
     { G,97,W16_RO_STRING("GetWindowOrg"),2,0,H(g_GetWindowOrg) },
+    { G,95,W16_RO_STRING("GetViewportOrg"),2,0,H(g_GetViewportOrg) },
     { K,97,W16_RO_STRING("GetTempFileName"),12,0,H(k_GetTempFileName) },
     { K, 164, W16_RO_STRING("GlobalLRUNewest"), 2, 0, H(k_GlobalLRUNewest) },
     /* Paintbrush imports. Entries marked API_MISSING are for -u diagnostics:

@@ -387,9 +387,10 @@ static void origin_tests(void){
  args[0]=300;args[1]=20;args[2]=d;assert(g_SetWindowOrg(0,0)==0);
  args[0]=d;assert(g_GetWindowOrg(0,0)==((u32)300<<16|20));
  bitmap_origin(e,1,0,40,400);assert(bitmap_savedc(e)==1);bitmap_origin(e,1,1,2,1);
+ args[0]=e;assert(g_GetViewportOrg(0,0)==0x00010002);
  assert(memblit(e,d,40,400,20,300,8,4,0xcc0020));
  for(y=0;y<4;y++)for(x=0;x<8;x++)assert(bitmap_index(&bitmaps[bi(c)],x+2,y+1)==((x+y)&15));
- assert(bitmap_restoredc(e,-1));assert(bitmap_origin(e,0,1,0,0)==0);
+ assert(bitmap_restoredc(e,-1));assert(g_GetViewportOrg(0,0)==0);
  assert(bitmap_origin(e,0,0,0,0)==((u32)400<<16|40));
  assert(bitmap_patblt(e,42,402,3,2,0xff0062,0,0,0));
  for(y=2;y<4;y++)for(x=2;x<5;x++)assert(bitmap_index(&bitmaps[bi(c)],x,y)==15);

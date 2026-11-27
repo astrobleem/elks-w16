@@ -92,10 +92,10 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 | :--- | ---: | ---: |
 | KERNEL | 77 / 192 | 40.1% |
 | USER | 165 / 387 | 42.6% |
-| GDI | 76 / 235 | 32.3% |
-| Total | 318 / 814 | 39.1% |
+| GDI | 77 / 235 | 32.8% |
+| Total | 319 / 814 | 39.2% |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 83 / 235 (35.3%) and the total to 325 / 814 (39.9%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 84 / 235 (35.7%) and the total to 326 / 814 (40.0%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
