@@ -505,3 +505,44 @@ guest. [Corrected third jump](screenshots/wep-pegged-real-mode-vga-drag.png).
 The rasterizer supports solid cosmetic arcs on screen and selected
 bitmaps, using the selected pen without filling the interior. This is
 a functional emulator result, not a physical 8088 timing test.
+
+
+### Compact TetraVex build for constrained real-mode guests
+
+`tools/w16compact.py` keeps only the Win16 imports of the supplied
+application and DLLs, then builds a separate 8086 runtime. It does not
+change the standard W16 build or either input file. It rejects
+applications that look up APIs dynamically, and the resulting runtime
+is not a replacement for full W16.
+
+For the locally converted 8088-compatible Best of TetraVex pair, use
+the same region-capable Tandy Nano-X client and server as the normal
+Tandy build. On the development host:
+
+```sh
+TOPDIR=/path/to/built/elks MWDIR=/path/to/paired/nanox \
+  python3 tools/w16compact.py --output tetw16 tetravex.exe weputil.dll
+```
+
+On the guest, start the matching server and run
+`tetw16 -l WEPUTIL=weputil.dll tetravex.exe`. No Python is needed on
+the guest. No game files are included.
+
+The emulated 8088 Tandy kept the normal mode 09h framebuffer reservation
+and 608 KiB of ELKS-visible RAM. With 32 KiB deliberately held back by
+the test launcher, the earlier runtime reached TetraVex's 306×222
+compatible bitmap and the game showed “Out of Memory.” The compact
+runtime drew the board, moved the first tile, and returned code 0 from
+Game → Exit with 48 KiB held back.
+With 64 KiB held back, the compact runtime still reached the bitmap's
+memory limit. This is a controlled allocator test, not a physical
+Tandy result.
+
+For the same source and Tandy Nano-X client, the full NE runtime was
+231,746 bytes; the compact one was 177,498 bytes. The full runtime
+could not start Nano-X in the 48 KiB case. A separate diagnostic build
+observed 44,224 bytes free, with a largest extent of 36,512 bytes,
+immediately before the compact runtime created the bitmap in that
+case. With 64 KiB held back, only 27,840 bytes were free, so smaller
+allocation chunks alone could not supply the 34,192 bytes required
+for the bitmap. [First tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
