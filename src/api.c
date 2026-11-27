@@ -25,6 +25,7 @@ u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_Hide
 u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16);
+u32 u_AppendMenu(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
@@ -426,6 +427,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 402, W16_RO_STRING("GETPRIORITYCLIPBOARDFORMAT"), 6, 0, H(u_GetPriorityClipboardFormat) },
     { U, 410, W16_RO_STRING("INSERTMENU"), 0, API_MISSING, 0 },
     { U, 413, W16_RO_STRING("DELETEMENU"), 0, API_MISSING, 0 },
+    { U, 411, W16_RO_STRING("AppendMenu"), 10, 0, H(u_AppendMenu) },
     { U, 414, W16_RO_STRING("ModifyMenu"), 12, 0, H(u_ModifyMenu) },
     { U, 430, W16_RO_STRING("lstrcmp"), 8, 0, H(u_lstrcmp) },
     { U, 431, W16_RO_STRING("AnsiUpper"), 4, 0, H(u_AnsiUpper) },

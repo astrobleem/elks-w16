@@ -896,6 +896,54 @@ static void menu_changed(struct menu *mn)
         menu_draw_bar(w, mn->bar_y);
 }
 
+/* Append string/separator items to an existing owned menu or submenu.
+ * Keep popup indices stable and insert ahead of any generated MDI tail. */
+u32 u_AppendMenu(u16 ss,u16 ap)
+{
+    struct menu *mn,*next;
+    struct menu_item item;
+    u16 flags,off,seg,i,n,base,cap,bytes;
+    int sub,x;
+    if(ap>0xfff6u)return 0;
+    flags=AW(6);off=AW(0);seg=AW(2);
+    if(flags&~(MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))return 0;
+    if(!(mn=menu_of(AW(8),&sub)) || mn->idx==SYSMENU)return 0;
+    n=mn->t.n;
+    if(n>=MENU_MAXITEMS)return 0;
+    memset(&item,0,sizeof(item));
+    item.parent=(u8)sub;
+    item.flags=flags;
+    if(!(flags&MF_SEPARATOR)){
+        if(!(seg||off))return 0;
+        for(i=0;i<sizeof(item.text);i++){
+            if((u32)off+i>0xffffUL || ((u32)seg<<4)+off+i>0xfffffUL)return 0;
+            if(!(item.text[i]=rd8(seg,off+i)))break;
+        }
+        if(i==sizeof(item.text))return 0;
+        item.id=AW(4);
+    }
+    x=mn->x0[0];
+    base=n-mn->mdi_count;
+    if(n==mn->capacity){
+        cap=n+1;
+        bytes=sizeof(*mn)+cap*(sizeof(item)+6*sizeof(i16));
+        if(!(next=calloc(1,bytes)))return 0;
+        *next=*mn;next->capacity=cap;next->t.it=(struct menu_item*)(next+1);
+        memcpy(next->t.it,mn->t.it,n*sizeof(item));
+        next->x0=(i16*)(next->t.it+cap);next->x1=next->x0+cap;
+        next->tw=next->x1+cap;next->aw=next->tw+cap;
+        next->mx=next->aw+cap;next->mw=next->mx+cap;
+    }else next=mn;
+    if(pop.open&&pop.mi==mn->idx)close_popup(0);
+    if(next!=mn){menus[mn->idx]=next;free(mn);mn=next;}
+    if(base<n)memmove(mn->t.it+base+1,mn->t.it+base,(n-base)*sizeof(item));
+    mn->t.it[base]=item;
+    mn->t.n=(u8)(n+1);
+    measure(mn,x);
+    menu_changed(mn);
+    return 1;
+}
+
 /* ModifyMenu: update existing string commands/separators. Popup replacement
  * and bitmap/owner-drawn items need different ownership and are refused. */
 u32 u_ModifyMenu(u16 ss,u16 ap)

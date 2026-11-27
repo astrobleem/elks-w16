@@ -12,6 +12,7 @@ pre=r"""
 #include "w16.h"
 #include <assert.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #define MAXMENU 2
 #define SYSMENU 2
@@ -24,6 +25,9 @@ static struct menu *mdi_sync(struct menu *m){return m;}
 static void measure(struct menu *m,int x){(void)m;(void)x;}
 static void menu_changed(struct menu *m){(void)m;}
 static struct menu *menus[3];
+static struct { int open,mi; } pop;
+static int closes;
+static void close_popup(int redraw){assert(!redraw);pop.open=0;closes++;}
 #define USED(i) (menus[i]&&menus[i]->used)
 static u8 ram[65536];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==0x1000&&(u32)o+n<=65536);return ram+o;}
@@ -60,10 +64,36 @@ assert(u_GetMenuState(0x1000,0)==MF_CHECKED);
 wr16(0x1000,2,999);assert(u_GetMenuState(0x1000,0)==0xffff);
 wr16(0x1000,0,MF_BYPOSITION);wr16(0x1000,2,0);
 assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
+/* Exercise AppendMenu's reallocation with a stable popup index and an
+ * existing generated MDI tail. New ordinary item must precede the tail. */
+{
+ struct menu *menu=calloc(1,sizeof(*menu)+3*(sizeof(*items)+6*sizeof(i16)));
+ assert(menu);
+ menu->used=1;menu->capacity=menu->t.n=3;menu->mdi_count=1;
+ menu->t.it=(struct menu_item*)(menu+1);
+ memcpy(menu->t.it,items,sizeof(items));
+ menu->x0=(i16*)(menu->t.it+3);menu->x0[0]=5;
+ menus[0]=menu;pop.open=1;pop.mi=0;
+ strcpy((char*)ram+400,"&Clock");
+ wr16(0x1000,0,400);wr16(0x1000,2,0x1000);wr16(0x1000,4,777);
+ wr16(0x1000,6,MF_CHECKED);wr16(0x1000,8,HMENU_BASE+2);
+ assert(u_AppendMenu(0x1000,0));
+ menu=menus[0];
+ assert(closes==1&&menu->t.n==4&&menu->capacity==4&&menu->mdi_count==1);
+ assert(menu->t.it[0].flags==MF_POPUP&&menu->t.it[2].parent==0);
+ assert(menu->t.it[2].id==777&&menu->t.it[2].flags==MF_CHECKED);
+ assert(!strcmp(menu->t.it[2].text,"&Clock")&&menu->t.it[3].flags==MF_SEPARATOR);
+ wr16(0x1000,6,MF_POPUP);assert(!u_AppendMenu(0x1000,0));
+ assert(menus[0]==menu&&menu->t.n==4);
+ ram[0xffff]=1;wr16(0x1000,6,0);wr16(0x1000,0,0xffff);assert(!u_AppendMenu(0x1000,0));
+ wr16(0x1000,6,MF_SEPARATOR);assert(u_AppendMenu(0x1000,0));
+ menu=menus[0];assert(menu->t.n==5&&menu->t.it[3].flags==MF_SEPARATOR);
+ free(menu);
+}
 puts("Raw menu strings, id/position lookup, truncation, terminators and far bounds passed");return 0;
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','u_ModifyMenu','u_GetMenuState'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','u_ModifyMenu','u_GetMenuState','u_AppendMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))
