@@ -44,7 +44,7 @@ static void name_arg(const char *a, const char **name, u16 *id)
 
 static int dump_dialog(struct ne_module *m, const char *arg)
 {
-    static struct dlg_tmpl t;
+    struct dlg_tmpl *t;
     static u8 buf[4096];
     const char *name;
     u16 id, len, k;
@@ -56,16 +56,17 @@ static int dump_dialog(struct ne_module *m, const char *arg)
     }
     if (len > sizeof(buf))
         len = sizeof(buf);
-    if (ne_read(m, off, buf, len) || dlg_parse(buf, len, &t)) {
+    if (ne_read(m, off, buf, len) || !(t = dlg_parse(buf, len))) {
         printf("dialog %s malformed\n", arg);
         return 1;
     }
     printf("dialog style %08lx at %d,%d %dx%d menu '%s' class '%s' caption '%s' font %u '%s', %u items\n",
-           (unsigned long)t.style, t.x, t.y, t.cx, t.cy, t.menu, t.clsname, t.caption, t.pointsize, t.face, t.nitems);
-    for (k = 0; k < t.nitems; k++)
-        printf("item id %u class %02x '%s' style %08lx at %d,%d %dx%d text '%s'\n", t.item[k].id, t.item[k].cls,
-               t.item[k].clsname, (unsigned long)t.item[k].style, t.item[k].x, t.item[k].y, t.item[k].cx, t.item[k].cy,
-               t.item[k].text);
+           (unsigned long)t->style, t->x, t->y, t->cx, t->cy, t->menu, t->clsname, t->caption, t->pointsize, t->face, t->nitems);
+    for (k = 0; k < t->nitems; k++)
+        printf("item id %u class %02x '%s' style %08lx at %d,%d %dx%d text '%s'\n", t->item[k].id, t->item[k].cls,
+               t->item[k].clsname, (unsigned long)t->item[k].style, t->item[k].x, t->item[k].y, t->item[k].cx, t->item[k].cy,
+               t->item[k].text);
+    free(t);
     return 0;
 }
 

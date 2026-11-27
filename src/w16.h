@@ -208,7 +208,7 @@ int  ne_load_string(struct ne_module *m, u16 id, char *out, u16 max);   /* STRIN
 int  ne_res_find_t(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len);
 
 /* dialog templates (Windows 3.x DLGTEMPLATE) */
-#define DLG_MAXITEMS 24
+#define DLG_MAXITEMS 32
 struct dlg_item {
     i16  x, y, cx, cy;
     u16  id;
@@ -223,9 +223,12 @@ struct dlg_tmpl {
     u8   nitems;
     char menu[16], clsname[16], caption[48], face[24];
     u16  pointsize;
-    struct dlg_item item[DLG_MAXITEMS];
+    struct dlg_item item[];
 };
-int  dlg_parse(const u8 *d, u16 len, struct dlg_tmpl *t);   /* 0 ok, -1 malformed or too many items */
+struct dlg_tmpl *dlg_alloc(u16 count);
+int dlg_header(const u8 *d, u16 len, struct dlg_tmpl *t, u16 *pos);
+int dlg_next(const u8 *d, u16 len, u16 *pos, struct dlg_item *it);
+struct dlg_tmpl *dlg_parse(const u8 *d, u16 len);  /* caller owns result; null on failure */
 
 /* menu templates (Windows 3.x MENUITEMTEMPLATE) */
 #define DESKTOP_HWND 1

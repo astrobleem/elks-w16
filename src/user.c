@@ -2710,7 +2710,6 @@ u32 u_wsprintf(u16 ss, u16 ap)
 }
 
 /* ---------------------------------------------------------------- resources, icons, dialog boxes */
-static struct dlg_tmpl dtmpl;               /* one template is parsed at a time */
 static long dbx_num, dbx_den, dby_num, dby_den;
 #define DX(v) ((int)((long)(v) * dbx_num / dbx_den))
 #define DY(v) ((int)((long)(v) * dby_num / dby_den))
@@ -2920,9 +2919,24 @@ static void paint_control(struct wnd *w)
     }
 }
 
+/* WEPUTIL supplies decorative boxes beside (and sometimes exactly under)
+ * functional controls. A fallback frame must not intercept their input. */
+static int wep_dialog_frame(u16 instance, const struct dlg_item *it)
+{
+    struct ne_module *m;
+    if (it->cls || (it->style & WS_TABSTOP))
+        return 0;
+    if (strcmp(it->clsname, "IndentBox") && strcmp(it->clsname, "DentedBox") &&
+        strcmp(it->clsname, "OutdentBox"))
+        return 0;
+    m = task_instance_module(instance);
+    return m && !strcmp(m->name, "WEPUTIL");
+}
+
 static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const char *text)
 {
     static const char *const names[6] = { "BUTTON", "EDIT", "STATIC", "LISTBOX", "SCROLLBAR", "COMBOBOX" };
+    int decorative = wep_dialog_frame(d->hinst, it);
     struct wnd *w = win_alloc();
     if (!w)
         return 0;
@@ -2931,7 +2945,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
     w->id = it->id;
     w->style = it->style;
     w->ctl = it->cls == 0x80 ? CTL_BUTTON : it->cls == 0x82 ? CTL_STATIC : it->cls == 0x81 ? CTL_EDIT : it->cls == 0x83 ? CTL_LIST : CTL_OTHER;
-    if (w->ctl == CTL_OTHER)
+    if (w->ctl == CTL_OTHER && !decorative)
         wlog("w16: dialog control %u of class %s is not provided; drawn as an empty box\n", it->id,
              it->cls >= 0x80 && it->cls <= 0x85 ? names[it->cls - 0x80] : it->clsname);
     if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) > BS_RADIOBUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && BUTTON_TYPE(w) != BS_OWNERDRAW)
@@ -2976,6 +2990,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
     GrSelectEvents(w->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
                    GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     if (it->style & WS_VISIBLE) {
+        if (decorative) GrLowerWindow(w->frame);
         GrMapWindow(w->frame);
         w->visible = 1;
     }
@@ -3065,14 +3080,19 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     return 1;
 }
 
-static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner);
+struct dlg_stream { u8 *data; u16 len, pos; };
+
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner);
 
 /* DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc): modal dialog from a DIALOG resource */
 u32 u_DialogBox(u16 ss, u16 ap)
 {
     u16 procoff = AW(0), procseg = AW(2), noff = AW(6), nseg = AW(8), hinst = AW(10);
     char name[34];
-    u16 id, len, k;
+    u16 id, len, k, pos;
+    struct dlg_tmpl *tmpl;
+    struct dlg_stream stream;
+    struct dlg_item item;
     u8 *res;
 
     res_name(noff, nseg, name, &id);
@@ -3082,19 +3102,26 @@ u32 u_DialogBox(u16 ss, u16 ap)
         wlog("w16: DialogBox: dialog resource %s%s not found\n", name[0] ? name : "#", name[0] ? "" : "(ordinal)");
         return 0xFFFF;
     }
-    k = dlg_parse(res, len, &dtmpl);
-    free(res);
-    if (k) {
-        wlog("w16: DialogBox: dialog template %s is malformed or has more than %d controls\n", name, DLG_MAXITEMS);
+    tmpl = dlg_alloc(0);
+    if (!tmpl || dlg_header(res, len, tmpl, &stream.pos))
+        goto bad;
+    stream.data = res; stream.len = len;
+    pos = stream.pos;
+    for (k = 0; k < tmpl->nitems; k++)
+        if (dlg_next(res, len, &pos, &item))
+            goto bad;
+    if (tmpl->clsname[0]) {
+        wlog("w16: DialogBox: private dialog class %s is not supported\n", tmpl->clsname);
+        free(res); free(tmpl);
         return 0xFFFF;
     }
-    if (dtmpl.clsname[0]) {
-        wlog("w16: DialogBox: private dialog class %s is not supported\n", dtmpl.clsname);
-        return 0xFFFF;
-    }
-    if (dtmpl.menu[0])
-        wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", dtmpl.menu);
-    return run_dialog(name[0] ? name : "#", procoff, procseg, hinst, 0, 0, AW(4));
+    if (tmpl->menu[0])
+        wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", tmpl->menu);
+    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, AW(4));
+bad:
+    wlog("w16: cannot parse or allocate dialog template %s (limit %d controls)\n", name, DLG_MAXITEMS);
+    free(res); free(tmpl);
+    return 0xffff;
 }
 
 /* MessageBox(hWndParent, lpText, lpCaption, wType): a dialog built here, run like DialogBox */
@@ -3107,6 +3134,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
     GR_SIZE tw, th, tb;
     int textw, lines, nb, bw = 44, bh = font_h + 8, gap = 8, W, H, bx, iw, ih = 28, tx, th2;
     int maxw;
+    struct dlg_tmpl *tmpl;
     if (kind > 5)
         kind = 0;
     if (icon > 4) {
@@ -3117,8 +3145,9 @@ u16 message_box(const char *text, const char *caption, u16 type)
     tx = gap + (icon ? iw + gap : 0);
     maxw = scr_w - 32 - (tx - gap);
     nb = nbtn[kind];
-    memset(&dtmpl, 0, sizeof(dtmpl));
-    strncpy(dtmpl.caption, caption, sizeof(dtmpl.caption) - 1);
+    tmpl = dlg_alloc(1 + nb + !!icon);
+    if (!tmpl) return 0;
+    strncpy(tmpl->caption, caption, sizeof(tmpl->caption) - 1);
     gdi_text_size((void *)text, strlen(text), &tw, &th, &tb);
     textw = tw <= maxw ? tw : maxw;
     lines = tw <= maxw ? 1 : (tw + maxw - 1) / maxw + 1;      /* room for word wrap */
@@ -3128,19 +3157,19 @@ u16 message_box(const char *text, const char *caption, u16 type)
     th2 = lines * font_h;
     H = gap + (icon && ih > th2 ? ih : th2) + gap + bh + gap;
     /* a system menu (Close) only where closing works: a Cancel button, or a lone OK */
-    dtmpl.style = WS_POPUP | WS_CAPTION | DS_MODALFRAME | WS_VISIBLE | (kind == 2 || kind == 4 ? 0 : WS_SYSMENU);
-    dtmpl.cx = W; dtmpl.cy = H;
-    dtmpl.x = (scr_w - W - 6) / 2; dtmpl.y = (scr_h - H - 6 - CAPH) / 2;
-    dtmpl.nitems = 1 + nb;
-    dtmpl.item[0].cls = 0x82;
+    tmpl->style = WS_POPUP | WS_CAPTION | DS_MODALFRAME | WS_VISIBLE | (kind == 2 || kind == 4 ? 0 : WS_SYSMENU);
+    tmpl->cx = W; tmpl->cy = H;
+    tmpl->x = (scr_w - W - 6) / 2; tmpl->y = (scr_h - H - 6 - CAPH) / 2;
+    tmpl->nitems = 1 + nb;
+    tmpl->item[0].cls = 0x82;
     /* centred alone, left-aligned beside an icon or when wrapped (SS_CENTER or SS_LEFT) */
-    dtmpl.item[0].style = WS_CHILD | WS_VISIBLE | (lines == 1 && !icon ? 1 : 0);
-    dtmpl.item[0].x = tx; dtmpl.item[0].cx = W - tx - gap; dtmpl.item[0].cy = th2;
-    dtmpl.item[0].y = gap + (icon && ih > th2 ? (ih - th2) / 2 : 0);
-    dtmpl.item[0].id = 0xFFFF;
+    tmpl->item[0].style = WS_CHILD | WS_VISIBLE | (lines == 1 && !icon ? 1 : 0);
+    tmpl->item[0].x = tx; tmpl->item[0].cx = W - tx - gap; tmpl->item[0].cy = th2;
+    tmpl->item[0].y = gap + (icon && ih > th2 ? (ih - th2) / 2 : 0);
+    tmpl->item[0].id = 0xFFFF;
     bx = (W - nb * bw - (nb - 1) * gap) / 2;
     for (k = 0; k < nb; k++) {
-        struct dlg_item *it = &dtmpl.item[1 + k];
+        struct dlg_item *it = &tmpl->item[1 + k];
         it->cls = 0x80;
         it->style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? 1 : 0);   /* first is BS_DEFPUSHBUTTON */
         it->x = bx + k * (bw + gap); it->y = H - gap - bh; it->cx = bw; it->cy = bh;
@@ -3148,14 +3177,14 @@ u16 message_box(const char *text, const char *caption, u16 type)
         strcpy(it->text, bname[it->id]);
     }
     if (icon) {                             /* drawn by its static control: see draw_std_icon */
-        struct dlg_item *it = &dtmpl.item[dtmpl.nitems++];
+        struct dlg_item *it = &tmpl->item[tmpl->nitems++];
         it->cls = 0x82;
         it->style = WS_CHILD | WS_VISIBLE | 3;      /* SS_ICON */
         it->x = gap; it->y = gap; it->cx = iw; it->cy = ih;
         it->id = 0xFFF0 + icon;
         vlog("w16: MessageBox icon %u\n", icon);
     }
-    r = run_dialog("MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd);
+    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd);
     vlog("w16: MessageBox \"%s\" -> %u\n", text, r);
     return r;
 }
@@ -3180,20 +3209,21 @@ static int dialog_slots_available(u16 controls)
     return controls<MAXWIN && free_slots>(int)controls;
 }
 
-/* Create the dialog in dtmpl (dialog units, or pixels), run its modal loop, return EndDialog's result.
+/* Consume the template, create the dialog, run the modal loop, return EndDialog's result.
  * text0, if given, replaces the text of the first control (message boxes have long texts). */
-static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner)
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner)
 {
     u16 hfocus = 0, k, prev_modal, prev_owner;
     struct wnd *d, *w;
+    struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
     GR_SIZE tw, th, tb;
     u32 r;
 
-    if(!dialog_slots_available(dtmpl.nitems)){
-        wlog("w16: not enough window slots for complete dialog (%u controls)\n",dtmpl.nitems);
-        return 0xffff;
+    if(!dialog_slots_available(tmpl->nitems)){
+        wlog("w16: not enough window slots for complete dialog (%u controls)\n",tmpl->nitems);
+        goto fail_template;
     }
     /* Use Windows 3.0 VGA system-font base units for standard resource
        dialogs. The substitute Nano-X font still draws the text, but its
@@ -3202,30 +3232,29 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
     dbx_num = tw; dbx_den = 52 * 4; dby_num = font_h; dby_den = 8;
     if (pixels)
         dbx_num = dbx_den = dby_num = dby_den = 1;
-    else if (scr_w >= 640 && scr_h >= 480 && !(dtmpl.style & 0x40))
+    else if (scr_w >= 640 && scr_h >= 480 && !(tmpl->style & 0x40))
         dbx_num = 52 * 8, dby_num = 16;
-    b = (dtmpl.style & (DS_MODALFRAME | WS_THICKFRAME)) ? 3 : (dtmpl.style & (WS_BORDER | WS_CAPTION)) ? 1 : 0;
-    cap = (dtmpl.style & WS_CAPTION) == WS_CAPTION ? CAPH + 1 : 0;
-    if (dtmpl.cx > 0 && DX(dtmpl.cx) + 2 * b > scr_w) { dbx_num = scr_w - 2 * b; dbx_den = dtmpl.cx; }
-    if (dtmpl.cy > 0 && DY(dtmpl.cy) + 2 * b + cap > scr_h) { dby_num = scr_h - 2 * b - cap; dby_den = dtmpl.cy; }
-    W = DX(dtmpl.cx) + 2 * b;
-    H = DY(dtmpl.cy) + 2 * b + cap;
-    x = DX(dtmpl.x); y = DY(dtmpl.y);
+    b = (tmpl->style & (DS_MODALFRAME | WS_THICKFRAME)) ? 3 : (tmpl->style & (WS_BORDER | WS_CAPTION)) ? 1 : 0;
+    cap = (tmpl->style & WS_CAPTION) == WS_CAPTION ? CAPH + 1 : 0;
+    if (tmpl->cx > 0 && DX(tmpl->cx) + 2 * b > scr_w) { dbx_num = scr_w - 2 * b; dbx_den = tmpl->cx; }
+    if (tmpl->cy > 0 && DY(tmpl->cy) + 2 * b + cap > scr_h) { dby_num = scr_h - 2 * b - cap; dby_den = tmpl->cy; }
+    W = DX(tmpl->cx) + 2 * b;
+    H = DY(tmpl->cy) + 2 * b + cap;
+    x = DX(tmpl->x); y = DY(tmpl->y);
     if (x + W > scr_w) x = scr_w - W;
     if (y + H > scr_h) y = scr_h - H;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
 
     d = win_alloc();
-    if (!d)
-        return 0xFFFF;
+    if (!d) goto fail_template;
     d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
     d->isdialog = 1;
-    d->style = dtmpl.style | ((dtmpl.style & DS_MODALFRAME) ? WS_THICKFRAME : 0);
+    d->style = tmpl->style | ((tmpl->style & DS_MODALFRAME) ? WS_THICKFRAME : 0);
     d->hinst = hinst ? hinst : w16_mod->dgroup;
     d->procoff = procoff; d->procseg = procseg;
     d->defid = IDOK;
-    strncpy(d->title, dtmpl.caption, 100 - 1);
+    strncpy(d->title, tmpl->caption, 100 - 1);
     d->x = x; d->y = y; d->w = W; d->h = H;
     d->cx = b; d->cy = b + cap; d->cw = W - 2 * b; d->ch = H - 2 * b - cap;
     d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, GR_ROOT_WINDOW_ID, x, y, W, H,
@@ -3235,8 +3264,12 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
                    GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     GrSelectEvents(d->client, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
                    GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
-    for (k = 0; k < dtmpl.nitems; k++) {
-        const struct dlg_item *it = &dtmpl.item[k];
+    for (k = 0; k < tmpl->nitems; k++) {
+        const struct dlg_item *it;
+        if (stream) {
+            if (dlg_next(stream->data, stream->len, &stream->pos, &item)) break;
+            it = &item;
+        } else it = &tmpl->item[k];
         w = ctl_create(d, it, k == 0 ? text0 : 0);
         if (!w)
             break;
@@ -3245,12 +3278,15 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
         if (w->ctl == CTL_BUTTON && (it->style & 0xF) == 1)
             d->defid = it->id;
     }
-    if(k!=dtmpl.nitems){
+    if(k!=tmpl->nitems){
         GrDestroyWindow(d->frame);free_controls(d->hwnd);d->used=0;
-        wlog("w16: failed to create every dialog control\n");return 0xffff;
+        wlog("w16: failed to create every dialog control\n");
+        goto fail_template;
     }
-    vlog("w16: DialogBox \"%s\": %u controls, %dx%d at %d,%d, default button %u\n", name, dtmpl.nitems,
+    vlog("w16: DialogBox \"%s\": %u controls, %dx%d at %d,%d, default button %u\n", name, tmpl->nitems,
          W, H, x, y, d->defid);
+    if (stream) free(stream->data);
+    free(tmpl);  /* no template is live when WM_INITDIALOG can open a nested dialog */
 
     r = win_send(d, WM_INITDIALOG, hfocus, 0);
     if(r && hfocus) focus_hwnd=hfocus;
@@ -3369,6 +3405,10 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
     ready_write();                      /* the dialog's buttons are gone; menus are clickable again */
     w16_census("dialog end");
     return (u16)r;
+fail_template:
+    if (stream) free(stream->data);
+    free(tmpl);
+    return 0xffff;
 }
 
 /* EndDialog(hDlg, nResult) */

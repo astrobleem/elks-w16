@@ -8,6 +8,7 @@
  * A string is 0xFF + WORD ordinal (kept as "#n") or NUL-terminated text.
  */
 #include <string.h>
+#include <stdlib.h>
 #include "w16.h"
 
 #define DS_SETFONT 0x40
@@ -22,7 +23,7 @@ static int get_str(const u8 *d, u16 len, u16 *p, char *out, u16 max)
     if (d[*p] == 0xFF) {
         u16 v, k = 0;
         char tmp[8];
-        if (*p + 3 > len)
+        if ((u32)*p + 3 > len)
             return -1;
         v = g16(d + *p + 1);
         *p += 3;
@@ -45,50 +46,72 @@ static int get_str(const u8 *d, u16 len, u16 *p, char *out, u16 max)
     return 0;
 }
 
-int dlg_parse(const u8 *d, u16 len, struct dlg_tmpl *t)
+struct dlg_tmpl *dlg_alloc(u16 count)
 {
-    u16 p = 13, k;
+    struct dlg_tmpl *t;
+    if (count > DLG_MAXITEMS)
+        return 0;
+    t = calloc(1, sizeof(*t) + count * sizeof(t->item[0]));
+    if (t) t->nitems = (u8)count;
+    return t;
+}
+
+int dlg_header(const u8 *d, u16 len, struct dlg_tmpl *t, u16 *pos)
+{
+    u16 p = 13;
+    if (len < 13 || d[4] > DLG_MAXITEMS)
+        return -1;
     memset(t, 0, sizeof(*t));
-    if (len < 13)
-        return -1;
-    t->style = (u32)g16(d) | ((u32)g16(d + 2) << 16);
     t->nitems = d[4];
+    t->style = (u32)g16(d) | ((u32)g16(d + 2) << 16);
     t->x = (i16)g16(d + 5); t->y = (i16)g16(d + 7); t->cx = (i16)g16(d + 9); t->cy = (i16)g16(d + 11);
-    if (t->nitems > DLG_MAXITEMS)
-        return -1;
     if (get_str(d, len, &p, t->menu, sizeof(t->menu)) || get_str(d, len, &p, t->clsname, sizeof(t->clsname)) ||
         get_str(d, len, &p, t->caption, sizeof(t->caption)))
         return -1;
     if (t->style & DS_SETFONT) {
-        if (p + 2 > len)
+        if ((u32)p + 2 > len)
             return -1;
         t->pointsize = g16(d + p);
         p += 2;
         if (get_str(d, len, &p, t->face, sizeof(t->face)))
             return -1;
     }
-    for (k = 0; k < t->nitems; k++) {
-        struct dlg_item *it = &t->item[k];
-        if (p + 14 > len)
-            return -1;
-        it->x = (i16)g16(d + p); it->y = (i16)g16(d + p + 2); it->cx = (i16)g16(d + p + 4); it->cy = (i16)g16(d + p + 6);
-        it->id = g16(d + p + 8);
-        it->style = (u32)g16(d + p + 10) | ((u32)g16(d + p + 12) << 16);
-        p += 14;
-        if (p >= len)
-            return -1;
-        if (d[p] & 0x80) {
-            it->cls = d[p++];
-        } else if (get_str(d, len, &p, it->clsname, sizeof(it->clsname)))
-            return -1;
-        if (get_str(d, len, &p, it->text, sizeof(it->text)))
-            return -1;
-        if (p >= len)
-            return -1;
-        p += 1 + d[p];          /* creation data */
-        if (p > len)
-            return -1;
-    }
+    *pos = p;
+    return 0;
+}
+
+int dlg_next(const u8 *d, u16 len, u16 *pos, struct dlg_item *it)
+{
+    u16 p = *pos;
+    if ((u32)p + 14 >= len)
+        return -1;
+    memset(it, 0, sizeof(*it));
+    it->x = (i16)g16(d + p); it->y = (i16)g16(d + p + 2); it->cx = (i16)g16(d + p + 4); it->cy = (i16)g16(d + p + 6);
+    it->id = g16(d + p + 8);
+    it->style = (u32)g16(d + p + 10) | ((u32)g16(d + p + 12) << 16);
+    p += 14;
+    if (d[p] & 0x80) it->cls = d[p++];
+    else if (get_str(d, len, &p, it->clsname, sizeof(it->clsname))) return -1;
+    if (get_str(d, len, &p, it->text, sizeof(it->text)) ||
+        p >= len || (u32)p + 1 + d[p] > len)
+        return -1;
+    *pos = p + 1 + d[p];         /* creation data */
+    return 0;
+}
+
+/* The host resource inspector wants every expanded descriptor. Runtime modal
+ * creation instead validates and streams records from the small raw resource. */
+struct dlg_tmpl *dlg_parse(const u8 *d, u16 len)
+{
+    u16 p, k;
+    struct dlg_tmpl *t;
+    if (len < 13 || !(t = dlg_alloc(d[4]))) return 0;
+    if (dlg_header(d, len, t, &p)) goto invalid;
+    for (k = 0; k < t->nitems; k++)
+        if (dlg_next(d, len, &p, &t->item[k])) goto invalid;
+    return t;
+invalid:
+    free(t);
     return 0;
 }
 
