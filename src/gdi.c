@@ -1271,11 +1271,12 @@ int w16_dump_frame(const char *tag)
         int k = open("/dev/kmem", O_RDONLY);
         unsigned r = 0;
         if (k >= 0) {           /* the screen driver's test: Tandy 9800h, else expanded PCjr 1800h */
-            if (ioctl(k, MEM_GETTANDY, &r) < 0 || r != 0x9800) {
+#ifdef MEM_GETTANDY
+            if (ioctl(k, MEM_GETTANDY, &r) < 0 || r != 0x9800)
                 r = 0;
-                if (ioctl(k, MEM_GETPCJR, &r) < 0 || r != 0x1800)
-                    r = 0;
-            }
+#endif
+            if (!r && (ioctl(k, MEM_GETPCJR, &r) < 0 || r != 0x1800))
+                r = 0;
             close(k);
         }
         seg = r ? r : 0xB800;
