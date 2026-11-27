@@ -472,6 +472,13 @@ The button support is limited to standard and default push buttons plus
 the existing owner-drawn dialog buttons. Physical timing, a full game
 and the optional About library are not covered by this test.
 
+In a second emulated 8088 run, moving 2♠ onto its foundation and
+clicking Deal left all twelve tableau positions visible and kept 2♠ on
+the foundation. Game Records opened and closed, then Game → Exit
+returned code 0 in the same run. The screenshots describe what rendered,
+not how quickly it will render on a physical system.
+[Redeal](screenshots/wep-cruel-real-mode-vga-redeal.png).
+
 
 ### Pegged on real-mode VGA
 

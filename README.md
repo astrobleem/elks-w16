@@ -84,7 +84,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** Golf played an entire hand to an empty stock and no legal move on an emulated 8088. A separate run verified undo, Game Records, About and a clean exit. [Finished hand](docs/screenshots/wep-golf-real-mode-vga-full-hand.png) · [Game Records](docs/screenshots/wep-golf-real-mode-vga-records.png) · [About](docs/screenshots/wep-golf-real-mode-vga-about.png) · [Build settings](docs/build.md#golf-on-real-mode-vga).
 
-**Real-mode VGA:** Cruel displayed its Deal button and a mouse drag moved 2♦ onto its foundation, revealing 6♠. Game → Exit returned cleanly in a separate run. [Foundation move](docs/screenshots/wep-cruel-real-mode-vga-foundation.png) · [Build settings](docs/build.md#cruel-on-real-mode-vga).
+**Real-mode VGA:** Cruel displayed its Deal button and a mouse drag moved 2♦ onto its foundation, revealing 6♠. In another run, a 2♠ foundation move, Deal, Game Records, and a clean Game → Exit all worked in sequence. [Foundation move](docs/screenshots/wep-cruel-real-mode-vga-foundation.png) · [Redeal](docs/screenshots/wep-cruel-real-mode-vga-redeal.png) · [Build settings](docs/build.md#cruel-on-real-mode-vga).
 
 **Real-mode VGA:** Pegged drew the original six-peg Cross board and reported a win after five jumps, leaving one peg in the center. [Starting board](docs/screenshots/wep-pegged-real-mode-vga-start.png) · [Solved board](docs/screenshots/wep-pegged-real-mode-vga-solved.png) · [Build settings and limits](docs/build.md#pegged-on-real-mode-vga).
 
