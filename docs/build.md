@@ -385,7 +385,8 @@ For **Game → High Scores** use the roomy VGA profile. On the build host,
 make a compact runtime from the game and the 8086-safe companion:
 
 ```sh
-python3 tools/w16compact.py --large-windows --heap-kib 14   --output w16pipe pipe.exe weputil.dll
+python3 tools/w16compact.py --large-windows --heap-kib 14 \
+  --output w16pipe pipe.exe weputil.dll
 ```
 
 Use the same region-enabled VGA Nano-X server with a 14 KiB heap
@@ -394,7 +395,8 @@ Use the same region-enabled VGA Nano-X server with a 14 KiB heap
 The larger profile keeps 40 window slots and enough heap for the
 30-control score dialog. On the emulated 8088, an earned score of 50
 accepted a name, drew it in both score lists, saved to the game's own
-score file, and exited with code 0.
+score file, and exited with code 0. A cold boot reopened the saved
+score in both lists.
 [High Scores capture](screenshots/wep-pipe-dream-real-mode-vga-scores.png).
 
 The tall atlas uses bounded far memory. The bitmap profile adds indexed
