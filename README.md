@@ -125,15 +125,15 @@ A result on one display is not a claim about the others. Physical Tandy coverage
 
 [See the gallery →](docs/gallery.md) for VGA Solitaire, Clock and Reversi, and the Tandy/PCjr examples.
 
-## Running the Windows 3.1 Minesweeper on an 8086-class guest
+## Minesweeper compatibility diagnostic on an 8086-class guest
 
-Unlike the Windows 3.0 examples, this game's original code contains instructions introduced after the 8088. On the build host, put NASM 2.16's `ndisasm` on your PATH and run:
+These tests use a temporary converted copy. They do not demonstrate direct launch of the original executable and are not a Tandy install procedure. The original game contains instructions introduced after the 8088. To reproduce the diagnostic on a build host, put NASM 2.16's `ndisasm` on your PATH and run:
 
 ```sh
 python3 tools/winmine8088.py /path/to/original/WINMINE.EXE /tmp/mine8086.exe
 ```
 
-The output path must not already exist. Copy that private output into your ELKS guest, start the patched VGA Nano-X server and run `w16 /path/to/mine8086.exe`. Use a writable working directory if you want settings saved to `winmine.ini`. No Microsoft executable is distributed here. The transformer supports the known Windows 3.1 and retail Entertainment Pack 1 two-segment layouts, not arbitrary Windows programs.
+The output path must not already exist. Copy that private output into your ELKS guest, start the patched VGA Nano-X server and run `w16 /path/to/mine8086.exe`. The Windows 3.1 edition uses `winmine.ini`; the retail Pack 1 edition uses `entpack.ini`. The Pack 1 record was observed in the running game, not verified after a cold boot. No Microsoft executable is distributed here. The transformer supports the known Windows 3.1 and retail Entertainment Pack 1 two-segment layouts, not arbitrary Windows programs.
 
 The retail Entertainment Pack 1 edition completed an 8×8 Beginner game and showed its new 48-second record in Best Times under real-mode ELKS on DOSBox-X in 8086 CPU mode. A separate run revealed tiles and returned cleanly through Game → Exit.
 
