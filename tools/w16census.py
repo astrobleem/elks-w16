@@ -2,20 +2,33 @@
 """w16census.py - what would it take for w16 to run this Win16 program? (host-only analysis)
 
 For each NE file: header flags, segments and the automatic data segment size, resources by type,
-every imported entry point with its Windows 3.0 name and whether w16 provides it, and (optionally)
+every imported entry point with its Windows 3.0 name and whether w16 binds it internally, and (optionally)
 the number of 80186+ instruction sites in reached code from 86TO88's tools/wep/analyze_ne.py.
-Usage: w16census.py --api src/api.c --exports DIR [--analyzer analyze_ne.py] FILE.EXE...
-Prints a summary table and, per file, the missing imports."""
+Usage: w16census.py --api src/api.c --exports DIR [--rm-clip] [--analyzer analyze_ne.py] FILE.EXE...
+Prints a summary table and, per file, imports that do not bind internally.
+Companion DLL exports and application behavior are not checked."""
 import argparse, json, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 p = argparse.ArgumentParser()
 p.add_argument('--api', required=True); p.add_argument('--exports', required=True); p.add_argument('--analyzer')
+p.add_argument('--rm-clip', action='store_true', help='match a W16_RM_CLIP=1 build')
 p.add_argument('--detail', action='store_true'); p.add_argument('files', nargs='+')
 a = p.parse_args()
 src = Path(a.api).read_text()
-table = '\n'.join(line for line in src[src.index('api_table[]'):src.index('api_count')].splitlines() if 'API_MISSING' not in line)
-provided = {(dict(K='KERNEL', U='USER', G='GDI')[m[1]], int(m[2])) for m in re.finditer(r'\{\s*([KUG]),\s*(\d+),\s*"\w+"', table)}
+table = src[src.index('api_table[]'):src.index('api_count')]
+table = re.sub(r'^#if\s+(!?)W16_RM_CLIP\s*\n(.*?)^#endif\b[^\n]*',
+               lambda m: m[2] if a.rm_clip != bool(m[1]) else '',
+               table, flags=re.M | re.S)
+modules = dict(re.findall(r'^#define\s+(\w+)\s+MOD_(\w+)\b', src, re.M))
+provided = set()
+for mod, ordinal, name, flags in re.findall(
+        r'\{\s*(\w+)\s*,\s*(\d+)\s*,\s*(?:W16_RO_STRING\()?"([^"]+)"\)?\s*,\s*[^,]+,(.*?),',
+        table):
+    if mod not in modules or 'API_MISSING' in flags:
+        continue
+    provided.add((modules[mod], int(ordinal)))
+    provided.add((modules[mod], name.upper()))
 names = {}
 for f in Path(a.exports).glob('exports-WINDOWS-*.json'):
     mod = f.stem.split('-')[-1]
@@ -63,15 +76,18 @@ def census(path):
     dgroup = (data + heap + stack) if autod else 0
     sites = None
     if a.analyzer:
-        with tempfile.NamedTemporaryFile(suffix='.json', delete=False) as t:
-            pass
-        r = subprocess.run([sys.executable, a.analyzer, path, '--json', t.name], capture_output=True, text=True)
-        try:
-            j = json.loads(Path(t.name).read_text())
-            sites = sum(len(s.get('sites', [])) + len(s.get('unsup', [])) for s in j['segments'])
-        except Exception:
-            sites = 'n/a'
-    missing = sorted(k for k in imports if k not in provided)
+        with tempfile.TemporaryDirectory() as t:
+            output = Path(t) / 'analysis.json'
+            subprocess.run([sys.executable, a.analyzer, path, '--json', str(output)],
+                           capture_output=True, text=True)
+            try:
+                j = json.loads(output.read_text())
+                sites = sum(len(s.get('sites', [])) + len(s.get('unsup', [])) for s in j['segments'])
+            except (OSError, ValueError, KeyError, TypeError):
+                sites = 'n/a'
+    missing = sorted(((m, o) for m, o in imports
+                      if (m, o.upper() if isinstance(o, str) else o) not in provided),
+                     key=lambda k: (k[0], isinstance(k[1], str), k[1]))
     return dict(name=Path(path).name, flags=flags, nseg=nseg,
                 code=sum(s[1] for s in segs if not s[2] & 1), data=sum(s[1] for s in segs if s[2] & 1),
                 dgroup=dgroup, mods=mods, nimp=len(imports), nmissing=len(missing), missing=missing,
@@ -80,12 +96,12 @@ def census(path):
 
 
 rows = [census(f) for f in a.files]
-print('%-13s %4s %6s %6s %6s %-28s %5s %5s %6s %s' % ('program', 'segs', 'code', 'data', 'dgroup', 'modules', 'imps', 'miss', '186+', 'resources / notes'))
+print('%-13s %4s %6s %6s %6s %-28s %5s %7s %6s %s' % ('program', 'segs', 'code', 'data', 'dgroup', 'modules', 'imps', 'extern', '186+', 'resources / notes'))
 for r in rows:
-    print('%-13s %4d %6d %6d %6d %-28s %5d %5d %6s %s %s' % (r['name'], r['nseg'], r['code'], r['data'], r['dgroup'],
+    print('%-13s %4d %6d %6d %6d %-28s %5d %7d %6s %s %s' % (r['name'], r['nseg'], r['code'], r['data'], r['dgroup'],
           ','.join(r['mods'])[:28], r['nimp'], r['nmissing'], r['sites'] if r['sites'] is not None else '-',
           ' '.join('%s:%d' % kv for kv in r['res'].items()), ' '.join(r['notes'] + r['other'])))
 if a.detail:
     for r in rows:
-        print('\n%s missing (%d of %d):' % (r['name'], r['nmissing'], r['nimp']))
+        print('\n%s not built in (%d of %d):' % (r['name'], r['nmissing'], r['nimp']))
         print('  ' + ', '.join('%s.%s' % (m, names.get((m, o), o) if isinstance(o, int) else o) for m, o in r['missing']))
