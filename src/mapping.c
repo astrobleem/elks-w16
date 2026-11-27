@@ -36,6 +36,12 @@ int gdi_map_rect(struct dc*d,int*l,int*t,int*r,int*b)
     *l=a;*r=c;*t=y;*b=z;return 1;
 }
 static u32 pack(i16 x,i16 y){return ((u32)(u16)y<<16)|(u16)x;}
+/* Memory DCs currently support only MM_TEXT. A query must not mutate them. */
+u32 g_GetMapMode(u16 ss,u16 ap)
+{
+    struct dc*d=dc_get(AW(0));
+    return d?d->mapmode:(bitmap_rop2(AW(0),0)?1:0);
+}
 u32 g_SetMapMode(u16 ss,u16 ap)
 {
     struct dc*d=dc_get(AW(2));u16 mode=AW(0),old;

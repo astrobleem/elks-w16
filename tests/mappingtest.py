@@ -11,6 +11,7 @@ typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef int16_t i16
 struct dc{u16 mapmode;i16 wx,wy,vx,vy,wex,wey,vex,vey;}d;
 static u16 a[4];static u16 mem[32768];
 #define AW(n) a[(n)/2]
+static u16 bitmap_rop2(u16 h,u16 mode){assert(!mode);return h==0xc00?13:0;}
 static struct dc*dc_get(u16 h){return h==9?&d:0;}
 static u16 rd16(u16 s,u16 o){assert(s==0x1000);return mem[o/2];}
 static void wr16(u16 s,u16 o,u16 v){assert(s==0x1000);mem[o/2]=v;}
@@ -19,8 +20,8 @@ code+='static u32 bitmap_origin(u16 h,int set,int v,i16 x,i16 y){return 0;}\n'
 code+=(root/'src/mapping.c').read_text().replace('#include "wapi.h"','')
 code+=r"""
 int main(void){int x,y,i,j,l,t,r,b;u32 old;
- gdi_map_init(&d);x=-3;y=4;assert(gdi_map_point(&d,&x,&y)&&x==-3&&y==4);
- a[0]=8;a[1]=9;assert(g_SetMapMode(0,0)==1);
+ gdi_map_init(&d);a[0]=9;assert(g_GetMapMode(0,0)==1);a[0]=0xc00;assert(g_GetMapMode(0,0)==1);a[0]=0xffff;assert(!g_GetMapMode(0,0));x=-3;y=4;assert(gdi_map_point(&d,&x,&y)&&x==-3&&y==4);
+ a[0]=8;a[1]=9;assert(g_SetMapMode(0,0)==1);a[0]=9;assert(g_GetMapMode(0,0)==8);
  a[0]=2;a[1]=9;assert(!g_SetMapMode(0,0)&&d.mapmode==8);
  a[0]=100;a[1]=100;a[2]=9;assert(g_SetWindowExt(0,0)==0x10001);
  a[0]=50;a[1]=200;assert(g_SetViewportExt(0,0)==0x10001);

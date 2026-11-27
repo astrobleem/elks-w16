@@ -126,7 +126,7 @@ static void GrCopyArea(int p,int g,int dx,int dy,int w,int h,int s,int sx,int sy
 code+=(root/'src/dib.h').read_text().replace('#include "w16.h"','')
 code+=(root/'src/dib.c').read_text().replace('#include "dib.h"','')
 code+="static u16 rd16(u16 s,u16 o){return rd8(s,o)|((u16)rd8(s,o+1)<<8); }\nstatic void wr16(u16 s,u16 o,u16 v){wr8(s,o,v);wr8(s,o+1,v>>8); }\n"
-code+='u32 bitmap_origin(u16,int,int,i16,i16);\n'
+code+='u32 bitmap_origin(u16,int,int,i16,i16);\nu16 bitmap_rop2(u16,u16);\n'
 code+=(root/'src/mapping.c').read_text().replace('#include "wapi.h"','')
 code+=(root/'src/polygon.c').read_text()
 code+=(root/'src/oval.c').read_text()
@@ -518,12 +518,13 @@ static void ddb_bits_test(void){
 static void small_ddb_bits_test(void){
  u32 n;u16 dc,h,rows[16];u8 pw,ph;u32 colors[2];
  args[0]=0;dc=g_CreateCompatibleDC(0,0);assert(dc);args[0]=dc;
- assert(g_GetBkColor(0,0)==0xffffffUL);bitmap_setcolor(dc,0x123456,1);
+ assert(g_GetBkColor(0,0)==0xffffffUL&&g_GetTextColor(0,0)==0);
+ bitmap_setcolor(dc,0x302010UL,0);assert(g_GetTextColor(0,0)==0x302010UL);bitmap_setcolor(dc,0x123456,1);
  assert(g_GetBkColor(0,0)==0x123456);assert(bitmap_savedc(dc));
  bitmap_setcolor(dc,0xabcdef,1);assert(bitmap_restoredc(dc,-1));
  assert(g_GetBkColor(0,0)==0x123456);bitmap_shutdown();
- args[0]=0xffff;assert(g_GetBkColor(0,0)==0xffffffffUL);
- args[0]=9;dest.bkcolor=0x654321;assert(g_GetBkColor(0,0)==0x654321);
+ args[0]=0xffff;assert(g_GetBkColor(0,0)==0xffffffffUL&&g_GetTextColor(0,0)==0xffffffffUL);
+ args[0]=9;dest.bkcolor=0x654321;dest.textcolor=0x812345;assert(g_GetBkColor(0,0)==0x654321&&g_GetTextColor(0,0)==0x812345);
  h=bitmap_create(16,2,1,1,0,0);assert(h);
  output[20]=0x81;output[21]=0x23;output[22]=0xab;output[23]=0xcd;
  args[4]=h;args[0]=20;args[1]=99;args[2]=4;args[3]=0;

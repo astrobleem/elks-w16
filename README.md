@@ -86,10 +86,10 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 | :--- | ---: | ---: |
 | KERNEL | 77 / 192 | 40.1% |
 | USER | 164 / 387 | 42.4% |
-| GDI | 74 / 235 | 31.5% |
-| Total | 315 / 814 | 38.7% |
+| GDI | 76 / 235 | 32.3% |
+| Total | 317 / 814 | 38.9% |
 
-This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 81 / 235 (34.5%) and the total to 322 / 814 (39.6%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 83 / 235 (35.3%) and the total to 324 / 814 (39.8%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
