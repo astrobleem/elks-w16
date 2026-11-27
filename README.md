@@ -80,6 +80,8 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** Pipe Dream drew the board and queue on an emulated 8088, carried liquid through 29 connected pipes, advanced to Level 2, and exited with code 0. [Flow capture](docs/screenshots/wep-pipe-dream-real-mode-vga-flow.png) · [Level 2 capture](docs/screenshots/wep-pipe-dream-real-mode-vga-level2.png) · [Build settings and limits](docs/build.md#pipe-dream-on-real-mode-vga).
 
+**Real-mode VGA:** TriPeaks dealt the full table, drew from stock, played five consecutive cards, uncovered cards in the next row, and accepted the exit penalty on an emulated 8088. [Exposed cards](docs/screenshots/wep-tripeaks-real-mode-vga-moves.png) · [Quit confirmation](docs/screenshots/wep-tripeaks-real-mode-vga-quit.png) · [Window and heap settings](docs/build.md#tripeaks-on-real-mode-vga).
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |

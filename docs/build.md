@@ -385,3 +385,32 @@ The tall atlas uses bounded far memory. The bitmap profile adds indexed
 memory-DC AND/OR operations for sprite masks. The clip profile implements
 IntersectClipRect; CreateFont stores a logical font but uses the system
 font when drawing, just like CreateFontIndirect.
+
+
+### TriPeaks on real-mode VGA
+
+Build the [Taipei VGA profile](#taipei-on-real-mode-vga) with
+`W16_RM_LARGE_WINDOWS=1` as well. This keeps room for 40 Win16 windows;
+the default remains 32. TriPeaks keeps 32 windows live and its first-run
+name dialog needs five additional slots including the dialog itself.
+On a **copy** of the matching region-enabled VGA Nano-X server, use
+`chmem -h 14336 /path/to/nano-x` under ELKS before starting it. The
+default 8 KiB heap ran out while drawing the overlapping card windows.
+
+Run in a writable directory with your own game and auxiliary DLL:
+
+```sh
+w16 -L weputil.dll tripeaks.exe
+```
+
+The unmodified Best of Windows Entertainment Pack EXE, with a locally
+converted 8086-safe WEPUTIL.DLL, dealt the full three-peak table on
+real-mode ELKS in DOSBox-X 8086 mode. A stock draw changed the waste;
+7 → 8 → 9 → 10 → J cleared five bottom-row positions, exposing cards
+above. Game → Exit displayed the penalty confirmation; Yes returned
+exit code 0. [Exposed cards](screenshots/wep-tripeaks-real-mode-vga-moves.png)
+· [Confirmation](screenshots/wep-tripeaks-real-mode-vga-quit.png).
+
+This is a functional replay with increased emulator cycles, not an 8088
+speed or physical Tandy result. A complete hand and Hall of Fame have not
+been verified. No Microsoft binaries are included.

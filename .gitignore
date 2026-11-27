@@ -38,3 +38,6 @@ __pycache__/
 /src/.rm-pattern.tmp
 
 /src/.rm-resource
+
+/src/.rm-windows
+/src/.rm-windows.tmp

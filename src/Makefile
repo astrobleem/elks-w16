@@ -50,6 +50,15 @@ $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-clip
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_CLIP)"; then \
 	  printf '%s\n' '$(W16_RM_CLIP)' > $@.tmp && mv $@.tmp $@; fi
 
+# Opt in for WEP programs with many simultaneous child and modal windows.
+W16_RM_LARGE_WINDOWS ?= 0
+CFLAGS += -DW16_RM_LARGE_WINDOWS=$(W16_RM_LARGE_WINDOWS)
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-windows
+.PHONY: force-rm-windows
+.rm-windows: force-rm-windows
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_LARGE_WINDOWS)"; then \
+	  printf '%s\n' '$(W16_RM_LARGE_WINDOWS)' > $@.tmp && mv $@.tmp $@; fi
+
 # Keep the smaller pattern snapshot table unless the WEP profile opts in.
 W16_RM_PATTERN_BRUSH ?= 0
 gdi.o .ro/gdi.o: CFLAGS += -DW16_RM_PATTERN_BRUSH=$(W16_RM_PATTERN_BRUSH)
