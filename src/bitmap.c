@@ -103,7 +103,7 @@ static void release_bitmap(int i){
  struct bitmap *b=&BITMAP(i);
  release_pixels(b);
 #if W16_RM_RESOURCE_BITMAPS
- if(b->palette!=asset_palette)free(b->palette);
+ if(b->palette&&!asset_palette_shared(b->palette))free(b->palette);
 #endif
  memset(b,0,sizeof(*b));
 }
@@ -354,13 +354,12 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
   if(!(black0&&white1))bpp=4;
  }
 #if W16_RM_RESOURCE_BITMAPS
- if(d.bpp==bpp&&d.colors==(1u<<bpp)&&d.stride*d.height<=ASSET_BYTES
 #if W16_RM_RLE4
-    &&!rle
+ if(!rle)
 #endif
-    &&(bpp==1||!asset_has_palette||!memcmp(asset_palette,d.palette,sizeof(asset_palette)))){
+ {
   for(i=0;i<BITMAP_LIMIT&&BITMAP(i).used;i++);
-  if(i<BITMAP_LIMIT&&asset_open(&BITMAP(i),r.module,r.off+d.pixels,&d))return BBASE+2*i;
+  if(i<BITMAP_LIMIT&&asset_open(&BITMAP(i),r.module,r.off+d.pixels,&d,bpp))return BBASE+2*i;
  }
 #endif
  i=allocate_bitmap(d.width,d.height,bpp);if(i<0){
@@ -462,7 +461,13 @@ static int capture_copy(struct dc*src,int dm,int dx,int dy,int sx,int sy,int w,i
  ok=1;limit=16384/c.image.stride;
  while(c.rows<c.image.h){
   c.base=c.rows;rows=c.image.h-c.rows;if(rows>limit)rows=limit;
+  /* BitBlt's clip applies to the destination. The source drawable still
+   * undergoes Nano-X's actual window and occlusion checks. */
+#if W16_RM_CLIP
+  if(!GrCapturePixels(src->wid,gdi_gc,ax,ay+c.base,ww,rows,capture_row,&c)||
+#else
   if(!GrCapturePixels(src->wid,src->gc,ax,ay+c.base,ww,rows,capture_row,&c)||
+#endif
      !c.valid||c.rows!=c.base+rows){ok=0;break;}
  }
  if(ok&&c.near_pixels&&!bitmap_writable(d))ok=0;
@@ -562,7 +567,11 @@ int bitmap_flood(u16 h,struct dc*d,int x,int y,u32 boundary,int mode,u32 brush,
 u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
- if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL)||w<=0||h<=0)return 0;
+ if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL
+#if W16_RM_RESOURCE_BITMAPS
+    &&(rop!=0x00330008UL||dm>=0||m<0)
+#endif
+    )||w<=0||h<=0)return 0;
  {
   int ax=dx,ay=dy,bx=sx,by=sy;struct dc*src=dc_get(AW(8));
   if(!(dm>=0?memory_point(dm,&ax,&ay):gdi_map_point(d,&ax,&ay)))return 0;
@@ -576,6 +585,9 @@ u32 g_BitBlt(u16 ss,u16 ap)
  else if(d->w){dw=d->w->cw;dh=d->w->ch;}else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
  if(!clip_axis(&dx,&sx,&w,dw,s->w)||!clip_axis(&dy,&sy,&h,dh,s->h))return 1;
  if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
+#if W16_RM_RESOURCE_BITMAPS
+ if(rop==0x00330008UL)return bitmap_draw_inverted(d,s,dx,dy,sx,sy,w,h);
+#endif
  if(rop==0x00220326UL||rop==0x00660046UL)return 0;
  /* E2 is S ? P : D. A monochrome source expands using the destination
   * text/background colours; admit only full-bit masks (also their inverse).

@@ -313,3 +313,37 @@ the title, credits and complete original Entertainment Pack graphic.
 RLE4 support decodes the color graphic. Standard dialogs on 640×480 or
 larger use an 8×16 VGA dialog base so controls sized in pixels do not clip.
 [About capture](screenshots/wep-taipei-real-mode-vga-about.png).
+
+
+### FreeCell on real-mode VGA
+
+Use the same region-capable Nano-X + W16 build flags as
+[Taipei](#taipei-on-real-mode-vga). From a directory containing your original
+FreeCell game and DLLs, run:
+
+```sh
+w16 -l CARDS=cards.dll -L weputil.dll freecell.exe
+```
+
+`-l` binds the executable's statically imported DLL. The separate `-L`
+argument pins one auxiliary DLL in the task so existing Win16 code can
+obtain its exported procedures using `LoadLibrary` and `GetProcAddress`.
+Only those preselected images are visible. There is no guest-controlled
+DLL path search, and `FreeLibrary` releases a logical reference without
+unmapping a CLI-pinned library before task teardown.
+
+The game was run with the unmodified FreeCell EXE and its two original DLLs
+in a DOSBox-X 386-class emulator, under real-mode ELKS with VGA and 640 KiB.
+On deal #14185, 10♣ highlighted, moved to the first free cell, and A♥
+automatically moved to a foundation. The result showed Cards Left: 51.
+The same move left 10,855 unexpected changed pixels before the bitmap
+changes, and none afterward, excluding the cards, cursor, counter, and
+the king graphic that follows the pointer. This is not a physical or
+8088 result.
+
+The resource bitmap profile caches source rows and can retain small card
+graphics with different palettes without duplicating all their decoded
+pixels. The region profile keeps screen-to-bitmap readback independent
+of the source DC's drawing region while retaining Nano-X's window and
+occlusion checks. The selected-card inversion runs only on the indexed
+16-color path.

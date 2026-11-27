@@ -4,51 +4,86 @@
 #include "bitmap-storage.h"
 #if W16_RM_RESOURCE_BITMAPS
 
-struct dib_rgb asset_palette[16];
-int asset_has_palette;
+
+/* Card resources may exceed the cache, use distinct palettes, or be
+ * one-bit art whose two colors cannot be represented by a mono GDI DDB. */
+#define ASSET_MAX_IMAGE 4096u
+#define ASSET_MAX_PALETTES 12
+static struct dib_rgb asset_palettes[ASSET_MAX_PALETTES][16];
+static unsigned asset_palettes_used;
 static struct ne_module *cache_owner;
 static u32 cache_off;
 static u16 cache_len;
 static u8 *cache_data;
 
+int asset_palette_shared(const struct dib_rgb *p)
+{
+ unsigned i;
+ for(i=0;i<asset_palettes_used;i++)if(p==asset_palettes[i])return 1;
+ return 0;
+}
+static struct dib_rgb *make_palette(const struct dib_info *d)
+{
+ unsigned i;struct dib_rgb canonical[16];
+ memset(canonical,0,sizeof(canonical));
+ memcpy(canonical,d->palette,d->colors*sizeof(canonical[0]));
+ for(i=0;i<asset_palettes_used;i++)
+  if(!memcmp(asset_palettes[i],canonical,sizeof(canonical)))return asset_palettes[i];
+ if(i==ASSET_MAX_PALETTES)return 0;
+ memcpy(asset_palettes[i],canonical,sizeof(canonical));
+ asset_palettes_used++;return asset_palettes[i];
+}
 void asset_shutdown(void)
 {
- free(cache_data);cache_data=0;cache_owner=0;asset_has_palette=0;
+ free(cache_data);cache_data=0;cache_owner=0;asset_palettes_used=0;
 }
-static int asset_fetch(const struct bitmap *b)
+/* Cache a whole number of source rows. Destination rows are top-down; NE
+ * DIB rows in the file are bottom-up. The offset key includes its module. */
+static int asset_fetch(const struct bitmap *b,u16 file_row)
 {
- u16 n=b->asset.stride*b->h;
- if(cache_owner==b->asset.owner&&cache_off==b->asset.off&&cache_len==n)return 1;
+ u16 step=b->asset.stride,rows=ASSET_BYTES/step,first=(file_row/rows)*rows,n;
+ u32 off=b->asset.off+(u32)first*step;
+ n=(b->h-first<rows?b->h-first:rows)*step;
+ if(cache_owner==b->asset.owner&&cache_off==off&&cache_len==n)return 1;
  cache_owner=0;
- if(ne_read(b->asset.owner,b->asset.off,cache_data,n))return 0;
- cache_owner=b->asset.owner;cache_off=b->asset.off;cache_len=n;return 1;
+ if(ne_read(b->asset.owner,off,cache_data,n))return 0;
+ cache_owner=b->asset.owner;cache_off=off;cache_len=n;return 1;
 }
-int asset_open(struct bitmap *b,struct ne_module *owner,u32 off,const struct dib_info *d)
+int asset_open(struct bitmap *b,struct ne_module *owner,u32 off,const struct dib_info *d,u16 bpp)
 {
+ u16 stride=((d->width*bpp+15)/16)*2;
+ if(!d->stride||d->stride>ASSET_BYTES||!d->height||d->height>480||
+    (u32)d->stride*d->height>ASSET_MAX_IMAGE||(u32)stride*d->height>ASSET_MAX_IMAGE||
+    (d->bpp!=1&&d->bpp!=4)||(bpp!=1&&bpp!=4)||d->colors!=(1u<<d->bpp))
+  return 0;
  if(!cache_data&&!(cache_data=malloc(ASSET_BYTES)))return 0;
- b->w=d->width;b->h=d->height;b->bpp=d->bpp;
- b->stride=((b->w*b->bpp+15)/16)*2;
- b->asset.owner=owner;b->asset.off=off;b->asset.stride=(u16)d->stride;
- if(!asset_fetch(b)){memset(b,0,sizeof(*b));return 0;}
- if(d->bpp==4){
-  if(!asset_has_palette){memcpy(asset_palette,d->palette,sizeof(asset_palette));asset_has_palette=1;}
-  b->palette=asset_palette;
+ b->w=d->width;b->h=d->height;b->bpp=bpp;b->stride=stride;
+ b->asset.owner=owner;b->asset.off=off;b->asset.stride=(u16)d->stride;b->asset.bpp=d->bpp;
+ if(!asset_fetch(b,b->h-1)||(bpp==4&&!(b->palette=make_palette(d)))){
+  memset(b,0,sizeof(*b));return 0;
  }
  b->used=1|ASSET_VIEW;return 1;
 }
-static u8 asset_byte(const struct bitmap*b,u16 at)
+static int asset_byte(const struct bitmap*b,u16 at,u8 *value)
 {
- u16 row=at/b->stride,col=at%b->stride,bits=b->w*b->bpp,n=(bits+7u)>>3;
+ u16 row=at/b->stride,col=at%b->stride,bits=b->w*b->bpp,n=(bits+7u)>>3,base;
  u8 v;
- if(col>=n||row>=b->h)return 0;
- v=cache_data[(b->h-1-row)*b->asset.stride+col];
+ if(col>=n||row>=b->h){*value=0;return 1;}
+ row=b->h-1-row;
+ if(!asset_fetch(b,row))return 0;
+ base=(u16)(b->asset.off+(u32)row*b->asset.stride-cache_off);
+ if(b->bpp==4&&b->asset.bpp==1){
+  v=cache_data[base+col/4]<<(2*(col&3));
+  v=(v&0x80?0x10:0)|(v&0x40?1:0);
+ }else v=cache_data[base+col];
  if(col==n-1&&(bits&7))v&=0xffu<<(8-(bits&7));
- return v;
+ *value=v;return 1;
 }
 u8 asset_read(const struct bitmap *b,u32 at)
 {
+ u8 v;
  if(at>=(u32)b->stride*b->h)return 0;
- if(asset_fetch(b))return asset_byte(b,(u16)at);
+ if(asset_byte(b,(u16)at,&v))return v;
  wlog("w16: bitmap resource backing read failed\n");
  w16_exit16(W16_EIO);return 0;
 }
@@ -56,11 +91,10 @@ int bitmap_writable(struct bitmap *b)
 {
  u8 row[320];u16 n,y,x,seg;
  if(!bitmap_asset(b))return 1;
- if(!asset_fetch(b))return 0;
  n=b->stride*b->h;
  if(seg_alloc((n+15)/16,&seg))return 0;
  for(y=0;y<n;y+=b->stride){
-  for(x=0;x<b->stride;x++)row[x]=asset_byte(b,y+x);
+  for(x=0;x<b->stride;x++)if(!asset_byte(b,y+x,&row[x])){seg_free(seg);return 0;}
   fcopy_out(seg,y,row,b->stride);
  }
  memset(b->bank,0,sizeof(b->bank));b->bank[0]=seg;b->used&=~ASSET_VIEW;
@@ -84,6 +118,43 @@ u8 bitmap_nearest(struct bitmap*b,u32 rgb)
   dist=dr*dr+dg*dg+db*db;if(dist<closest){closest=dist;best=i;}
  }return best;
 }
+
+static u8 source_index(struct bitmap *b,int x,int y)
+{
+ u32 at=(u32)y*b->stride+(b->bpp==1?x/8:x/2);
+ u8 v=bitmap_byte(b,at);
+ return b->bpp==1?(v>>(7-(x&7)))&1:(v>>((x&1)?0:4))&15;
+}
+/* NOTSRCCOPY complements the four device palette bits, not RGB bytes. */
+int bitmap_draw_inverted(struct dc *d,struct bitmap *b,int dx,int dy,int sx,int sy,int w,int h)
+{
+ GR_SCREEN_INFO si;GR_GC_INFO old;
+ GR_PALETTE *p=(GR_PALETTE*)w16_scratch;
+ u8 map[16],index;
+ int i,row,col,end;
+ memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
+ if(si.pixtype!=MWPF_PALETTE||si.ncolors!=16)return 0;
+ GrGetSystemPalette(p);if(p->count!=16)return 0;
+ for(i=0;i<(b->bpp==1?2:16);i++){
+  GR_PIXELVAL px=16;
+  u32 rgb=b->bpp==1?(i?d->bkcolor:d->textcolor):bitmap_rgb(b,i);
+  GrFindColor(rgb_to_gr(rgb),&px);
+  if(px>=16)return 0;
+  map[i]=px^15;
+ }
+ GrGetGCInfo(d->gc,&old);
+ GrSetGCMode(d->gc,GR_MODE_COPY);
+ for(row=0;row<h;row++)for(col=0;col<w;col=end){
+  index=source_index(b,sx+col,sy+row);
+  for(end=col+1;end<w&&source_index(b,sx+end,sy+row)==index;end++);
+  GrSetGCForegroundPixelVal(d->gc,map[index]);
+  GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
+ }
+ if(old.fgispixelval)GrSetGCForegroundPixelVal(d->gc,old.foreground);
+ else GrSetGCForeground(d->gc,old.foreground);
+ GrSetGCMode(d->gc,old.mode);return 1;
+}
+
 void stretch_color_row(struct bitmap*s,u16 x,u16 y,u8*out,int w)
 {
  u32 at=(u32)y*s->stride+x/2,next=at+s->stride;

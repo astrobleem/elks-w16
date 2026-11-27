@@ -10,7 +10,7 @@ code=r"""
 #include <stdio.h>
 typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef int16_t i16;
 typedef int GR_WINDOW_ID;typedef int GR_GC_ID;
-typedef struct{int cols,rows;}GR_SCREEN_INFO;
+typedef struct{int cols,rows,pixtype,ncolors;}GR_SCREEN_INFO;
 typedef struct{int count;struct{u8 r,g,b,pad;}palette[256];}GR_PALETTE;
 static GR_PALETTE native_palette;
 #define W16_SCRATCH 2049
@@ -18,7 +18,8 @@ static union {u16 align;u8 bytes[W16_SCRATCH];}scratch;
 #define w16_scratch (scratch.bytes)
 static int requests;
 static void GrGetSystemPalette(GR_PALETTE*p){requests++;*p=native_palette;}
-typedef u16 GR_BITMAP;
+typedef u16 GR_BITMAP, GR_PIXELVAL;
+#define MWPF_PALETTE 4
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
 struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
@@ -96,12 +97,15 @@ static void GrDestroyWindow(int p){assert(!"unexpected native destruction");}
 static int GrNewGC(void){assert(!"unexpected GC allocation");return 0;}
 static void GrDestroyGC(int g){assert(!"unexpected GC destruction");}
 static void GrSetGCMode(int g,int m){requests++;mode=m&~0x2000;}
-static void GrSetGCForeground(int g,int c){requests++;foreground=c;}
+static void GrSetGCForeground(int g,int c){requests++;foreground=c;pixel_flags&=~1;}
+static void GrSetGCForegroundPixelVal(int g,GR_PIXELVAL c){requests++;foreground=c;pixel_flags|=1;}
 static void GrSetGCBackground(int g,int c){requests++;background=c;}
 static void GrSetGCUseBackground(int g,int v){requests++;usebackground=v;}
 static void GrGetGCInfo(int g,GR_GC_INFO*i){requests++;i->foreground=foreground;i->mode=mode|capability;i->background=background;i->usebackground=usebackground;i->fgispixelval=pixel_flags&1;i->bgispixelval=(pixel_flags>>1)&1;}
-static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=i->rows=100;}
-static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<100&&y<100);surface[y*100+x]=indexed?(mode==GR_MODE_AND?(surface[y*100+x]&nearest(foreground)):nearest(foreground)):foreground;}}
+static int palettized;
+static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=i->rows=100;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
+static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
+static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<100&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*100+x]=indexed?(mode==GR_MODE_AND?(surface[y*100+x]&src):src):foreground;}}
 static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
 /* Model the existing server's COPY bitmap words, including opaque zero bits. */
 static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
@@ -727,7 +731,7 @@ static void asset_test(void)
  assert(bitmap_index(&bitmaps[bi(h)],0,0)==0&&bitmap_index(&bitmaps[bi(other)],0,0)==1);
  for(i=1;i<BITMAP_LIMIT;i++)assert(bitmap_delete(handles[i])==1);
  assert(bitmap_delete(h)==0&&bitmap_deletedc(dc)==1&&bitmap_delete(h)==1);
- bitmap_shutdown();assert(!cache_data&&!asset_has_palette);clean();
+ bitmap_shutdown();assert(!cache_data&&!asset_palettes_used);clean();
  setup(9,3,1);
  resource[56]|=0x7f; /* Unused bits in bottom row and padding must become zero. */
  h=load();assert(h&&bitmap_asset(&bitmaps[bi(h)]));
@@ -735,6 +739,19 @@ static void asset_test(void)
  dc=dcnew();assert(bitmap_select(dc,h));
  assert(bitmap_patblt(dc,0,0,9,3,0xff0062UL,0,0,0));
  assert(bitmap_index(&bitmaps[bi(h)],8,2)==1&&seglive==1);
+ bitmap_shutdown();clean();
+ /* Full-size card art spans several cache blocks. A mono red/white
+  * resource still draws as a 4-bit color DDB, with zeroed padding. */
+ setup(71,96,1);resource[42]=255;h=load();assert(h&&bitmap_asset(&BITMAP(bi(h)))&&BITMAP(bi(h)).bpp==4);
+ assert(bitmap_rgb(&BITMAP(bi(h)),0)==255&&bitmap_rgb(&BITMAP(bi(h)),1)==0xffffffUL);
+ assert(!seglive&&bitmap_bits(h,3456,99,0,0)==3456);
+ for(y=0;y<96;y++)for(x=0;x<71;x++){
+  u8 v=output[y*36+x/2];
+  assert(((v>>((x&1)?0:4))&15)==pattern(x,y));
+ }
+ assert(!(output[35]&15)&&!(output[3455]&15));
+ assert(bitmap_writable(&BITMAP(bi(h)))&&seglive==1&&!bitmap_asset(&BITMAP(bi(h))));
+ assert(bitmap_index(&BITMAP(bi(h)),69,90)==pattern(69,90));
  bitmap_shutdown();clean();
  /* Compare the two indexed raster operations against a per-pixel oracle
   * on a negatively clipped enlargement of the same file-backed bitmap. */
@@ -753,6 +770,18 @@ static void asset_test(void)
  }
  native_palette.palette[15].r=254;
  assert(!stretch(dc,-7,-1,18,8,0,0,9,3,0xbb0226UL));
+ native_palette.palette[15].r=255;palettized=1;
+ for(x=0;x<10000;x++)surface[x]=6;
+ args[0]=8;args[1]=0x33;args[2]=0;args[3]=0;args[4]=dc;
+ args[5]=3;args[6]=9;args[7]=2;args[8]=1;args[9]=9;
+ GrSetGCForegroundPixelVal(2,7);mode=3;
+ assert(g_BitBlt(0,0)&&mode==3&&foreground==7&&(pixel_flags&1));
+ for(y=0;y<100;y++)for(x=0;x<100;x++){
+  u32 expect=(x>=1&&x<10&&y>=2&&y<5)?(pattern(x-1,y-2)?0:15):6;
+  assert(surface[y*100+x]==expect);
+ }
+ palettized=0;assert(!g_BitBlt(0,0));
+ GrSetGCForeground(2,77);
  bitmap_shutdown();clean();
  puts("File-backed bitmap: 96 live handles, exact indices and padding, copy-on-write and failed-allocation preservation passed");
 }

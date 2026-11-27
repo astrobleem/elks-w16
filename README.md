@@ -76,16 +76,18 @@ The original game binaries were supplied separately and are not included. These 
 
 See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actual runs. These results do not establish that W16 starts under the ELKS protected-mode kernel on a physical CompuADD.
 
+**Real-mode VGA:** FreeCell opened the original deal #14185, showed the selected-card highlight, moved 10♣ to a free cell, and auto-promoted A♥ (Cards Left: 51). [Clean redraw capture](docs/screenshots/wep-freecell-real-mode-vga-move.png) · [Build settings](docs/build.md#freecell-on-real-mode-vga).
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
-| KERNEL | 73 / 192 | 38.0% |
-| USER | 157 / 387 | 40.6% |
-| GDI | 72 / 235 | 30.6% |
-| Total | 302 / 814 | 37.1% |
+| KERNEL | 77 / 192 | 40.1% |
+| USER | 164 / 387 | 42.4% |
+| GDI | 73 / 235 | 31.1% |
+| Total | 314 / 814 | 38.6% |
 
-This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 79 / 235 (33.6%) and the total to 320 / 814 (39.3%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
