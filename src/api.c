@@ -39,6 +39,7 @@ u32 g_CreateDIBitmap(u16,u16),g_SetDIBitsToDevice(u16,u16);
 u32 u_FindWindow(u16,u16),u_BringWindowToTop(u16,u16);
 u32 s_OpenSound(u16,u16), s_CloseSound(u16,u16), s_Unavailable(u16,u16);
 u32 k_FatalExit(u16,u16), k_FatalAppExit(u16,u16);
+u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
@@ -207,6 +208,7 @@ const struct api W16_RO_FAR api_table[] = {
     { K,  52, W16_RO_STRING("FreeProcInstance"),  4, 0, H(k_FreeProcInstance) },
     { K,  91, W16_RO_STRING("InitTask"),          0, 0, H(k_InitTask) },
     { K, 102, W16_RO_STRING("DOS3Call"),          0, API_RAW, 0 },
+    { K, 131, W16_RO_STRING("GetDOSEnvironment"), 0, 0, H(k_GetDOSEnvironment) },
     { K, 132, W16_RO_STRING("GetWinFlags"),       0, 0, H(k_GetWinFlags) },
     { K, 113, W16_RO_STRING("__AHSHIFT"),         0, API_CONST, 0, 12 },
     { K, 114, W16_RO_STRING("__AHINCR"),          0, API_CONST, 0, 0x1000 },

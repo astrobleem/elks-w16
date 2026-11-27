@@ -77,6 +77,14 @@ u32 k_GlobalNotify(u16 ss,u16 ap)
     return 0; /* Win16 void Pascal, not the previous callback */
 }
 
+/* The active task owns the synthetic DOS block, including while a
+ * companion DLL is executing. Return the same far pointer as PSP:002C. */
+u32 k_GetDOSEnvironment(u16 ss, u16 ap)
+{
+    (void)ss; (void)ap;
+    return w16_mod ? (u32)w16_mod->envseg << 16 : 0;
+}
+
 u32 k_GetVersion(u16 ss, u16 ap)
 {
     (void)ss; (void)ap;
