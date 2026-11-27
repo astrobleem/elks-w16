@@ -19,8 +19,30 @@
 #define DDB_HEIGHT_LIMIT 480
 #define bitmap_writable(b) 1
 #endif
+/* The compact build spends near heap only on live handles. The normal
+ * runtime retains its preallocated table and allocation behavior. */
+#ifdef W16_LAZY_BITMAPS
+static struct bitmap *bitmaps[BITMAP_LIMIT];
+#define BITMAP(i) (*bitmaps[(i)])
+#define BITMAP_PRESENT(i) (bitmaps[(i)]!=0)
+static int bitmap_slot(void)
+{
+ int i;
+ for(i=0;i<BITMAP_LIMIT&&bitmaps[i];i++);
+ if(i==BITMAP_LIMIT||!(bitmaps[i]=calloc(1,sizeof(*bitmaps[i]))))return -1;
+ return i;
+}
+#else
 static struct bitmap bitmaps[BITMAP_LIMIT];
 #define BITMAP(i) bitmaps[(i)]
+#define BITMAP_PRESENT(i) (BITMAP(i).used!=0)
+static int bitmap_slot(void)
+{
+ int i;
+ for(i=0;i<BITMAP_LIMIT&&BITMAP_PRESENT(i);i++);
+ return i<BITMAP_LIMIT?i:-1;
+}
+#endif
 struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;};
 static struct memory_dc memory[ND];
 #define MEMORY_SAVE_DEPTH 4
@@ -30,7 +52,7 @@ static struct memory_dc *memory_saved[ND];
 static struct memory_dc memory_saved[ND][MEMORY_SAVE_DEPTH];
 #endif
 static u8 memory_saved_count[ND];
-static int bi(u16 h){u16 n=(h-BBASE)/2;return h>=BBASE&&!(h&1)&&n<BITMAP_LIMIT&&BITMAP(n).used?n:-1;}
+static int bi(u16 h){u16 n=(h-BBASE)/2;return h>=BBASE&&!(h&1)&&n<BITMAP_LIMIT&&BITMAP_PRESENT(n)&&BITMAP(n).used?n:-1;}
 static int di(u16 h){u16 n=(h-DBASE)/2;return h>=DBASE&&!(h&1)&&n<ND&&memory[n].used?n:-1;}
 static int bitmap_referenced(u16 h,int exclude)
 {
@@ -102,12 +124,19 @@ static void release_pixels(struct bitmap*b)
 #endif
  for(j=0;j<BITMAP_BANKS;j++)if(b->bank[j]){seg_free(b->bank[j]);b->bank[j]=0;}}
 static void release_bitmap(int i){
+#ifdef W16_LAZY_BITMAPS
+ if(!BITMAP_PRESENT(i))return;
+#endif
  struct bitmap *b=&BITMAP(i);
  release_pixels(b);
 #if W16_RM_RESOURCE_BITMAPS
  if(b->palette&&!asset_palette_shared(b->palette))free(b->palette);
 #endif
+#ifdef W16_LAZY_BITMAPS
+ free(b);bitmaps[i]=0;
+#else
  memset(b,0,sizeof(*b));
+#endif
 }
 static int allocate_pixels(struct bitmap*b,u32 bytes)
 {
@@ -155,9 +184,9 @@ static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
  int i;u16 stride=((w*bpp+15)/16)*2;
  if(!w||!h||w>640||h>DDB_HEIGHT_LIMIT||(bpp!=1&&bpp!=4))return -1;
- for(i=0;i<BITMAP_LIMIT&&BITMAP(i).used;i++);if(i==BITMAP_LIMIT)return -1;
+ i=bitmap_slot();if(i<0)return -1;
 #if W16_RM_RESOURCE_BITMAPS
- if(bpp==4&&!(BITMAP(i).palette=calloc(16,sizeof(struct dib_rgb))))return -1;
+ if(bpp==4&&!(BITMAP(i).palette=calloc(16,sizeof(struct dib_rgb)))){release_bitmap(i);return -1;}
 #endif
  if(!allocate_pixels(&BITMAP(i),(u32)stride*h)){release_bitmap(i);return -1;}
  BITMAP(i).w=w;BITMAP(i).h=h;BITMAP(i).stride=stride;BITMAP(i).bpp=bpp;
@@ -361,8 +390,11 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
  if(!rle)
 #endif
  {
-  for(i=0;i<BITMAP_LIMIT&&BITMAP(i).used;i++);
-  if(i<BITMAP_LIMIT&&asset_open(&BITMAP(i),r.module,r.off+d.pixels,&d,bpp))return BBASE+2*i;
+  i=bitmap_slot();
+  if(i>=0){
+   if(asset_open(&BITMAP(i),r.module,r.off+d.pixels,&d,bpp))return BBASE+2*i;
+   release_bitmap(i);
+  }
  }
 #endif
  i=allocate_bitmap(d.width,d.height,bpp);if(i<0){

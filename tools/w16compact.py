@@ -112,7 +112,7 @@ def main():
             (src/"api.c").write_text(table)
             shutil.copytree(root/"scripts", build/"scripts")
             cc = build/"ia16-compact"
-            cc.write_text('#!/bin/sh\nexec ia16-elf-gcc -ffunction-sections -fdata-sections "$@"\n')
+            cc.write_text('#!/bin/sh\nexec ia16-elf-gcc -ffunction-sections -fdata-sections -DW16_LAZY_BITMAPS "$@"\n')
             cc.chmod(0o755)
             subprocess.run(["make", "-C", str(src), f"CC={cc}", f"TOPDIR={topdir}",
                             f"MWDIR={mwdir}", "W16_RM_CLIP=1", "W16_RM_RLE4=1",

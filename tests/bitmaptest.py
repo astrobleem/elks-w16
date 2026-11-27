@@ -177,7 +177,7 @@ static void setup(int w,int h,int bpp){
  memset(args,0,sizeof args);args[2]=5;
 }
 static u16 load(void){args[2]=5;return u_LoadBitmap(0,0);}
-static void clean(void){int i;assert(!seglive&&!pixlive&&!gclive);for(i=0;i<NB;i++)assert(!bitmaps[i].used&&!bitmaps[i].bank[0]);}
+static void clean(void){int i;assert(!seglive&&!pixlive&&!gclive);for(i=0;i<BITMAP_LIMIT;i++)assert(!BITMAP_PRESENT(i));}
 static void library_bitmap_test(void){
  u16 h;
  setup(9,2,1);args[2]=0xffff;assert(!u_LoadBitmap(0,0));
@@ -199,7 +199,7 @@ static void rle4_resource_test(void){
    {0,0,10,11,10,0,0,0,0},{1,2,1,3,4,5,6,7,8}};
   u16 b; int x,y,i;
   b=load();assert(b);
-  for(y=0;y<3;y++)for(x=0;x<9;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==expected[y][x]);
+  for(y=0;y<3;y++)for(x=0;x<9;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==expected[y][x]);
   assert(bitmap_delete(b)==1);clean();
   wordput(20,0);
   for(i=0;i<sizeof(stream);i++){length=104+i;assert(!load());clean();}
@@ -266,16 +266,16 @@ static void stretch_tests(void){
  for(x=0;x<10000;x++)assert(surface[x]==0xabcdef);
  bitmap_shutdown();clean();
  setup(13,11,4);b=load();d=dcnew();assert(bitmap_select(d,b));dest.stretchmode=3;
- for(x=0;x<16;x++){bitmaps[bi(b)].palette[x].r=x*13;bitmaps[bi(b)].palette[x].g=x*7;bitmaps[bi(b)].palette[x].b=x*17;}
- for(y=0;y<11;y++)for(x=0;x<13;x++)bitmap_put(&bitmaps[bi(b)],x,y,(x+y*3)&15);
+ for(x=0;x<16;x++){BITMAP(bi(b)).palette[x].r=x*13;BITMAP(bi(b)).palette[x].g=x*7;BITMAP(bi(b)).palette[x].b=x*17;}
+ for(y=0;y<11;y++)for(x=0;x<13;x++)bitmap_put(&BITMAP(bi(b)),x,y,(x+y*3)&15);
  dest.mapmode=8;dest.wex=dest.wey=1;dest.vex=3;dest.vey=2;
  assert(stretch(d,0,0,13,11,0,0,13,11,0x00cc0020UL));
- for(y=0;y<22;y++)for(x=0;x<39;x++)assert(surface[y*100+x]==bitmap_rgb(&bitmaps[bi(b)],(x/3+(y/2)*3)&15));
+ for(y=0;y<22;y++)for(x=0;x<39;x++)assert(surface[y*100+x]==bitmap_rgb(&BITMAP(bi(b)),(x/3+(y/2)*3)&15));
  bitmap_shutdown();clean();
  gdi_map_init(&dest);
  /* The CGA path keeps both source rows in the exact 2:1 BLACKONWHITE reduction. */
  setup(71,96,1);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
- for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&bitmaps[bi(b)],x,y,(y&1)?((x+y/2)%5!=0):(x%3!=0));
+ for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&BITMAP(bi(b)),x,y,(y&1)?((x+y/2)%5!=0):(x%3!=0));
  for(x=0;x<10000;x++)surface[x]=0xabcdef;
  assert(stretch(d,-2,-3,71,48,0,0,71,96,0x00cc0020UL));
  for(y=0;y<45;y++)for(x=0;x<69;x++)assert(surface[y*100+x]==(((x+2)%3!=0&&(x+2+y+3)%5!=0)?dest.bkcolor:dest.textcolor));
@@ -288,8 +288,8 @@ static void stretch_tests(void){
  for(y=0;y<48;y++)for(x=0;x<71;x++)assert(surface[y*100+x]==((x%3!=0&&(x+y)%5!=0)?7:0));
  indexed=capability=0;bitmap_shutdown();clean();
  setup(71,96,4);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
- for(x=0;x<16;x++)bitmaps[bi(b)].palette[x].r=bitmaps[bi(b)].palette[x].g=bitmaps[bi(b)].palette[x].b=x*17;
- for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&bitmaps[bi(b)],x,y,(y&1)?((x+y/2)&15):(x&15));
+ for(x=0;x<16;x++)BITMAP(bi(b)).palette[x].r=BITMAP(bi(b)).palette[x].g=BITMAP(bi(b)).palette[x].b=x*17;
+ for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&BITMAP(bi(b)),x,y,(y&1)?((x+y/2)&15):(x&15));
  assert(stretch(d,0,0,71,48,0,0,71,96,0x00cc0020UL));
  for(y=0;y<48;y++)for(x=0;x<71;x++){u32 c=((x&15)&((x+y)&15))*17;assert(surface[y*100+x]==(c|(c<<8)|(c<<16)));}
  bitmap_shutdown();clean();
@@ -299,7 +299,7 @@ static void stretch_tests(void){
  * every destination pixel and count API requests on identical synthetic input. */
 static void stretch_row_tests(void){
  u16 b;int x,y,start,w;u8 out[640];struct bitmap*s;
- setup(639,100,4);b=load();s=&bitmaps[bi(b)];
+ setup(639,100,4);b=load();s=&BITMAP(bi(b));
  for(y=0;y<100;y++)for(x=0;x<639;x++)bitmap_put(s,x,y,(x+3*y)&15);
  /* stride 320: source row 51 crosses byte 16384, and only one of the two
   * rows crosses for some spans. Test both sides of that boundary. */
@@ -316,8 +316,8 @@ static void stretch_batch_tests(void){
  for(depth=1;depth<=4;depth+=3)for(k=0;k<5;k++)for(clipped=0;clipped<2;clipped++){
   int w=widths[k],h=48,dx=clipped?-(w>3?3:w-1):2,dy=clipped?-5:3;
   setup(w,96,depth);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
-  if(depth==4){bitmaps[bi(b)].palette[0]=(struct dib_rgb){255,0,0};bitmaps[bi(b)].palette[1]=(struct dib_rgb){255,255,255};}
-  for(y=0;y<96;y++)for(x=0;x<w;x++)bitmap_put(&bitmaps[bi(b)],x,y,((x*7+y*11)%13)<7);
+  if(depth==4){BITMAP(bi(b)).palette[0]=(struct dib_rgb){255,0,0};BITMAP(bi(b)).palette[1]=(struct dib_rgb){255,255,255};}
+  for(y=0;y<96;y++)for(x=0;x<w;x++)bitmap_put(&BITMAP(bi(b)),x,y,((x*7+y*11)%13)<7);
   dest.textcolor=0x193847;dest.bkcolor=0xaccdef;
   for(i=0;i<10000;i++)surface[i]=0xabcdef;
   foreground=77;background=55;usebackground=clipped;mode=3;pixel_flags=1;requests=bitmap_requests=0;
@@ -339,8 +339,8 @@ static void stretch_batch_tests(void){
   indexed=mono!=0;native_palette.count=mono?2:16;for(i=0;i<16;i++)native_palette.palette[i].r=native_palette.palette[i].g=native_palette.palette[i].b=i?255:0;
   if(mono==2)native_palette.palette[0].r=1;
   setup(71,96,4);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
-  for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&bitmaps[bi(b)],x,y,colors[(x*((y/2)<38?16:15)/71)%7]);
-  for(i=0;i<16;i++){bitmaps[bi(b)].palette[i].r=i*13;bitmaps[bi(b)].palette[i].g=i*7;bitmaps[bi(b)].palette[i].b=i*17;}
+  for(y=0;y<96;y++)for(x=0;x<71;x++)bitmap_put(&BITMAP(bi(b)),x,y,colors[(x*((y/2)<38?16:15)/71)%7]);
+  for(i=0;i<16;i++){BITMAP(bi(b)).palette[i].r=i*13;BITMAP(bi(b)).palette[i].g=i*7;BITMAP(bi(b)).palette[i].b=i*17;}
   for(i=0;i<10000;i++)surface[i]=0xabcdef;
   foreground=77;background=55;usebackground=clipped;mode=3;pixel_flags=1;requests=bitmap_requests=0;
   assert(stretch(d,dx,dy,71,48,0,0,71,96,0x00cc0020UL));oldcalls=requests;
@@ -364,10 +364,10 @@ static void stretch_batch_tests(void){
  /* A third color appearing in the final row takes tiled color masks,
   * preserving the exact palette across tile boundaries. */
  setup(71,192,4);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
- for(y=0;y<192;y++)for(x=0;x<71;x++)bitmap_put(&bitmaps[bi(b)],x,y,(x+y)&1);
- bitmap_put(&bitmaps[bi(b)],70,190,7);bitmap_put(&bitmaps[bi(b)],70,191,7);
+ for(y=0;y<192;y++)for(x=0;x<71;x++)bitmap_put(&BITMAP(bi(b)),x,y,(x+y)&1);
+ bitmap_put(&BITMAP(bi(b)),70,190,7);bitmap_put(&BITMAP(bi(b)),70,191,7);
  requests=bitmap_requests=0;assert(stretch(d,0,0,71,96,0,0,71,192,0x00cc0020UL));assert(bitmap_requests>1);
- for(y=0;y<96;y++)for(x=0;x<71;x++)assert(surface[y*100+x]==bitmap_rgb(&bitmaps[bi(b)],bitmap_index(&bitmaps[bi(b)],x,2*y)&bitmap_index(&bitmaps[bi(b)],x,2*y+1)));
+ for(y=0;y<96;y++)for(x=0;x<71;x++)assert(surface[y*100+x]==bitmap_rgb(&BITMAP(bi(b)),bitmap_index(&BITMAP(bi(b)),x,2*y)&bitmap_index(&BITMAP(bi(b)),x,2*y+1)));
  bitmap_shutdown();clean();
  /* AND retains the exact indexed run path; no bitmap background prefill. */
  setup(71,96,1);b=load();d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);dest.stretchmode=1;
@@ -375,7 +375,7 @@ static void stretch_batch_tests(void){
  for(i=0;i<16;i++)native_palette.palette[i].r=native_palette.palette[i].g=native_palette.palette[i].b=i*17;
  for(i=0;i<10000;i++)surface[i]=7;
  requests=bitmap_requests=0;assert(stretch(d,0,0,71,48,0,0,71,96,0x008800c6UL));assert(!bitmap_requests);
- for(y=0;y<48;y++)for(x=0;x<71;x++)assert(surface[y*100+x]==((bitmap_index(&bitmaps[bi(b)],x,2*y)&bitmap_index(&bitmaps[bi(b)],x,2*y+1))?7:0));
+ for(y=0;y<48;y++)for(x=0;x<71;x++)assert(surface[y*100+x]==((bitmap_index(&BITMAP(bi(b)),x,2*y)&bitmap_index(&BITMAP(bi(b)),x,2*y+1))?7:0));
  indexed=capability=0;bitmap_shutdown();clean();
  puts("StretchBlt batching: bit boundaries, clipped phase, opaque colors, GC restore, packet split and AND fallback passed");
 }
@@ -383,29 +383,29 @@ static void origin_tests(void){
  u16 d,e,b,c;int x,y;native_palette.count=16;for(x=0;x<16;x++){native_palette.palette[x].r=x*17;native_palette.palette[x].g=x*7;native_palette.palette[x].b=x*3;}
  d=dcnew();e=dcnew();b=bitmap_create(16,8,1,4,0,0);c=bitmap_create(16,8,1,4,0,0);
  assert(bitmap_select(d,b)&&bitmap_select(e,c));
- for(y=0;y<8;y++)for(x=0;x<16;x++)bitmap_put(&bitmaps[bi(b)],x,y,(x+y)&15);
+ for(y=0;y<8;y++)for(x=0;x<16;x++)bitmap_put(&BITMAP(bi(b)),x,y,(x+y)&15);
  args[0]=300;args[1]=20;args[2]=d;assert(g_SetWindowOrg(0,0)==0);
  args[0]=d;assert(g_GetWindowOrg(0,0)==((u32)300<<16|20));
  bitmap_origin(e,1,0,40,400);assert(bitmap_savedc(e)==1);bitmap_origin(e,1,1,2,1);
  args[0]=e;assert(g_GetViewportOrg(0,0)==0x00010002);
  assert(memblit(e,d,40,400,20,300,8,4,0xcc0020));
- for(y=0;y<4;y++)for(x=0;x<8;x++)assert(bitmap_index(&bitmaps[bi(c)],x+2,y+1)==((x+y)&15));
+ for(y=0;y<4;y++)for(x=0;x<8;x++)assert(bitmap_index(&BITMAP(bi(c)),x+2,y+1)==((x+y)&15));
  assert(bitmap_restoredc(e,-1));assert(g_GetViewportOrg(0,0)==0);
  assert(bitmap_origin(e,0,0,0,0)==((u32)400<<16|40));
  assert(bitmap_patblt(e,42,402,3,2,0xff0062,0,0,0));
- for(y=2;y<4;y++)for(x=2;x<5;x++)assert(bitmap_index(&bitmaps[bi(c)],x,y)==15);
+ for(y=2;y<4;y++)for(x=2;x<5;x++)assert(bitmap_index(&BITMAP(bi(c)),x,y)==15);
  {
   struct poly_point p[4]={{42,401},{54,407},{55,404},{48,401}},q[4];
   u8 before[128];int touched=0;
-  for(y=0;y<8;y++)for(x=0;x<16;x++)before[y*16+x]=bitmap_index(&bitmaps[bi(c)],x,y);
+  for(y=0;y<8;y++)for(x=0;x<16;x++)before[y*16+x]=bitmap_index(&BITMAP(bi(c)),x,y);
   bitmap_rop2(e,7);memcpy(q,p,sizeof p);
   assert(bitmap_polygon(e,q,OVAL_ARC,0x002d69ffUL,1,0,1));
-  for(y=0;y<8;y++)for(x=0;x<16;x++)if(bitmap_index(&bitmaps[bi(c)],x,y)!=before[y*16+x]){
+  for(y=0;y<8;y++)for(x=0;x<16;x++)if(bitmap_index(&BITMAP(bi(c)),x,y)!=before[y*16+x]){
    assert(x>=8&&y<4);touched++;
   }
   assert(touched>0);memcpy(q,p,sizeof p);
   assert(bitmap_polygon(e,q,OVAL_ARC,0x002d69ffUL,1,0,1));
-  for(y=0;y<8;y++)for(x=0;x<16;x++)assert(bitmap_index(&bitmaps[bi(c)],x,y)==before[y*16+x]);
+  for(y=0;y<8;y++)for(x=0;x<16;x++)assert(bitmap_index(&BITMAP(bi(c)),x,y)==before[y*16+x]);
  }
  bitmap_shutdown();clean();puts("Memory origin BitBlt/PatBlt and SaveDC restoration passed");
 }
@@ -434,26 +434,26 @@ static void dib_band_test(void){
  args[6]=0;args[5]=480;assert(!g_GetDIBits(0,0)); /* far span >64KiB */
  args[5]=1;args[3]=65500;assert(!g_SetDIBits(0,0));args[3]=0;
  dib_wlong(s,16,2);assert(!g_SetDIBits(0,0));dib_wlong(s,16,0);
- saved=bitmap_index(&bitmaps[bi(b)],0,479);dib_wlong(s,32,1);wr8(t,0,0xf0);
- assert(!g_SetDIBits(0,0));assert(bitmap_index(&bitmaps[bi(b)],0,479)==saved);
+ saved=bitmap_index(&BITMAP(bi(b)),0,479);dib_wlong(s,32,1);wr8(t,0,0xf0);
+ assert(!g_SetDIBits(0,0));assert(bitmap_index(&BITMAP(bi(b)),0,479)==saved);
  /* CORE BGR triples and odd-width, DWORD-padded native rows. */
  release_bitmap(bi(b));b=bitmap_create(7,3,1,4,0,0);args[7]=b;args[5]=3;
  fzero(s,0,100);dib_wlong(s,0,12);assert(g_GetDIBits(0,0)==0); /* non-null bits needs header */
  args[4]=0;assert(g_GetDIBits(0,0)==3);assert(g_GetDIBits(0,0)==3);args[4]=t;
  for(y=0;y<3;y++){wr8(t,y*4,0x12);wr8(t,y*4+1,0x34);wr8(t,y*4+2,0x56);wr8(t,y*4+3,0x7f);}
- assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&bitmaps[bi(b)],0,2)==1);
+ assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&BITMAP(bi(b)),0,2)==1);
  assert(g_GetDIBits(0,0)==3);for(y=0;y<3;y++)assert(rd8(t,y*4+3)==0x70);
  /* WORD palette references resolve via the DC logical palette, including
   * PC_EXPLICIT native device references and invalid entry atomic refusal. */
  dest.palette=0xe00;args[0]=1;
  for(i=0;i<16;i++)wr16(s,12+i*2,i);
- assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&bitmaps[bi(b)],0,2)==1);
- wr8(t,0,0xf2);assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&bitmaps[bi(b)],0,2)==3);
- wr16(s,12+15*2,99);assert(!g_SetDIBits(0,0));assert(bitmap_index(&bitmaps[bi(b)],0,2)==3);
+ assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&BITMAP(bi(b)),0,2)==1);
+ wr8(t,0,0xf2);assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&BITMAP(bi(b)),0,2)==3);
+ wr16(s,12+15*2,99);assert(!g_SetDIBits(0,0));assert(bitmap_index(&BITMAP(bi(b)),0,2)==3);
  args[0]=0;wr8(t,0,0x12);
  /* Reversed source RGB table must map colors, not blindly copy indices. */
  for(i=0;i<16;i++){wr8(s,12+i*3,native_palette.palette[15-i].b);wr8(s,13+i*3,native_palette.palette[15-i].g);wr8(s,14+i*3,native_palette.palette[15-i].r);}
- assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&bitmaps[bi(b)],0,2)==14);
+ assert(g_SetDIBits(0,0)==3);assert(bitmap_index(&BITMAP(bi(b)),0,2)==14);
  release_bitmap(bi(b));b=bitmap_create(9,2,1,1,0,0);args[7]=b;args[5]=2;args[4]=0;
  fzero(s,0,104);dib_wlong(s,0,40);assert(g_GetDIBits(0,0)==2);assert(g_GetDIBits(0,0)==2);args[4]=t;
  wr8(t,0,0xa5);wr8(t,1,0xff);wr8(t,4,0x5a);wr8(t,5,0);
@@ -476,8 +476,8 @@ static void dib_create_device_test(void){
  for(y=0;y<3;y++){wr8(bits,y*4,0x12+y*0x11);wr8(bits,y*4+1,0x34);wr8(bits,y*4+2,0x56);wr8(bits,y*4+3,0x70);}
  memset(args,0,sizeof args);args[9]=9;args[8]=info;args[5]=4;args[4]=bits;args[2]=info;
  live=seglive;b=g_CreateDIBitmap(0,0);assert(b&&seglive==live+1);
- assert(bitmaps[bi(b)].w==7&&bitmaps[bi(b)].h==3&&bitmaps[bi(b)].bpp==4);
- for(y=0;y<3;y++)assert(bitmap_index(&bitmaps[bi(b)],0,y)==3-y);
+ assert(BITMAP(bi(b)).w==7&&BITMAP(bi(b)).h==3&&BITMAP(bi(b)).bpp==4);
+ for(y=0;y<3;y++)assert(bitmap_index(&BITMAP(bi(b)),0,y)==3-y);
  bitmap_delete(b);assert(seglive==live);
  /* Bad source index, compression, init bits, and a far wrap are atomic. */
  dib_wlong(info,32,1);assert(!g_CreateDIBitmap(0,0)&&seglive==live);dib_wlong(info,32,0);
@@ -498,7 +498,7 @@ static void dib_create_device_test(void){
  assert(g_SetDIBitsToDevice(0,0)==1&&surface[20*100+10]==(u32)(17|((u32)7<<8)|((u32)3<<16)));
  /* Memory destination and allocation failure have the same no-leak contract. */
  d=dcnew();c=bitmap_create(20,30,1,4,0,0);assert(c&&bitmap_select(d,c));
- args[13]=d;assert(g_SetDIBitsToDevice(0,0)==1&&bitmap_index(&bitmaps[bi(c)],10,20)==1);
+ args[13]=d;assert(g_SetDIBitsToDevice(0,0)==1&&bitmap_index(&BITMAP(bi(c)),10,20)==1);
  live=seglive;failafter=0;assert(!g_SetDIBitsToDevice(0,0)&&seglive==live);failafter=-1;
  bitmap_shutdown();seg_free(info);seg_free(bits);clean();
  puts("CreateDIBitmap and SetDIBitsToDevice palette, orientation, scan bands, device/memory and rollback passed");
@@ -516,8 +516,8 @@ static void ddb_bits_test(void){
  assert(!bitmap_bits(h,0xffffffffUL,99,0,1));
  assert(!bitmap_bits(0xffff,4,99,0,0));
  output[0]=0xe3;assert(bitmap_bits(h,1,99,0,1)==1);
- assert(bitmap_index(&bitmaps[bi(h)],0,0)==14);
- assert(bitmap_index(&bitmaps[bi(h)],1,0)==3);
+ assert(bitmap_index(&BITMAP(bi(h)),0,0)==14);
+ assert(bitmap_index(&BITMAP(bi(h)),1,0)==3);
  bitmap_shutdown();clean();
  h=bitmap_create(1,1,1,1,0,0);assert(h);
  args[0]=0;{u16 dc=g_CreateCompatibleDC(0,0);assert(dc);
@@ -555,11 +555,11 @@ static void small_ddb_bits_test(void){
  bitmap_shutdown();clean();
  native_palette.count=16;native_palette.palette[1].r=255;native_palette.palette[2].g=255;native_palette.palette[3].b=255;
  h=bitmap_create(8,8,1,4,0,0);assert(h);
- bitmap_put(&bitmaps[bi(h)],0,0,1);bitmap_put(&bitmaps[bi(h)],1,0,2);
- for(int yy=0;yy<8;yy++)for(int xx=0;xx<8;xx++)bitmap_put(&bitmaps[bi(h)],xx,yy,xx&1?2:1);
+ bitmap_put(&BITMAP(bi(h)),0,0,1);bitmap_put(&BITMAP(bi(h)),1,0,2);
+ for(int yy=0;yy<8;yy++)for(int xx=0;xx<8;xx++)bitmap_put(&BITMAP(bi(h)),xx,yy,xx&1?2:1);
  assert(bitmap_pattern(h,&pw,&ph,rows,colors)==2&&pw==8&&ph==8&&rows[0]==0x5500);
- assert(colors[0]==bitmap_rgb(&bitmaps[bi(h)],1)&&colors[1]==bitmap_rgb(&bitmaps[bi(h)],2));
- bitmap_put(&bitmaps[bi(h)],3,3,3);assert(!bitmap_pattern(h,&pw,&ph,rows,colors));
+ assert(colors[0]==bitmap_rgb(&BITMAP(bi(h)),1)&&colors[1]==bitmap_rgb(&BITMAP(bi(h)),2));
+ bitmap_put(&BITMAP(bi(h)),3,3,3);assert(!bitmap_pattern(h,&pw,&ph,rows,colors));
  bitmap_shutdown();clean();
 
 }
@@ -579,21 +579,21 @@ static void stock_gray_mask_test(void){
  assert(bitmap_brushorg(d,-1,3,&old));
  for(gray=0;gray<3;gray++)for(rop=1;rop<=16;rop++){
   bitmap_object(d,2,0x302+2*gray);bitmap_rop2(d,rop);
-  for(y=0;y<8;y++)for(x=0;x<8;x++)bitmap_put(&bitmaps[bi(b)],x,y,(x+y)&1);
+  for(y=0;y<8;y++)for(x=0;x<8;x++)bitmap_put(&BITMAP(bi(b)),x,y,(x+y)&1);
   assert(bitmap_polygon(d,box,4,0,0,0x404040,0));
   for(y=0;y<8;y++)for(x=0;x<8;x++){
    int source=(bits[gray][(y+1)%2]>>((x+1)%2))&1,destbit=(x+y)&1;
-   assert(bitmap_index(&bitmaps[bi(b)],x,y)==(((rop-1)>>(2*source+destbit))&1));
+   assert(bitmap_index(&BITMAP(bi(b)),x,y)==(((rop-1)>>(2*source+destbit))&1));
   }
  }
  /* An ordinary solid gray brush is not mistaken for a stock-gray handle. */
  bitmap_object(d,2,0x400);bitmap_rop2(d,13);
  assert(bitmap_polygon(d,box,4,0,0,0x404040,0));
- for(y=0;y<8;y++)for(x=0;x<8;x++)assert(!bitmap_index(&bitmaps[bi(b)],x,y));
+ for(y=0;y<8;y++)for(x=0;x<8;x++)assert(!bitmap_index(&BITMAP(bi(b)),x,y));
  bitmap_shutdown();
  setup(8,8,4);b=load();d=dcnew();assert(bitmap_select(d,b));bitmap_object(d,2,0x306);
  assert(bitmap_polygon(d,box,4,0,0,0x404040,0));
- for(y=0;y<8;y++)for(x=0;x<8;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==bitmap_nearest(&bitmaps[bi(b)],0x404040));
+ for(y=0;y<8;y++)for(x=0;x<8;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==bitmap_nearest(&BITMAP(bi(b)),0x404040));
  bitmap_shutdown();
  puts("Monochrome stock gray spray masks: three stipples, origin phase and all16 ROP2 tables passed");
 }
@@ -614,7 +614,7 @@ static void masked_pattern_test(void){
   assert(g_BitBlt(0,0));assert(foreground==77&&mode==3);
   for(y=0;y<100;y++)for(x=0;x<100;x++){
    u32 expect=0x656565;
-   if(x<5&&y>=4&&y<9&&bitmap_index(&bitmaps[bi(b)],x+3,y-3)!=invert){
+   if(x<5&&y>=4&&y<9&&bitmap_index(&BITMAP(bi(b)),x+3,y-3)!=invert){
     int py=((y-3)%2+2)%2,px=(x+2)%3,v=(bmps[0].rows[py]>>(15-px))&1;
     expect=mono?(v?dest.bkcolor:dest.textcolor):bmps[0].colors[v];
    }
@@ -629,7 +629,7 @@ static void masked_pattern_test(void){
  assert(!g_BitBlt(0,0));assert(!memcmp(before,surface,sizeof before));bmps[0].used=1;
  testbrush.style=99;args[9]=d;assert(!g_BitBlt(0,0));args[9]=9;
  testbrush.style=0;testbrush.color=0xfedcba;assert(g_BitBlt(0,0));
- assert(surface[4*100]==(bitmap_index(&bitmaps[bi(b)],3,1)?0xfedcba:before[4*100]));
+ assert(surface[4*100]==(bitmap_index(&BITMAP(bi(b)),3,1)?0xfedcba:before[4*100]));
  puts("Masked pattern E2: clipped/inverted mono masks, device brush phase, preserved pixels and atomic refusals passed");
  bitmap_shutdown();memset(bmps,0,sizeof bmps);dest.textcolor=0x123456;
  dest.brushx=dest.brushy=dest.brush=0;testbrush.style=0;
@@ -640,21 +640,21 @@ static void lowmemory_flood_test(void){
  d=dcnew();b=bitmap_create(256,256,1,4,0,0);assert(b&&bitmap_select(d,b));
  segfail=1;flood_malloc_limit=1024;
  assert(!bitmap_flood(d,0,12,13,0,1,0xffffff,0,0));
- for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==0);
+ for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==0);
  /* The smaller worklist can still fill a small isolated rectangle. */
- for(y=2;y<10;y++)for(x=2;x<10;x++)bitmap_put(&bitmaps[bi(b)],x,y,7);
+ for(y=2;y<10;y++)for(x=2;x<10;x++)bitmap_put(&BITMAP(bi(b)),x,y,7);
  assert(bitmap_flood(d,0,3,3,0x777777,1,0,0,0));
- for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==0);
+ for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==0);
  flood_malloc_limit=0;
  assert(bitmap_flood(d,0,12,13,0,1,0xffffff,0,0));segfail=0;
- for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==15);
+ for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==15);
  /* Exactly512 connected runs fit; a wider comb exceeds the bound atomically. */
- for(y=0;y<256;y++)for(x=0;x<256;x++)bitmap_put(&bitmaps[bi(b)],x,y,x<5&&(!(y&1)||!(x&1))?0:15);
+ for(y=0;y<256;y++)for(x=0;x<256;x++)bitmap_put(&BITMAP(bi(b)),x,y,x<5&&(!(y&1)||!(x&1))?0:15);
  assert(bitmap_flood(d,0,0,0,0,1,0x777777,0,0));
- for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==(x<5&&(!(y&1)||!(x&1))?7:15));
- for(y=0;y<256;y++)for(x=0;x<256;x++)bitmap_put(&bitmaps[bi(b)],x,y,x<7&&(!(y&1)||!(x&1))?0:15);
+ for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==(x<5&&(!(y&1)||!(x&1))?7:15));
+ for(y=0;y<256;y++)for(x=0;x<256;x++)bitmap_put(&BITMAP(bi(b)),x,y,x<7&&(!(y&1)||!(x&1))?0:15);
  assert(!bitmap_flood(d,0,0,0,0,1,0x777777,0,0));
- for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==(x<7&&(!(y&1)||!(x&1))?0:15));
+ for(y=0;y<256;y++)for(x=0;x<256;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==(x<7&&(!(y&1)||!(x&1))?0:15));
  maxallocbytes=16384;bitmap_shutdown();clean();
  printf("flood: full256 canvas succeeds with all far allocations disabled\n");
 }
@@ -665,21 +665,21 @@ static void memory_text_test(void){
  d=dcnew();b=bitmap_create(32,32,1,4,0,0);assert(bitmap_select(d,b));
  output[0]='A';memory[di(d)].textcolor=0xffffff;memory[di(d)].bkcolor=0;
  assert(bitmap_text(d,2,3,99,0,1));
- for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==((y>=3&&y<16&&(x==2||x==4))?15:0));
+ for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((y>=3&&y<16&&(x==2||x==4))?15:0));
  assert(bitmap_textmode(d,1,0)==2);assert(bitmap_textmode(d,0,0)==0);
- assert(bitmap_text(d,3,3,99,0,1));assert(bitmap_index(&bitmaps[bi(b)],4,3)==15);
+ assert(bitmap_text(d,3,3,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),4,3)==15);
  assert(bitmap_savedc(d));assert(bitmap_textmode(d,25,1)==0);bitmap_moveto(d,6,20);
- assert(bitmap_text(d,123,123,99,0,1));assert(memory[di(d)].curx==9);assert(bitmap_index(&bitmaps[bi(b)],6,9)==15);
+ assert(bitmap_text(d,123,123,99,0,1));assert(memory[di(d)].curx==9);assert(bitmap_index(&BITMAP(bi(b)),6,9)==15);
  assert(bitmap_restoredc(d,-1));assert(memory[di(d)].textalign==0&&memory[di(d)].bkmode==1);
- bitmap_origin(d,1,1,4,5);assert(bitmap_text(d,-4,-5,99,0,1));assert(bitmap_index(&bitmaps[bi(b)],0,0)==15);
+ bitmap_origin(d,1,1,4,5);assert(bitmap_text(d,-4,-5,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),0,0)==15);
  assert(!bitmap_text(d,0,0,99,65535,2));assert(!bitmap_text(d,0,0,99,0,-1));
  bitmap_origin(d,1,1,0,0);assert(bitmap_text(d,32767,0,99,0,2));
  bitmap_moveto(d,17,18);bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);
  assert(bitmap_text(d,-1,-12,99,0,1));
- for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==((x==1&&y==0)?15:0));
+ for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((x==1&&y==0)?15:0));
  assert(memory[di(d)].curx==17&&memory[di(d)].cury==18);
  bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);assert(bitmap_text(d,31,31,99,0,1));
- for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==((x==31&&y==31)?15:0));
+ for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((x==31&&y==31)?15:0));
  bitmap_textmode(d,1,1);bitmap_moveto(d,10,20);bitmap_origin(d,1,1,4,5);
  assert(bitmap_text(d,99,99,99,0,1));assert(memory[di(d)].curx==13&&memory[di(d)].cury==20);
  bitmap_shutdown();clean();
@@ -692,9 +692,9 @@ static void memory_rop_truth_test(void){
  assert(bitmap_select(d,b)&&bitmap_select(e,c));memory[di(e)].brush=1;testbrush.style=0;
  for(op=0;op<4;op++)for(pi=0;pi<16;pi++)for(si=0;si<16;si++)for(di_=0;di_<16;di_++){
   int expected=0,table=ops[op]>>16;
-  testbrush.color=bitmap_rgb(&bitmaps[bi(c)],pi);bitmap_put(&bitmaps[bi(b)],0,0,si);bitmap_put(&bitmaps[bi(c)],0,0,di_);
+  testbrush.color=bitmap_rgb(&BITMAP(bi(c)),pi);bitmap_put(&BITMAP(bi(b)),0,0,si);bitmap_put(&BITMAP(bi(c)),0,0,di_);
   for(bit=0;bit<4;bit++){int address=(((pi>>bit)&1)<<2)|(((si>>bit)&1)<<1)|((di_>>bit)&1);expected|=((table>>address)&1)<<bit;}
-  assert(memblit(e,d,0,0,0,0,1,1,ops[op]));assert(bitmap_index(&bitmaps[bi(c)],0,0)==expected);
+  assert(memblit(e,d,0,0,0,0,1,1,ops[op]));assert(bitmap_index(&BITMAP(bi(c)),0,0)==expected);
  }
  bitmap_shutdown();puts("Memory ROP22/66/E2/CC: all16384 palette-index triples match independent ternary truth-table oracle");
 }
@@ -708,17 +708,17 @@ static void memory_mask_test(void){
   testbrush.style=BS_PATTERN;testbrush.width=0;bmps[0].used=1;bmps[0].w=3;bmps[0].h=2;
   bmps[0].rows[0]=0xa000;bmps[0].rows[1]=0x4000;bmps[0].mono=mono;
   bmps[0].colors[0]=0;bmps[0].colors[1]=0xffffff;
-  for(y=0;y<8;y++)for(x=0;x<8;x++){before[y*8+x]=(x+y)&(depth==1?1:15);bitmap_put(&bitmaps[bi(c)],x,y,before[y*8+x]);}
+  for(y=0;y<8;y++)for(x=0;x<8;x++){before[y*8+x]=(x+y)&(depth==1?1:15);bitmap_put(&BITMAP(bi(c)),x,y,before[y*8+x]);}
   assert(memblit(e,d,-1,2,2,1,7,5,0xe20746));
   for(y=0;y<8;y++)for(x=0;x<8;x++){
    int expected=before[y*8+x];
    if(x<5&&y>=2&&y<7){
-    int bit=bitmap_index(&bitmaps[bi(b)],x+3,y-1),py=((y-3)%2+2)%2,px=(x+2)%3,pbit=(bmps[0].rows[py]>>(15-px))&1;
-    u8 src=depth==1?bit:bitmap_nearest(&bitmaps[bi(c)],bit?memory[di(e)].bkcolor:memory[di(e)].textcolor);
+    int bit=bitmap_index(&BITMAP(bi(b)),x+3,y-1),py=((y-3)%2+2)%2,px=(x+2)%3,pbit=(bmps[0].rows[py]>>(15-px))&1;
+    u8 src=depth==1?bit:bitmap_nearest(&BITMAP(bi(c)),bit?memory[di(e)].bkcolor:memory[di(e)].textcolor);
     u32 pc=mono?(pbit?memory[di(e)].bkcolor:memory[di(e)].textcolor):bmps[0].colors[pbit];
-    expected=(src&bitmap_nearest(&bitmaps[bi(c)],pc))|((~src)&expected);
+    expected=(src&bitmap_nearest(&BITMAP(bi(c)),pc))|((~src)&expected);
    }
-   assert(bitmap_index(&bitmaps[bi(c)],x,y)==expected);
+   assert(bitmap_index(&BITMAP(bi(c)),x,y)==expected);
   }
   testbrush.style=99;assert(!memblit(e,d,0,0,0,0,8,8,0xe20746));
  }
@@ -731,29 +731,29 @@ static void asset_test(void)
  u16 handles[BITMAP_LIMIT],h,other,dc;int i,x,y;
  setup(36,36,4);
  for(i=0;i<BITMAP_LIMIT;i++){
-  handles[i]=load();assert(handles[i]&&bitmap_asset(&bitmaps[bi(handles[i])]));
+  handles[i]=load();assert(handles[i]&&bitmap_asset(&BITMAP(bi(handles[i]))));
  }
  assert(!load()&&!seglive);
  h=handles[0];other=handles[BITMAP_LIMIT-1];dc=dcnew();assert(bitmap_select(dc,h));
  for(y=0;y<36;y++)for(x=0;x<36;x++)
-  assert(bitmap_index(&bitmaps[bi(h)],x,y)==pattern(x,y));
+  assert(bitmap_index(&BITMAP(bi(h)),x,y)==pattern(x,y));
  assert(bitmap_bits(h,648,99,0,0)==648);
  assert(bitmap_bits(h,0,0,0,0)==648);
  segfail=1;
- assert(bitmap_setpixel(dc,0,0,0)==0xffffffffUL&&bitmap_asset(&bitmaps[bi(h)])&&!seglive);
+ assert(bitmap_setpixel(dc,0,0,0)==0xffffffffUL&&bitmap_asset(&BITMAP(bi(h)))&&!seglive);
  segfail=0;
- assert(bitmap_setpixel(dc,0,0,0)==0&&!bitmap_asset(&bitmaps[bi(h)])&&seglive==1);
- assert(bitmap_index(&bitmaps[bi(h)],0,0)==0&&bitmap_index(&bitmaps[bi(other)],0,0)==1);
+ assert(bitmap_setpixel(dc,0,0,0)==0&&!bitmap_asset(&BITMAP(bi(h)))&&seglive==1);
+ assert(bitmap_index(&BITMAP(bi(h)),0,0)==0&&bitmap_index(&BITMAP(bi(other)),0,0)==1);
  for(i=1;i<BITMAP_LIMIT;i++)assert(bitmap_delete(handles[i])==1);
  assert(bitmap_delete(h)==0&&bitmap_deletedc(dc)==1&&bitmap_delete(h)==1);
  bitmap_shutdown();assert(!cache_data&&!asset_palettes_used);clean();
  setup(9,3,1);
  resource[56]|=0x7f; /* Unused bits in bottom row and padding must become zero. */
- h=load();assert(h&&bitmap_asset(&bitmaps[bi(h)]));
+ h=load();assert(h&&bitmap_asset(&BITMAP(bi(h))));
  assert(bitmap_bits(h,6,99,0,0)==6&&!(output[5]&0x7f));
  dc=dcnew();assert(bitmap_select(dc,h));
  assert(bitmap_patblt(dc,0,0,9,3,0xff0062UL,0,0,0));
- assert(bitmap_index(&bitmaps[bi(h)],8,2)==1&&seglive==1);
+ assert(bitmap_index(&BITMAP(bi(h)),8,2)==1&&seglive==1);
  bitmap_shutdown();clean();
  /* Full-size card art spans several cache blocks. A mono red/white
   * resource still draws as a 4-bit color DDB, with zeroed padding. */
@@ -872,13 +872,13 @@ int main(int argc,char**argv){
  native_palette.count=16;for(k=0;k<16;k++){native_palette.palette[k].r=k*13;native_palette.palette[k].g=k*7;native_palette.palette[k].b=k*17;}
  for(k=0;k<11;k++){
  setup(widths[k],96,1);b=load();assert(b==BBASE&&seglive&&!pixlive);
- for(y=0;y<96;y++)for(x=0;x<bitmaps[0].stride*8;x++){
- assert(((ram[y*bitmaps[0].stride+x/8]>>(7-x%8))&1)==(x<widths[k]?pattern(x,y):0));checks++;}
- for(n=bitmaps[0].stride*96;n<sizeof ram;n++)assert(ram[n]==0xa5);
+ for(y=0;y<96;y++)for(x=0;x<BITMAP(0).stride*8;x++){
+ assert(((ram[y*BITMAP(0).stride+x/8]>>(7-x%8))&1)==(x<widths[k]?pattern(x,y):0));checks++;}
+ for(n=BITMAP(0).stride*96;n<sizeof ram;n++)assert(ram[n]==0xa5);
  }
  setup(71,96,1);segfail=1;assert(!load());clean();
  for(k=1;k<10;k++){setup(71,96,1);readfail=k;assert(!load());clean();}
- setup(71,96,1);resource[40]=1;b=load();assert(b&&bitmaps[bi(b)].bpp==4);bitmap_shutdown();clean();
+ setup(71,96,1);resource[40]=1;b=load();assert(b&&BITMAP(bi(b)).bpp==4);bitmap_shutdown();clean();
  setup(71,96,4);segfail=1;assert(!load());clean();
  for(k=19;k<=306;k+=287){setup(71,96,4);readfail=k;assert(!load());clean();}
  setup(71,96,4);b=load();assert(b&&seglive&&!pixlive&&!gclive);
@@ -969,17 +969,17 @@ int main(int argc,char**argv){
  }
  /* Compatible colors own a snapshot of the actual native palette. */
  setup(1,1,1);b=compatible(9,71,96);assert(b);
- {struct dib_rgb saved[16];memcpy(saved,bitmaps[bi(b)].palette,sizeof saved);
+ {struct dib_rgb saved[16];memcpy(saved,BITMAP(bi(b)).palette,sizeof saved);
   memset(&native_palette.palette,0,sizeof native_palette.palette);
-  assert(!memcmp(saved,bitmaps[bi(b)].palette,sizeof saved));
+  assert(!memcmp(saved,BITMAP(bi(b)).palette,sizeof saved));
   d=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
   ram[0]=0x12;assert(blit(d,0,0,0,0,2,1,0x00cc0020));
   for(k=1;k<=2;k++)assert(surface[k-1]==(u32)(saved[k].r|((u32)saved[k].g<<8)|((u32)saved[k].b<<16)));
  }
  setup(1,1,1);
  for(k=0;k<3;k++){b=compatible(9,71,276);assert(b&&seglive==k+1&&!pixlive&&!gclive);object_check(b,71,276,4);
-  for(n=0;n<36*276;n++)assert(rams[bitmaps[bi(b)].bank[0]-1][n]==0);
-  for(n=36*276;n<16384;n++)assert(rams[bitmaps[bi(b)].bank[0]-1][n]==0xa5);
+  for(n=0;n<36*276;n++)assert(rams[BITMAP(bi(b)).bank[0]-1][n]==0);
+  for(n=36*276;n<16384;n++)assert(rams[BITMAP(bi(b)).bank[0]-1][n]==0xa5);
  }
  setup(1,1,1);native_palette.count=17;assert(!compatible(9,71,96));clean();
  native_palette.count=0;assert(!compatible(9,71,96));clean();native_palette.count=16;
@@ -1066,13 +1066,13 @@ int main(int argc,char**argv){
  for(k=1;k<=4;k+=3){
   int dx,dy,sx,sy,op;u32 ops[]={0x00cc0020,0x00220326,0x00660046,0xe20746};u8 before[17*11],expected[17*11];
   setup(17,11,k);b=load();d=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
-  memory[di(d)].brush=1;testbrush.style=0;testbrush.color=bitmap_rgb(&bitmaps[bi(b)],1);
+  memory[di(d)].brush=1;testbrush.style=0;testbrush.color=bitmap_rgb(&BITMAP(bi(b)),1);
   for(op=0;op<4;op++)for(dx=0;dx<5;dx++)for(dy=0;dy<5;dy++)for(sx=0;sx<5;sx++)for(sy=0;sy<5;sy++){
-   for(y=0;y<11;y++)for(x=0;x<17;x++){u8 v=(x+3*y)&(k==1?1:15);bitmap_put(&bitmaps[bi(b)],x,y,v);before[y*17+x]=v;}
+   for(y=0;y<11;y++)for(x=0;x<17;x++){u8 v=(x+3*y)&(k==1?1:15);bitmap_put(&BITMAP(bi(b)),x,y,v);before[y*17+x]=v;}
    memcpy(expected,before,sizeof before);
    for(y=0;y<6;y++)for(x=0;x<12;x++){u8 sv=before[(sy+y)*17+sx+x],dv=before[(dy+y)*17+dx+x];expected[(dy+y)*17+dx+x]=op==0?sv:op==1?(dv&~sv):op==2?(sv^dv):((sv&1)|((~sv)&dv));}
    assert(memblit(d,d,dx,dy,sx,sy,12,6,ops[op]));
-   for(y=0;y<11;y++)for(x=0;x<17;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==expected[y*17+x]);
+   for(y=0;y<11;y++)for(x=0;x<17;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==expected[y*17+x]);
   }
  }
  /* Odd-width monochrome DIB -> Win16 memory DC. Compare all 6,867
@@ -1081,14 +1081,14 @@ int main(int argc,char**argv){
  {u16 target=compatible(e,109,63);assert(target&&bitmap_select(e,target)==DEFAULT_BITMAP);
   assert(memblit(e,d,0,0,0,0,109,63,0x00cc0020));
   for(y=0;y<63;y++)for(x=0;x<109;x++)
-   assert(bitmap_index(&bitmaps[bi(target)],x,y)==pattern(x,y));
+   assert(bitmap_index(&BITMAP(bi(target)),x,y)==pattern(x,y));
  }
  puts("Monochrome memory-DC copy: all 6867 odd-width image pixels match");
  /* Exact Solitaire 71x96 source to destination y=-3 crop. */
  setup(71,96,1);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
  {u16 target=compatible(e,71,96);assert(bitmap_select(e,target)==DEFAULT_BITMAP);
  assert(memblit(e,d,0,-3,0,0,71,96,0x00cc0020));
- for(y=0;y<96;y++)for(x=0;x<71;x++)assert(bitmap_index(&bitmaps[bi(target)],x,y)==(y<93?pattern(x,y+3):0));
+ for(y=0;y<96;y++)for(x=0;x<71;x++)assert(bitmap_index(&BITMAP(bi(target)),x,y)==(y<93?pattern(x,y+3):0));
  }
  /* Mono->color uses destination text/background; reverse uses source background. */
  setup(16,4,1);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
@@ -1097,19 +1097,19 @@ int main(int argc,char**argv){
  assert(bitmap_select(e,target)==DEFAULT_BITMAP);
  assert(bitmap_setcolor(e,text,0)==0&&bitmap_setcolor(e,bk,1)==0xffffff);
  assert(memblit(e,d,0,0,0,0,16,4,0x00cc0020));
- for(y=0;y<4;y++)for(x=0;x<16;x++)assert(bitmap_index(&bitmaps[bi(target)],x,y)==(pattern(x,y)?3:1));
+ for(y=0;y<4;y++)for(x=0;x<16;x++)assert(bitmap_index(&BITMAP(bi(target)),x,y)==(pattern(x,y)?3:1));
  assert(bitmap_setcolor(e,bk,1)==bk);
  assert(memblit(d,e,0,0,0,0,16,4,0x00cc0020));
- for(y=0;y<4;y++)for(x=0;x<16;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==pattern(x,y));
+ for(y=0;y<4;y++)for(x=0;x<16;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==pattern(x,y));
  assert(bitmap_setpixel(e,0,0,text)==text&&bitmap_getpixel(e,0,0)==text);
  assert(bitmap_setpixel(d,0,0,0x010101)==0&&bitmap_getpixel(d,0,0)==0);
  assert(bitmap_setpixel(d,0,0,0xfefefe)==0xffffff&&bitmap_getpixel(d,0,0)==0xffffff);
  for(k=0;k<4;k++){int xx=k==0?-1:k==1?16:0,yy=k==2?-1:k==3?4:0;
  assert(bitmap_getpixel(e,xx,yy)==0xffffffffUL&&bitmap_setpixel(e,xx,yy,0)==0xffffffffUL);}
  assert(bitmap_setpixel(e,0,0,0x01000000)==0xffffffffUL&&bitmap_getpixel(e,0,0)==text);
- {u8 saved[32];memcpy(saved,rams[bitmaps[bi(target)].bank[0]-1],32);
+ {u8 saved[32];memcpy(saved,rams[BITMAP(bi(target)).bank[0]-1],32);
  assert(!memblit(e,d,0,0,0,0,16,4,0x008800c6));assert(!memblit(e,d,0,0,0,0,16,4,0x001100a6));
- assert(!memcmp(saved,rams[bitmaps[bi(target)].bank[0]-1],32));}
+ assert(!memcmp(saved,rams[BITMAP(bi(target)).bank[0]-1],32));}
  }
  /* Selection ROPs convert source pixels before operating on destination
   * bits. Exercise mono expansion, reverse background matching, and clipping. */
@@ -1119,7 +1119,7 @@ int main(int argc,char**argv){
    u16 target;struct bitmap *sb,*tb;
    setup(16,4,k?4:1);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b));
    target=bitmap_create(16,4,1,k?1:4,0,0);assert(target&&bitmap_select(e,target));
-   sb=&bitmaps[bi(b)];tb=&bitmaps[bi(target)];
+   sb=&BITMAP(bi(b));tb=&BITMAP(bi(target));
    if(k){for(x=0;x<16;x++){sb->palette[x].r=x*13;sb->palette[x].g=x*7;sb->palette[x].b=x*11;}memory[di(d)].bkcolor=bitmap_rgb(sb,3);}
    else{memory[di(e)].textcolor=bitmap_rgb(tb,1);memory[di(e)].bkcolor=bitmap_rgb(tb,3);}
    for(y=0;y<4;y++)for(x=0;x<16;x++){
@@ -1136,7 +1136,7 @@ int main(int argc,char**argv){
  puts("Selection DSna/SRCINVERT overlap, mono conversion and clipped phase passed");
  /* Color->color remaps through owned RGB palettes, nearest tie is first. */
  setup(16,1,4);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
- {u16 target=compatible(9,16,1);struct bitmap*s=&bitmaps[bi(b)],*t=&bitmaps[bi(target)];
+ {u16 target=compatible(9,16,1);struct bitmap*s=&BITMAP(bi(b)),*t=&BITMAP(bi(target));
  assert(bitmap_select(e,target)==DEFAULT_BITMAP);
  for(k=0;k<16;k++){s->palette[k].r=k*10;s->palette[k].g=s->palette[k].b=0;
  t->palette[k].r=(15-k)*10;t->palette[k].g=t->palette[k].b=0;bitmap_put(s,k,0,k);}
@@ -1156,7 +1156,7 @@ int main(int argc,char**argv){
  setup(1,1,1);win.cw=640;win.ch=480;
  for(k=0;k<16;k++){native_palette.palette[k].r=k*13;native_palette.palette[k].g=k*7;native_palette.palette[k].b=k*11;}
  b=compatible(9,71,96);d=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
- {struct bitmap*target=&bitmaps[bi(b)];u8 saved[3456];
+ {struct bitmap*target=&BITMAP(bi(b));u8 saved[3456];
   /* Reverse destination palette so capture must perform real palette remap. */
   for(k=0;k<16;k++){target->palette[k].r=(15-k)*13;target->palette[k].g=(15-k)*7;target->palette[k].b=(15-k)*11;}
   memset(rams[target->bank[0]-1],0x65,3456);memcpy(saved,rams[target->bank[0]-1],3456);
@@ -1203,7 +1203,7 @@ int main(int argc,char**argv){
  for(k=0;k<16;k++){native_palette.palette[k].r=k*13;native_palette.palette[k].g=k*7;native_palette.palette[k].b=k*11;}
  for(k=0;k<10;k++){failafter=k;assert(!compatible(9,640,480));assert(!seglive);}
  failafter=-1;b=compatible(9,640,480);assert(b&&seglive==10);d=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
- {struct bitmap*target=&bitmaps[bi(b)];
+ {struct bitmap*target=&BITMAP(bi(b));
   for(y=0;y<480;y++)for(x=0;x<640;x++)bitmap_put(target,x,y,(x+y)&15);
   for(y=0;y<480;y++)for(x=0;x<640;x++)assert(bitmap_index(target,x,y)==((x+y)&15));
   capture_mode=0;
@@ -1221,7 +1221,7 @@ int main(int argc,char**argv){
  b=bitmap_create(640,480,1,1,0,0);assert(b&&seglive==3);assert(bitmap_delete(b)==1);clean();
  assert(!bitmap_create(640,480,1,4,1,0));assert(!bitmap_create(640,480,4,1,0,0));
  {u16 src;assert(!seg_alloc(2,&src));rams[src-1][0]=0x12;rams[src-1][1]=0x30;
-  b=bitmap_create(3,1,1,4,src,0);assert(b);assert(bitmap_index(&bitmaps[bi(b)],0,0)==1&&bitmap_index(&bitmaps[bi(b)],2,0)==3);
+  b=bitmap_create(3,1,1,4,src,0);assert(b);assert(bitmap_index(&BITMAP(bi(b)),0,0)==1&&bitmap_index(&BITMAP(bi(b)),2,0)==3);
   assert(bitmap_delete(b)==1);seg_free(src);clean();}
  win.cw=win.ch=100;
 
@@ -1251,16 +1251,16 @@ int main(int argc,char**argv){
  assert(bitmap_object_used(0x444)&&bitmap_object_used(0x448)&&bitmap_object_used(0x446));
  assert(bitmap_patblt(d,0,0,640,480,0x00000042,0,0,0));
  assert(bitmap_patblt(d,0,0,640,3,0x00f00021,0xffffff,0,0));
- for(y=0;y<480;y++)for(x=0;x<640;x++)assert(bitmap_index(&bitmaps[bi(b)],x,y)==(y<3?15:0));
+ for(y=0;y<480;y++)for(x=0;x<640;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==(y<3?15:0));
  assert(bitmap_patblt(d,637,52,20,3,0x00ff0062,0,0,0));
  assert(bitmap_patblt(d,640,55,-3,-3,0x00550009,0,0,0));
- for(y=52;y<55;y++)for(x=637;x<640;x++)assert(!bitmap_index(&bitmaps[bi(b)],x,y));
+ for(y=52;y<55;y++)for(x=637;x<640;x++)assert(!bitmap_index(&BITMAP(bi(b)),x,y));
  assert(bitmap_patblt(d,-2,-2,4,4,0x00f00021,0x555555,0,0));
- assert(bitmap_index(&bitmaps[bi(b)],0,0)==5&&bitmap_index(&bitmaps[bi(b)],1,1)==5&&bitmap_index(&bitmaps[bi(b)],2,1)==15);
- assert(bitmap_patblt(d,0,0,2,2,0x005a0049,0x333333,0,0));assert(bitmap_index(&bitmaps[bi(b)],0,0)==6);
+ assert(bitmap_index(&BITMAP(bi(b)),0,0)==5&&bitmap_index(&BITMAP(bi(b)),1,1)==5&&bitmap_index(&BITMAP(bi(b)),2,1)==15);
+ assert(bitmap_patblt(d,0,0,2,2,0x005a0049,0x333333,0,0));assert(bitmap_index(&BITMAP(bi(b)),0,0)==6);
  assert(!bitmap_patblt(d,0,0,2,2,0x123456,0,0,0));
- assert(!bitmap_patblt(d,0,0,2,2,0x00f00021,0,3,0));assert(bitmap_index(&bitmaps[bi(b)],0,0)==6);
- assert(bitmap_patblt(d,0,0,2,2,0x00f00021,0,0,1));assert(bitmap_index(&bitmaps[bi(b)],0,0)==6);
+ assert(!bitmap_patblt(d,0,0,2,2,0x00f00021,0,3,0));assert(bitmap_index(&BITMAP(bi(b)),0,0)==6);
+ assert(bitmap_patblt(d,0,0,2,2,0x00f00021,0,0,1));assert(bitmap_index(&BITMAP(bi(b)),0,0)==6);
  assert(bitmap_restoredc(d,-1));assert(bitmap_object(d,2,0)==0x444&&!bitmap_object_used(0x448));
  assert(bitmap_object(d,5,0)==0xe00&&!bitmap_object_used(0xe02));
  assert(bitmap_deletedc(d));assert(!bitmap_object_used(0xe00));assert(!bitmap_object_used(0x444)&&!bitmap_object_used(0x446));
@@ -1271,10 +1271,10 @@ int main(int argc,char**argv){
  for(k=0;k<16;k++){native_palette.palette[k].r=k*17;native_palette.palette[k].g=k*17;native_palette.palette[k].b=k*17;}
  b=compatible(9,32,32);d=dcnew();bitmap_select(d,b);
  for(k=1;k<=16;k++)for(x=0;x<16;x++)for(y=0;y<16;y++){
-  int z,expect=0;bitmap_put(&bitmaps[bi(b)],0,0,y);bitmap_rop2(d,k);bitmap_moveto(d,0,0);
+  int z,expect=0;bitmap_put(&BITMAP(bi(b)),0,0,y);bitmap_rop2(d,k);bitmap_moveto(d,0,0);
   assert(bitmap_lineto(d,1,0,x*0x111111UL,0,1,0));
   for(z=0;z<4;z++)expect|=(((k-1)>>((((x>>z)&1)<<1)|((y>>z)&1)))&1)<<z;
-  assert(bitmap_index(&bitmaps[bi(b)],0,0)==expect);
+  assert(bitmap_index(&BITMAP(bi(b)),0,0)==expect);
  }
  bitmap_rop2(d,13);assert(bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0));
  /* Surface/boundary flood fill, disconnected regions, all ROP2 modes,
@@ -1282,9 +1282,9 @@ int main(int argc,char**argv){
  {
   int rop,xx,yy,bit;
   for(rop=1;rop<=16;rop++){
-   for(yy=0;yy<32;yy++)for(xx=0;xx<32;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,3);
-   for(xx=2;xx<=8;xx++){bitmap_put(&bitmaps[bi(b)],xx,2,15);bitmap_put(&bitmaps[bi(b)],xx,8,15);}
-   for(yy=2;yy<=8;yy++){bitmap_put(&bitmaps[bi(b)],2,yy,15);bitmap_put(&bitmaps[bi(b)],8,yy,15);}
+   for(yy=0;yy<32;yy++)for(xx=0;xx<32;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,3);
+   for(xx=2;xx<=8;xx++){bitmap_put(&BITMAP(bi(b)),xx,2,15);bitmap_put(&BITMAP(bi(b)),xx,8,15);}
+   for(yy=2;yy<=8;yy++){bitmap_put(&BITMAP(bi(b)),2,yy,15);bitmap_put(&BITMAP(bi(b)),8,yy,15);}
    bitmap_rop2(d,rop);bitmap_moveto(d,27,29);
    assert(bitmap_flood(d,0,4,4,0xffffff,0,0x555555,0,0));
    assert(memory[di(d)].curx==27&&memory[di(d)].cury==29);
@@ -1294,19 +1294,19 @@ int main(int argc,char**argv){
      if(xx==2||xx==8||yy==2||yy==8)expect=15;
      else{expect=0;for(bit=0;bit<4;bit++)expect|=(((rop-1)>>((((5>>bit)&1)<<1)|((3>>bit)&1)))&1)<<bit;}
     }
-    assert(bitmap_index(&bitmaps[bi(b)],xx,yy)==expect);
+    assert(bitmap_index(&BITMAP(bi(b)),xx,yy)==expect);
    }
   }
   bitmap_rop2(d,13);
   assert(bitmap_flood(d,0,0,0,0x333333,1,0x777777,0,0));
-  assert(bitmap_index(&bitmaps[bi(b)],0,0)==7&&bitmap_index(&bitmaps[bi(b)],4,4)==15);
+  assert(bitmap_index(&BITMAP(bi(b)),0,0)==7&&bitmap_index(&BITMAP(bi(b)),4,4)==15);
   assert(!bitmap_flood(d,0,-1,0,0x777777,1,0,0,0));
   assert(!bitmap_flood(d,0,0,0,0x777777,2,0,0,0));
   flood_malloc_fail=1;assert(!bitmap_flood(d,0,0,0,0x777777,1,0,0,0));flood_malloc_fail=0;
-  assert(bitmap_index(&bitmaps[bi(b)],0,0)==7);
+  assert(bitmap_index(&BITMAP(bi(b)),0,0)==7);
   bitmap_origin(d,1,1,3,4);
   assert(bitmap_flood(d,0,-3,-4,0x777777,1,0,0,0));
-  assert(!bitmap_index(&bitmaps[bi(b)],0,0));bitmap_origin(d,1,1,0,0);
+  assert(!bitmap_index(&BITMAP(bi(b)),0,0));bitmap_origin(d,1,1,0,0);
   assert(bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0));
  }
  /* Screen capture is fully validated before emitting a single fill span. */
@@ -1338,7 +1338,7 @@ int main(int argc,char**argv){
  {struct poly_point square[4]={{2,2},{6,2},{6,6},{2,6}};
   int rop,src,dst,xx,yy;
   for(rop=1;rop<=16;rop++)for(src=0;src<16;src++)for(dst=0;dst<16;dst++){
-   for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,dst);
+   for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,dst);
    bitmap_rop2(d,rop);bitmap_moveto(d,8,9);
    assert(bitmap_polygon(d,square,4,src*0x111111UL,1,src*0x111111UL,0));
    assert(memory[di(d)].curx==8&&memory[di(d)].cury==9);
@@ -1347,19 +1347,19 @@ int main(int argc,char**argv){
     if(xx>=2&&xx<=6&&yy>=2&&yy<=6){
      expected=0;for(bit=0;bit<4;bit++)expected|=(((rop-1)>>((((src>>bit)&1)<<1)|((dst>>bit)&1)))&1)<<bit;
     }
-    assert(bitmap_index(&bitmaps[bi(b)],xx,yy)==expected);
+    assert(bitmap_index(&BITMAP(bi(b)),xx,yy)==expected);
    }
   }
   {struct poly_point oval[3]={{2,2},{7,7},{5,5}};
    for(rop=1;rop<=16;rop++){
-    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,10);
+    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,10);
     bitmap_rop2(d,rop);assert(bitmap_polygon(d,oval,0,0xffffff,1,0x555555,0));
     for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++){
      int dx=xx-4,dy=yy-4,inside=dx*dx+dy*dy<=6,edge=inside&&
       ((dx-1)*(dx-1)+dy*dy>6||(dx+1)*(dx+1)+dy*dy>6||dx*dx+(dy-1)*(dy-1)>6||dx*dx+(dy+1)*(dy+1)>6);
      int expected=10,bit,source=edge?15:5;
      if(inside){expected=0;for(bit=0;bit<4;bit++)expected|=(((rop-1)>>((((source>>bit)&1)<<1)|((10>>bit)&1)))&1)<<bit;}
-     assert(bitmap_index(&bitmaps[bi(b)],xx,yy)==expected);
+     assert(bitmap_index(&BITMAP(bi(b)),xx,yy)==expected);
     }
    }
   }
@@ -1367,12 +1367,12 @@ int main(int argc,char**argv){
    * is unioned before all sixteen ROP2s, so crossings never cancel in XOR. */
   {struct poly_point wide[3]={{2,4},{7,4},{2,4}};
    for(rop=1;rop<=16;rop++){
-    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,10);
+    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,10);
     bitmap_rop2(d,rop);assert(bitmap_polygon(d,wide,-3,0xffffff,2,0x555555,0));
     for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++){
      int inside=xx>=1&&xx<=7&&yy>=3&&yy<=4,expected=10,bit;
      if(inside){expected=0;for(bit=0;bit<4;bit++)expected|=(((rop-1)>>((1<<1)|((10>>bit)&1)))&1)<<bit;}
-     assert(bitmap_index(&bitmaps[bi(b)],xx,yy)==expected);
+     assert(bitmap_index(&BITMAP(bi(b)),xx,yy)==expected);
     }
    }
   }
@@ -1380,36 +1380,36 @@ int main(int argc,char**argv){
    * Each ring/interior destination is updated exactly once. */
   {struct poly_point frame[3]={{1,1},{9,9},{0,0}};
    for(rop=1;rop<=16;rop++){
-    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,10);
+    for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,10);
     bitmap_rop2(d,rop);assert(bitmap_polygon(d,frame,0,0xffffff,2,0x555555,0));
     for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++){
      int inside=xx>=1&&xx<9&&yy>=1&&yy<9;
      int edge=inside&&(xx<3||xx>=7||yy<3||yy>=7);
      int expected=10,bit,source=edge?15:5;
      if(inside){expected=0;for(bit=0;bit<4;bit++)expected|=(((rop-1)>>((((source>>bit)&1)<<1)|((10>>bit)&1)))&1)<<bit;}
-     assert(bitmap_index(&bitmaps[bi(b)],xx,yy)==expected);
+     assert(bitmap_index(&BITMAP(bi(b)),xx,yy)==expected);
     }
    }
   }
   bitmap_rop2(d,13);
-  for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&bitmaps[bi(b)],xx,yy,0);
+  for(yy=0;yy<10;yy++)for(xx=0;xx<10;xx++)bitmap_put(&BITMAP(bi(b)),xx,yy,0);
  }
  bitmap_moveto(d,0,0);assert(bitmap_lineto(d,5,5,0xffffff,0,1,0));
- for(k=0;k<5;k++)assert(bitmap_index(&bitmaps[bi(b)],k,k)==15);
- assert(!bitmap_index(&bitmaps[bi(b)],5,5));
+ for(k=0;k<5;k++)assert(bitmap_index(&BITMAP(bi(b)),k,k)==15);
+ assert(!bitmap_index(&BITMAP(bi(b)),5,5));
  assert(bitmap_moveto(d,-5,10)==0x00050005UL);assert(bitmap_lineto(d,5,10,0xffffff,0,1,0));
- for(k=0;k<5;k++)assert(bitmap_index(&bitmaps[bi(b)],k,10)==15);assert(!bitmap_index(&bitmaps[bi(b)],5,10));
+ for(k=0;k<5;k++)assert(bitmap_index(&BITMAP(bi(b)),k,10)==15);assert(!bitmap_index(&BITMAP(bi(b)),5,10));
  assert(!bitmap_lineto(d,20,20,0xffffff,1,1,0)&&memory[di(d)].curx==5);
  assert(bitmap_lineto(d,20,20,0,5,1,1));assert(memory[di(d)].curx==20);
  assert(bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0));bitmap_rop2(d,7);
  assert(bitmap_rectangle(d,1,1,5,5,0xffffff,0,1,0,0x555555,0,0));
  for(y=0;y<6;y++)for(x=0;x<6;x++){
   int expect=x<1||x>=5||y<1||y>=5?0:x==1||x==4||y==1||y==4?15:5;
-  assert(bitmap_index(&bitmaps[bi(b)],x,y)==expect);
+  assert(bitmap_index(&BITMAP(bi(b)),x,y)==expect);
  }
  assert(bitmap_rectangle(d,-8,-8,-1,-1,0,0,1,0,0,0,0));
  assert(!bitmap_rectangle(d,1,1,5,5,0,1,1,0,0,0,0));
- assert(bitmap_index(&bitmaps[bi(b)],1,1)==15);
+ assert(bitmap_index(&BITMAP(bi(b)),1,1)==15);
  assert(bitmap_savedc(d));bitmap_moveto(d,29,30);assert(bitmap_restoredc(d,-1));assert(memory[di(d)].curx==20);
  bitmap_shutdown();clean();
  /* Colored one-bit resources preserve RGB instead of text/background expansion. */
@@ -1430,7 +1430,7 @@ int main(int argc,char**argv){
   assert(blit(d,0,0,0,0,71,96,0x00cc0020));
   for(y=0;y<96;y++)for(x=0;x<71;x++){
    int index=k==2?0:pattern(x,y),stored=index;
-   assert(bitmap_index(&bitmaps[bi(b)],x,y)==stored);
+   assert(bitmap_index(&BITMAP(bi(b)),x,y)==stored);
    assert(surface[y*100+x]==(index?second:first));
   }
  }
@@ -1449,8 +1449,8 @@ int main(int argc,char**argv){
    int j,count=parsed.width-x;if(count>32)count=32;
    assert(dib_read_indices(&parsed,read_bitmap,&rr,x,y,indices,count));
    for(j=0;j<count;j++){
-    int index=indices[j];assert(bitmap_index(&bitmaps[bi(b)],x+j,y)==(index^reverse));
-    if(!mono)assert(!memcmp(&bitmaps[bi(b)].palette[index],&parsed.palette[index],sizeof(struct dib_rgb)));
+    int index=indices[j];assert(bitmap_index(&BITMAP(bi(b)),x+j,y)==(index^reverse));
+    if(!mono)assert(!memcmp(&BITMAP(bi(b)).palette[index],&parsed.palette[index],sizeof(struct dib_rgb)));
    }
   }
  }
@@ -1458,7 +1458,7 @@ int main(int argc,char**argv){
  bitmap_shutdown();b=bitmap_create(20,30,1,4,0,0);assert(b);
  args[2]=b;args[1]=209;args[0]=254;assert(g_SetBitmapDimension(0,0)==0);
  args[1]=17;args[0]=19;assert(g_SetBitmapDimension(0,0)==((u32)254<<16|209));
- assert(bitmaps[bi(b)].w==20&&bitmaps[bi(b)].h==30);
+ assert(BITMAP(bi(b)).w==20&&BITMAP(bi(b)).h==30);
  args[2]=0xffff;assert(!g_SetBitmapDimension(0,0));
  args[3]=0x031e;args[2]=2;args[1]=9;args[0]=7;assert(g_GetObject(0,0)==2);
  bitmap_shutdown();clean();printf("bitmap glue: %d mono bits/padding plus color, cleanup, selection, clipping and GetObject far-write checks passed\n",checks);
@@ -1467,7 +1467,7 @@ int main(int argc,char**argv){
 """
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc','-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc', *(['-DW16_LAZY_BITMAPS'] if os.environ.get('W16_LAZY_BITMAPS') == '1' else []),'-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
  args=[str(p/'t')]
  if 'SOL_EXE' in os.environ:
   data=Path(os.environ['SOL_EXE']).read_bytes()
