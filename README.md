@@ -127,15 +127,19 @@ A result on one display is not a claim about the others. Physical Tandy coverage
 
 ## Running the Windows 3.1 Minesweeper on an 8086-class guest
 
-Unlike the Windows 3.0 examples, this game's original code contains instructions introduced after the 8088. On the build host, install NASM's `ndisasm` on your PATH and run:
+Unlike the Windows 3.0 examples, this game's original code contains instructions introduced after the 8088. On the build host, put NASM 2.16's `ndisasm` on your PATH and run:
 
 ```sh
 python3 tools/winmine8088.py /path/to/original/WINMINE.EXE /tmp/mine8086.exe
 ```
 
-The output path must not already exist. Copy that private output into your ELKS guest, start the patched VGA Nano-X server and run `w16 /path/to/mine8086.exe`. Use a writable working directory if you want settings saved to `winmine.ini`. No Microsoft executable is distributed here. The transformer targets a specific two-segment layout, not arbitrary Windows programs.
+The output path must not already exist. Copy that private output into your ELKS guest, start the patched VGA Nano-X server and run `w16 /path/to/mine8086.exe`. Use a writable working directory if you want settings saved to `winmine.ini`. No Microsoft executable is distributed here. The transformer supports the known Windows 3.1 and retail Entertainment Pack 1 two-segment layouts, not arbitrary Windows programs.
 
-The converted game has run on ELKS in DOSBox-X's 8086 CPU mode. Mouse input revealed numbered squares and placed flags; the Game menu switched to an Intermediate board. This does not establish physical 8088 compatibility, original clock speed, or complete coverage of every game path. The legacy sound service reports no voices. The compact build retains API call tracing (`-t`) and error messages but omits detailed verbose logging and the allocation census to fit its two code segments.
+The retail Entertainment Pack 1 edition completed an 8×8 Beginner game and showed its new 48-second record in Best Times under real-mode ELKS on DOSBox-X in 8086 CPU mode. A separate run revealed tiles and returned cleanly through Game → Exit.
+
+[![Minesweeper Beginner Best Times in real-mode ELKS](docs/screenshots/wep-winmine-real-mode-vga-best-time.png)](docs/screenshots/wep-winmine-real-mode-vga-best-time.png)
+
+The earlier Windows 3.1 layout was tested separately. Mouse input revealed numbered squares and placed flags; the Game menu switched to an Intermediate board. This does not establish physical 8088 compatibility, original clock speed, or complete coverage of every game path. The legacy sound service reports no voices. The compact build retains API call tracing (`-t`) and error messages but omits detailed verbose logging and the allocation census to fit its two code segments.
 
 ## Solitaire on experimental VGA
 

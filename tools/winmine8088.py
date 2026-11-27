@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Experimental private-copy WINMINE 8088 relayout, not a general NE converter.
 
-All 455 statically identified 186 instructions are lowered. Direct branches,
-NE entries/relocations, the known CS data slot and three CRT code pointers are
+Identified 186-only instructions are lowered in two known layouts. Direct branches,
+NE entries/relocations, any recognized CS data slot and CRT code pointers are
 remapped. Unknown indirect code pointers, interrupt timing and actual gameplay
 are NOT proved by this transformation. Use only for controlled runtime tests.
 No original executable bytes are embedded; input must be supplied privately.
@@ -31,13 +31,17 @@ class Instruction:
     target: int = 0
 
 
-def decode(code):
+def decode(code, pack1=False):
     result = []
     # Preserve the previously mapped opaque zero spans without treating them
     # as executable instructions or claiming they cannot be indirectly reached.
     gaps = [(0, 0x10), (0x255b, 0x2560), (0x2561, 0x2563),
             (0x27c3, 0x27c4), (0x29df, 0x29e0), (0x2a39, 0x2a3a),
             (0x2ab7, 0x2ab8), (0x2abb, 0x2abc)]
+    if pack1:
+        gaps = [(0, 0x10), (0x1937, 0x1938), (0x207b, 0x207c),
+                (0x2502, 0x2510), (0x2721, 0x2722), (0x292d, 0x292e),
+                (0x2987, 0x2988), (0x2a05, 0x2a06), (0x2a09, 0x2a0a)]
     spans, a = [], 0
     for begin, end in gaps:
         if a < begin:
@@ -47,7 +51,7 @@ def decode(code):
     spans.append((a, len(code), False))
     for a, b, opaque in spans:
         if opaque:
-            if a != 0x2561 and any(code[a:b]):
+            if (pack1 or a != 0x2561) and any(code[a:b]):
                 raise ValueError('opaque gap no longer zero-filled')
             for pos in range(a, b):
                 result.append(Instruction(pos, code[pos:pos+1], 'data'))
@@ -210,16 +214,38 @@ def rewrite_relocs(code, old_code, rows, byte_map, mapping):
 
 
 def transform(data):
-    old_code, _ = segment(data)
-    insns = decode(old_code)
+    if data[:2] != b'MZ':
+        raise ValueError('not an MZ image')
+    ne = struct.unpack_from('<I', data, 60)[0]
+    if data[ne:ne+2] != b'NE':
+        raise ValueError('not an NE image')
+    table = ne + word(data, ne+0x22)
+    pack1 = word(data, ne+0x14) == 0x2511
+    if pack1:
+        # Only the retail Pack 1 layout: its movable data has no fixups.
+        expected = ((0x62, 0x2b1e, 0x1d50, 0x2b1e), (0x346, 0x08fa, 0x0c51, 0x08fa))
+        if (len(data), ne, word(data, ne+0x16), word(data, ne+0x1c),
+                word(data, ne+0x32)) != (31248, 1024, 1, 2, 4) or tuple(
+                    struct.unpack_from('<4H', data, table + i*8) for i in range(2)
+                ) != expected:
+            raise ValueError('not the supported retail Pack 1 layout')
+        sector, length, _, _ = expected[0]
+        start = sector * 16
+        if word(data, start + length) != 96:
+            raise ValueError('unexpected retail Pack 1 relocation count')
+        old_code = data[start:start+length]
+    else:
+        old_code, _ = segment(data)
+    insns = decode(old_code, pack1)
     mapping, literals, size = layout(insns)
     code, byte_map, cs_refs = emit(insns, mapping, literals)
-    if cs_refs != 6:
-        raise ValueError('expected six known CS references')
-    ne = struct.unpack_from('<I', data, 60)[0]
-    table = ne + word(data, ne+0x22)
+    if cs_refs != (0 if pack1 else 6):
+        raise ValueError('unexpected code segment reference count')
+    if pack1 and (len(literals), sum(i.kind == 'shift' for i in insns),
+                  sum(i.kind == 'imul' for i in insns)) != (421, 46, 1):
+        raise ValueError('unexpected retail Pack 1 instruction layout (use NASM 2.16)')
     result = bytearray(data)
-    for segno in (1, 2):
+    for segno in ((1,) if pack1 else (1, 2)):
         entry = table + (segno-1)*8
         start = word(data, entry) << 4
         length = word(data, entry+2)
