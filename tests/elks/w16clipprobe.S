@@ -35,6 +35,12 @@
   arg \y
   win 7
   need \expected,\error
+  movw %dx,%ax
+  .if \expected == 0xffff
+    need 0x00ff,\error
+  .else
+    need 0,\error
+  .endif
 .endm
 .macro rectarg
   pushw dc
@@ -67,6 +73,14 @@
   rectarg
   win 3 /* GetClipBox */
   need 3,6
+  movw rect,%ax
+  need 0,21
+  movw rect+2,%ax
+  need 0,22
+  movw rect+4,%ax
+  need 640,23
+  movw rect+6,%ax
+  need 480,24
   movw $120,rect
   movw $120,rect+2
   movw $135,rect+4
@@ -91,6 +105,11 @@
   rectarg
   win 3
   need 1,11
+  movw rect,%ax
+  orw rect+2,%ax
+  orw rect+4,%ax
+  orw rect+6,%ax
+  need 0,25
   call black_brush
   fill 0x00f0 /* empty clip cannot change anything */
   color 110,110,0xffff,12
