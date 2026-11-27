@@ -95,7 +95,11 @@
 #define R2_WHITE        16
 
 #define CLASS_MDICLIENT (-2)
+#if W16_RM_LARGE_WINDOWS
+#define MAXWIN   40             /* applications with one child window per card */
+#else
 #define MAXWIN   32
+#endif
 #define MAXCLASS 8
 #define MAXDC    6
 
