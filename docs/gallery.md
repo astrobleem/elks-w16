@@ -27,7 +27,7 @@ The placed cross piece was empty before starting flow. Liquid entered it from be
 | Game | Capture |
 | :--- | :--- |
 | Taipei | [Board after removing a pair](screenshots/wep-taipei-pair-removed-qemu.png) |
-| Pegged | [Board after a jump](screenshots/wep-pegged-jump-qemu.png) · [Win dialog in real mode](screenshots/wep-pegged-real-mode-vga-win.png) |
+| Pegged | [Board after a jump](screenshots/wep-pegged-jump-qemu.png) · [Corrected drag in real mode](screenshots/wep-pegged-real-mode-vga-drag.png) · [Win dialog](screenshots/wep-pegged-real-mode-vga-win.png) |
 | WinMine | [Flag and revealed cells](screenshots/wep-winmine-flag-reveal-qemu.png) |
 | TicTactics | [Board after a move](screenshots/wep-tictactics-move-qemu.png) |
 | TetraVex | [Numbered puzzle tiles](screenshots/wep-tetravex-qemu.png) |

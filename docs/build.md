@@ -490,9 +490,18 @@ in the same run.
 [Starting board](screenshots/wep-pegged-real-mode-vga-start.png) ·
 [Solved board](screenshots/wep-pegged-real-mode-vga-solved.png) ·
 [Win dialog](screenshots/wep-pegged-real-mode-vga-win.png).
-One recording showed a visually blank hole that still held a playable
-peg. The next legal jump worked; the source of the redraw discrepancy
-has not been verified.
+The original Pack 1 game has a redraw bug: after a drop it calls
+`ReleaseDC` before the `BitBlt` that copies the new peg into its
+off-screen board. That copy fails, and another drag can paint over the
+still-playable peg. The optional host-side development helper
+`tools/pegged-dc-fix.py ORIGINAL COPY` moves the release after the
+copy for the verified edition. It creates a separate EXE and refuses
+to overwrite any file. There is no W16 redraw workaround and the game
+does not need Python to run.
+
+The corrected copy retained all three pegs after the third jump, won
+the puzzle after five jumps, and exited with code 0 on the same 8086
+guest. [Corrected third jump](screenshots/wep-pegged-real-mode-vga-drag.png).
 The rasterizer supports solid cosmetic arcs on screen and selected
 bitmaps, using the selected pen without filling the interior. This is
 a functional emulator result, not a physical 8088 timing test.
