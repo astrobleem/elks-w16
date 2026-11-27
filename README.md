@@ -82,7 +82,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** TriPeaks cleared all 28 tableau cards and dealt a second hand on an emulated 8088. A separate run accepted the exit penalty and exited cleanly. [Last card](docs/screenshots/wep-tripeaks-real-mode-vga-last-card.png) · [Second deal](docs/screenshots/wep-tripeaks-real-mode-vga-next-deal.png) · [Quit confirmation](docs/screenshots/wep-tripeaks-real-mode-vga-quit.png) · [Window and heap settings](docs/build.md#tripeaks-on-real-mode-vga).
 
-**Real-mode VGA:** Golf played a queen, backed up the move, drew from stock, opened Game Records and About, and exited cleanly on an emulated 8088. [Record columns](docs/screenshots/wep-golf-real-mode-vga-records.png) · [About](docs/screenshots/wep-golf-real-mode-vga-about.png) · [Build settings](docs/build.md#golf-on-real-mode-vga).
+**Real-mode VGA:** Golf played an entire hand to an empty stock and no legal move on an emulated 8088. A separate run verified undo, Game Records, About and a clean exit. [Finished hand](docs/screenshots/wep-golf-real-mode-vga-full-hand.png) · [Game Records](docs/screenshots/wep-golf-real-mode-vga-records.png) · [About](docs/screenshots/wep-golf-real-mode-vga-about.png) · [Build settings](docs/build.md#golf-on-real-mode-vga).
 
 ### Win16 API binding coverage
 

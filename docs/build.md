@@ -444,6 +444,10 @@ credits, and Game → Exit returned code 0.
 
 [Game Records](screenshots/wep-golf-real-mode-vga-records.png) ·
 [About Golf](screenshots/wep-golf-real-mode-vga-about.png).
-A full hand and physical timing have not been verified. The callback
+
+A separate mouse replay removed 17 of the 35 tableau cards and drew all
+16 stock cards. The final waste was 9♣, with neither an 8 nor a 10
+exposed to play. [Finished hand](screenshots/wep-golf-real-mode-vga-full-hand.png).
+This is functional coverage, not a physical 8088 timing test. The callback
 support is for resident Win16 procedures and supported built-in
 control defaults, not an implementation of all Win16 control behavior.
