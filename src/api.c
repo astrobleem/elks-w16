@@ -66,6 +66,7 @@ u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 g_GetBkColor(u16,u16);
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
+u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
@@ -303,6 +304,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  48, W16_RO_STRING("CreateBitmap"),     12, 0, H(g_CreateBitmap) },
     { G,  53, W16_RO_STRING("CreateDC"),         16, 0, H(g_CreateDC) },
     { G,  57, W16_RO_STRING("CreateFontIndirect"), 4, 0, H(g_CreateFontIndirect) },
+    { G,  50, W16_RO_STRING("CreateBrushIndirect"), 4, 0, H(g_CreateBrushIndirect) },
     { G,  60, W16_RO_STRING("CreatePatternBrush"), 2, 0, H(g_CreatePatternBrush) },
     { G,  61, W16_RO_STRING("CreatePen"),         8, 0, H(g_CreatePen) },
     { G,  66, W16_RO_STRING("CreateSolidBrush"),  4, 0, H(g_CreateSolidBrush) },

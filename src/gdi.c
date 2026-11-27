@@ -846,18 +846,39 @@ u32 g_CreateBitmap(u16 ss,u16 ap)
 u32 g_GetBitmapBits(u16 ss,u16 ap){return bitmap_bits(AW(8),AL(4),AW(2),AW(0),0);}
 u32 g_SetBitmapBits(u16 ss,u16 ap){return bitmap_bits(AW(8),AL(4),AW(2),AW(0),1);}
 
-/* CreatePatternBrush copies source rows, independent of the bitmap lifetime. */
-u32 g_CreatePatternBrush(u16 ss,u16 ap)
+/* CreatePatternBrush copies source rows independently of the bitmap lifetime. */
+static u16 create_pattern_brush(u16 bitmap)
 {
  int i,type;u16 h;
  for(i=0;i<MAXBMP&&bmps[i].used;i++);
  if(i==MAXBMP)return 0;
- type=bitmap_pattern(AW(0),&bmps[i].w,&bmps[i].h,bmps[i].rows,bmps[i].colors);
+ type=bitmap_pattern(bitmap,&bmps[i].w,&bmps[i].h,bmps[i].rows,bmps[i].colors);
  if(!type)return 0;
  bmps[i].mono=type==1;
  h=obj_new(OBJ_BRUSH,0x808080ul,BS_PATTERN,(u16)i);
  if(h)bmps[i].used=1;
  return h;
+}
+
+u32 g_CreatePatternBrush(u16 ss,u16 ap)
+{ return create_pattern_brush(AW(0)); }
+
+/* Win16 LOGBRUSH is eight packed bytes. Hatch and DIB pattern modes
+ * remain unsupported; don't silently replace them with a solid brush. */
+u32 g_CreateBrushIndirect(u16 ss,u16 ap)
+{
+    u16 off,seg,style,h;
+    if(ap>0xfffcu)return 0;
+    off=AW(0);seg=AW(2);
+    if(!(off||seg)||(u32)off+8>0x10000UL||
+       ((u32)seg<<4)+off+8>0x100000UL)return 0;
+    style=rd16(seg,off);
+    if(style==0)return obj_new(OBJ_BRUSH,rd32(seg,off+2),0,0);
+    if(style==BS_PATTERN)return create_pattern_brush(rd16(seg,off+6));
+    if(style!=1)return 0;
+    h=obj_new(OBJ_BRUSH,0,1,0);
+    if(h)obj_get(h)->null=1;
+    return h;
 }
 
 /* PatBlt(hDC, X, Y, nWidth, nHeight, dwRop): fill with the brush, invert, blacken or whiten */
