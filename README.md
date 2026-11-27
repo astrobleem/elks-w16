@@ -76,7 +76,7 @@ The original game binaries were supplied separately and are not included. These 
 
 See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actual runs. These results do not establish that W16 starts under the ELKS protected-mode kernel on a physical CompuADD.
 
-**Real-mode VGA:** FreeCell opened the original deal #14185, showed the selected-card highlight, moved 10♣ to a free cell, and auto-promoted A♥ (Cards Left: 51). [Clean redraw capture](docs/screenshots/wep-freecell-real-mode-vga-move.png) · [Build settings](docs/build.md#freecell-on-real-mode-vga).
+**Real-mode VGA:** FreeCell opened the original deal #14185, showed the selected-card highlight, moved 10♣ to a free cell, and auto-promoted A♥ (Cards Left: 51). [Clean redraw capture](docs/screenshots/wep-freecell-real-mode-vga-move.png) · [Statistics after reboot](docs/screenshots/wep-freecell-real-mode-vga-stats.png) · [Build settings](docs/build.md#freecell-on-real-mode-vga).
 
 ### Win16 API binding coverage
 

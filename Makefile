@@ -45,6 +45,7 @@ test: host samples
 	python3 tests/editcontroltest.py
 	python3 tests/filelisttest.py
 	python3 tests/textlayouttest.py
+	python3 tests/statictexttest.py
 	python3 tests/rasterfonttest.py
 	python3 tests/nearbudgettest.py
 	python3 tests/bitmaptest.py

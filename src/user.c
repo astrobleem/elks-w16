@@ -2806,7 +2806,7 @@ static void paint_control(struct wnd *w)
         drawtxt = (const char *)w->extra;
         n = strlen(drawtxt);
     }
-    if (n)
+    if (n && w->ctl!=CTL_STATIC)
         gdi_text_size(drawtxt, n, &tw, &th, &tb);
     if (w->style & WS_DISABLED)
         black = dark;
@@ -2838,34 +2838,7 @@ static void paint_control(struct wnd *w)
             break;
         }
         gdi_fg(black);
-        if (tw > w->w && kind <= 2) {           /* SS_LEFT/CENTER/RIGHT wrap at spaces, like Windows */
-            int st = 0, row = 0;
-            while (st < n && (row + 1) * font_h <= w->h + font_h / 2) {
-                int end = n, brk = -1, j;
-                GR_SIZE lw;
-                for (j = st; j <= n; j++) {
-                    if (j < n && drawtxt[j] != ' ')
-                        continue;
-                    gdi_text_size(drawtxt + st, j - st, &lw, &th, &tb);
-                    if (lw > w->w && brk >= 0)
-                        break;
-                    brk = j;
-                    if (lw > w->w)
-                        break;
-                }
-                end = brk > st ? brk : n;
-                gdi_text_size(drawtxt + st, end - st, &lw, &th, &tb);
-                x = kind == 1 ? (w->w - lw) / 2 : kind == 2 ? w->w - lw : 0;
-                GrText(f, gc, x < 0 ? 0 : x, row * font_h, drawtxt + st, end - st, GR_TFASCII | GR_TFTOP);
-                for (st = end; st < n && drawtxt[st] == ' '; st++)
-                    ;
-                row++;
-            }
-            break;
-        }
-        x = kind == 1 ? (w->w - tw) / 2 : kind == 2 ? w->w - tw : 0;
-        if (n)
-            GrText(f, gc, x < 0 ? 0 : x, 0, drawtxt, n, GR_TFASCII | GR_TFTOP);
+        if (n)gdi_static_text(w,drawtxt,n,kind);
         break;
     case CTL_BUTTON:
         if (kind == BS_GROUPBOX) {

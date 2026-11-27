@@ -344,6 +344,11 @@ VGA guest replayed the same deal, highlight, move and clean exit with the
 unmodified game and CARDS.DLL, and a locally converted 8086-safe WEPUTIL.DLL.
 Neither run is a physical Tandy or Tandy video-mode result.
 
+A longer 8086-class run also moved 3♣ onto 4♦ and then 2♦ onto 3♣,
+without visible redraw trails. After exiting a fresh game as a loss, an
+emulator reboot retained the saved count. The Statistics dialog showed zero
+losses this session and one total loss. [Statistics capture](screenshots/wep-freecell-real-mode-vga-stats.png).
+
 The resource bitmap profile caches source rows and can retain small card
 graphics with different palettes without duplicating all their decoded
 pixels. The region profile keeps screen-to-bitmap readback independent
