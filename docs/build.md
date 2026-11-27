@@ -370,14 +370,16 @@ w16 -l WEPUTIL=weputil.dll pipe.exe
 The original Best of Windows Entertainment Pack PIPE.EXE ran under stock
 real-mode ELKS in DOSBox-X's 8086 CPU mode, with 640 KiB and VGA. This run
 used a locally converted 8086-safe WEPUTIL.DLL. The board and pipe queue
-drew, and liquid flowed through a placed elbow. A longer mouse replay
-connected 18 pieces and filled the distance indicator at a score of 1,000.
-The board did not advance during the observed cleanup; Game → Exit still
-returned code 0. This functional replay used increased emulator cycles,
-not 8088 hardware timing.
-[Flow capture](screenshots/wep-pipe-dream-real-mode-vga-flow.png).
-The 30-control Hall of Fame dialog is not supported yet. Neither a full
-round nor physical Tandy display or timing has been verified.
+drew, and liquid flowed through an 18-piece run on the ordinary build.
+A longer mouse replay using an API-trace-only build carried liquid through
+29 connected pieces with three scraps and cleared the Level 1 distance
+requirement. Once flow ended, clicking inside the board advanced to
+Level 2 with the carried score of 1,950. Game → Exit returned code 0.
+[Level 1 route](screenshots/wep-pipe-dream-real-mode-vga-flow.png) ·
+[Level 2 board](screenshots/wep-pipe-dream-real-mode-vga-level2.png).
+The next-level prompt is not reliably legible, and the 30-control Hall of
+Fame dialog is not supported. The functional replay ran at increased
+emulator cycles. This is not a physical 8088 timing or Tandy video test.
 
 The tall atlas uses bounded far memory. The bitmap profile adds indexed
 memory-DC AND/OR operations for sprite masks. The clip profile implements

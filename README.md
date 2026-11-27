@@ -78,7 +78,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** FreeCell opened the original deal #14185, showed the selected-card highlight, moved 10♣ to a free cell, and auto-promoted A♥ (Cards Left: 51). [Clean redraw capture](docs/screenshots/wep-freecell-real-mode-vga-move.png) · [Statistics after reboot](docs/screenshots/wep-freecell-real-mode-vga-stats.png) · [Build settings](docs/build.md#freecell-on-real-mode-vga).
 
-**Real-mode VGA:** Pipe Dream drew the board and queue on an emulated 8088, carried liquid through 18 connected pipes, and exited with code 0. A second level has not been verified. [Flow capture](docs/screenshots/wep-pipe-dream-real-mode-vga-flow.png) · [Build settings and limits](docs/build.md#pipe-dream-on-real-mode-vga).
+**Real-mode VGA:** Pipe Dream drew the board and queue on an emulated 8088, carried liquid through 29 connected pipes, advanced to Level 2, and exited with code 0. [Flow capture](docs/screenshots/wep-pipe-dream-real-mode-vga-flow.png) · [Level 2 capture](docs/screenshots/wep-pipe-dream-real-mode-vga-level2.png) · [Build settings and limits](docs/build.md#pipe-dream-on-real-mode-vga).
 
 ### Win16 API binding coverage
 
