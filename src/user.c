@@ -2380,6 +2380,39 @@ u32 u_InvalidateRect(u16 ss, u16 ap)
     return 0;
 }
 
+/* The update region is currently a single bounding box. A complete
+ * validation clears it; an edge-covering validation can trim it. Leave the
+ * box intact for holes or corner cuts rather than losing dirty pixels. */
+static void validate_update(struct wnd *w,int l,int t,int r,int b)
+{
+    if (!w->invalid || l>=r || t>=b ||
+        l>=w->ur || r<=w->ul || t>=w->ub || b<=w->ut) return;
+    if (l<=w->ul && r>=w->ur) {
+        if (t<=w->ut) w->ut=b;
+        else if (b>=w->ub) w->ub=t;
+    } else if (t<=w->ut && b>=w->ub) {
+        if (l<=w->ul) w->ul=r;
+        else if (r>=w->ur) w->ur=l;
+    }
+    if (w->ul>=w->ur || w->ut>=w->ub) w->invalid=w->erase=0;
+}
+
+/* ValidateRect(hwnd, lpRect): a null RECT validates the whole client. */
+u32 u_ValidateRect(u16 ss, u16 ap)
+{
+    struct wnd *w;
+    u16 off,seg;
+    if (ap>0xfffau || !(w=win_get(AW(4)))) return 0;
+    off=AW(0);seg=AW(2);
+    if (!off && !seg) w->invalid=w->erase=0;
+    else {
+        if (!valid_coords(seg,off,8)) return 0;
+        validate_update(w,(i16)rd16(seg,off),(i16)rd16(seg,off+2),
+                        (i16)rd16(seg,off+4),(i16)rd16(seg,off+6));
+    }
+    return 1;
+}
+
 /* Resource images share genuine lockable native global storage until task
  * shutdown. Cache only resource identity and handle; DrawIcon takes a fresh
  * snapshot so application edits through LockResource remain visible. */
