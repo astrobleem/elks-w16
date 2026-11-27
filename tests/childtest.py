@@ -106,7 +106,7 @@ void GrSetFocus(unsigned w){nx_focus=w;}
 static u32 mdi_message(struct wnd*,u16,u16,u32);
 static int valid_coords(u16,u16,u16);
 u32 u_DefWindowProc(u16,u16);
-struct dc { int paint; struct wnd *w; };
+struct dc { int paint; struct wnd *w; unsigned wid; };
 static struct dc *dc_get(u16 h){(void)h;return NULL;}
 static struct wnd *dc_owner;static unsigned dc_created,dc_released;static int fail_dc;
 static u16 dc_create(struct wnd *w,int p){assert(p&&!dc_owner);if(fail_dc)return 0;dc_owner=w;dc_created++;return 0x440;}

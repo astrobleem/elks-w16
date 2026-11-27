@@ -128,7 +128,7 @@ void w16_launch_child(u16 seg)
  }
  args[0]=p->job.tail;
  /* p owns the path/tail for the whole task, including borrowed NE path. */
- w16_run(p->job.path,p->job.tail[0]?1:0,args,0,0,0);
+ w16_run(p->job.path,p->job.tail[0]?1:0,args,0,0,0,0);
  launch_reply(11);exit(1);
 }
 /* WinExec(LPCSTR command, UINT show): Pascal show, offset, segment. */

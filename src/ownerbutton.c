@@ -66,3 +66,26 @@ void owner_button_paint(struct wnd *w, u16 focused)
     drawing=0;
     dc_release(hdc);
 }
+
+/* Non-client coordinates use the frame drawable, including the border. */
+u32 u_GetWindowDC(u16 ss,u16 ap)
+{
+    u16 hwnd=AW(0),hdc;
+    struct wnd *w=win_get(hwnd);
+    struct dc *d;
+    if(hwnd&&hwnd!=DESKTOP_HWND&&!w)return 0;
+    hdc=dc_create(w,0);d=dc_get(hdc);
+    if(d&&w)d->wid=w->frame;
+    return hdc;
+}
+
+u32 u_FlashWindow(u16 ss,u16 ap)
+{
+    struct wnd *w=win_get(AW(2));
+    int prev;
+    if(!w)return 0;
+    prev=!w->flashed;
+    w->flashed=AW(0)?prev:0;
+    if(w->visible)GrClearArea(w->frame,0,0,w->w,w->h,1);
+    return prev;
+}

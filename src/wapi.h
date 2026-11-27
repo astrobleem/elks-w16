@@ -142,6 +142,7 @@ struct wnd {
     u16  iconlen;
     u16  hmenu;                 /* menu bar, or 0 */
     u8   readied;               /* test hook: ready file written after its first paint */
+    u8   flashed;              /* FlashWindow presentation state */
     u8   stdicon;               /* SS_ICON of a message box: 1 hand, 2 question, 3 exclamation, 4 asterisk */
 };
 
@@ -217,6 +218,9 @@ GR_COLOR  rgb_to_gr(u32 colorref);
 u32       brush_color(u16 hbrush, int *isnull);
 u16       dc_create(struct wnd *w, int paint);
 #if W16_RM_CLIP
+void win_region_shutdown(void);
+int win_region_delete(u16 h);
+int win_region_select(struct dc *d,u16 h);
 void dc_clip_retain(struct dcclip *clip);
 void dc_clip_drop(struct dcclip *clip);
 void dc_clip_bind(struct dc *d);

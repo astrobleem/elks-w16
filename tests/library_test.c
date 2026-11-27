@@ -7,6 +7,7 @@ static u16 session_task_count=1;
 u16 launch_tasks(void){return session_task_count;}
 extern int host_live,host_fail_after;
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
+u32 k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16),k_GetProcAddress(u16,u16);
 int main(int argc,char **argv)
 {
     struct ne_module app,dll;
@@ -60,6 +61,22 @@ int main(int argc,char **argv)
      wr16(args,0,2);assert(k_GetDriveType(args,0)==3);
      wr16(args,0,0);assert(!k_GetDriveType(args,0));wr16(args,0,3);assert(!k_GetDriveType(args,0));
      wr16(args,0,0xffff);assert(!k_GetDriveType(args,0)&&!k_GetDriveType(args,0xffff));
+     app.dependencies[0]=0;w16_aux=&dll;
+     wr16(args,0,32);wr16(args,2,args);fcopy_out(args,32,"DLLNAME.DLL",12);
+     assert(k_LoadLibrary(args,0)==2&&!dll.dynamic_refs);
+     dll.initialized=1;
+     assert(k_LoadLibrary(args,0)==dll.dgroup&&dll.dynamic_refs==1);
+     assert(k_LoadLibrary(args,0)==dll.dgroup&&dll.dynamic_refs==2);
+     fcopy_out(args,32,"X:\\DLLNAME.DLL",15);assert(k_LoadLibrary(args,0)==2&&dll.dynamic_refs==2);
+     wr16(args,4,dll.dgroup);wr16(args,2,0);wr16(args,0,1);
+     assert(k_GetProcAddress(args,0)==((u32)dll.seg[0].sel<<16));
+     wr16(args,0,3);assert(!k_GetProcAddress(args,0));
+     wr16(args,0,32);wr16(args,2,args);fcopy_out(args,32,"drawAlias",10);
+     assert(k_GetProcAddress(args,0)==((u32)dll.seg[0].sel<<16));
+     wr16(args,0,dll.dgroup);assert(!k_FreeLibrary(args,0)&&dll.dynamic_refs==1);
+     assert(!k_FreeLibrary(args,0)&&!dll.dynamic_refs&&dll.loaded);
+     assert(!k_FreeLibrary(args,0)&&!dll.dynamic_refs&&dll.loaded);
+     w16_aux=0;app.dependencies[0]=&dll;
      w16_mod=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0));seg_free(args);
     }
     assert(ne_bind_library(&app,0,&dll)==W16_EIMPORT);

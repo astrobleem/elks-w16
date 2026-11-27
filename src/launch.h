@@ -10,5 +10,5 @@ u32 launch_wait(u32 wait);
 void launch_finish(void);
 u16 launch_show(void);
 u16 launch_tasks(void);
-void w16_run(const char *path,int argc,char **argv,const char *dllpath,const char *dllname,int checkonly);
+void w16_run(const char *path,int argc,char **argv,const char *dllpath,const char *dllname,const char *auxpath,int checkonly);
 #endif

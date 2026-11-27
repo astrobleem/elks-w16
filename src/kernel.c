@@ -9,7 +9,7 @@
 #include "w16.h"
 #include "launch.h"
 
-struct ne_module *w16_mod;
+struct ne_module *w16_mod,*w16_aux;
 u16 w16_exit_code;
 int opt_strict_dos;
 static u16 dos_vectors[256 * 2 / 16];   /* virtual vectors set by the program: [n] off,seg for a few */
@@ -109,11 +109,11 @@ static int module_name_equal(const char *a,const char *b)
  }
  return !*a&&!*b;
 }
-u32 k_GetModuleHandle(u16 ss,u16 ap)
+static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
 {
- struct ne_module *m=w16_mod,*dll;char name[13],*dot;u16 seg,off,i;u8 c;
- if(ap>0xfffcu || !m || !m->loaded)return 0;
- off=AW(0);seg=AW(2);if(!off&&!seg)return m->dgroup;
+ struct ne_module *m=w16_mod,*dll;char name[13],*dot;u16 i;u8 c;
+ if(!m || !m->loaded)return 0;
+ if(!off&&!seg)return exe?m:0;
  for(i=0;i<sizeof(name);i++) {
   if((u32)off+i>0xffffUL || ((u32)seg<<4)+off+i>0xfffffUL)return 0;
   c=rd8(seg,off+i);if(c>='a'&&c<='z')c-=32;
@@ -128,12 +128,49 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
   *dot=0;
  }
  if(!name[0] || strlen(name)>8)return 0;
- if(module_name_equal(name,m->name))return m->dgroup;
+ if(w16_aux&&w16_aux->initialized&&module_name_equal(name,w16_aux->name))return w16_aux;
+ if(exe&&module_name_equal(name,m->name))return m;
  for(i=0;i<m->nmod;i++) {
   dll=m->dependencies[i];
-  if(dll && dll->loaded && (module_name_equal(name,m->modname[i]) || module_name_equal(name,dll->name)))return dll->dgroup;
+  if(dll && dll->loaded && (module_name_equal(name,m->modname[i]) || module_name_equal(name,dll->name)))return dll;
  }
  return 0;
+}
+u32 k_GetModuleHandle(u16 ss,u16 ap)
+{
+ struct ne_module *m=ap<=0xfffcu?module_from_name(AW(2),AW(0),1):0;
+ return m?m->dgroup:0;
+}
+u32 k_LoadLibrary(u16 ss,u16 ap)
+{
+ struct ne_module *m=ap<=0xfffcu?module_from_name(AW(2),AW(0),0):0;
+ if(!m||!m->initialized)return 2; /* no untrusted filename search from the guest */
+ if(m->dynamic_refs==0xffffu)return 8;
+ m->dynamic_refs++;
+ return m->dgroup;
+}
+u32 k_FreeLibrary(u16 ss,u16 ap)
+{
+ struct ne_module *m=ap<=0xfffeu?task_instance_module(AW(0)):0;
+ /* CLI-pinned DLL code remains resident until task teardown. */
+ if(m&&m->library&&m->dynamic_refs)m->dynamic_refs--;
+ return 0;
+}
+u32 k_GetProcAddress(u16 ss,u16 ap)
+{
+ struct ne_module *m=ap<=0xfffau?task_instance_module(AW(4)):0;
+ u16 off,seg,s,o,i;
+ char name[64];
+ if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
+ off=AW(0);seg=AW(2);
+ if(seg) {
+  for(i=0;i<sizeof(name);i++) {
+   if((u32)off+i>0xffffUL||((u32)seg<<4)+off+i>0xfffffUL)return 0;
+   if(!(name[i]=(char)rd8(seg,off+i)))break;
+  }
+  if(!i||i==sizeof(name))return 0;
+ }
+ return ne_export(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)m->seg[s-1].sel<<16)|o;
 }
 u32 k_GetNumTasks(u16 ss,u16 ap)
 {
@@ -269,6 +306,7 @@ struct ne_module *task_instance_module(u16 ds)
 {
     int i;
     if(w16_mod && w16_mod->dgroup==ds) return w16_mod;
+    if(w16_aux && w16_aux->loaded && w16_aux->dgroup==ds) return w16_aux;
     for(i=0;w16_mod && i<w16_mod->nmod;i++) {
         struct ne_module *m=w16_mod->dependencies[i];
         if(m && m->loaded && m->dgroup==ds) return m;

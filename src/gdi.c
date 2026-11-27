@@ -238,6 +238,9 @@ void gdi_shutdown(void)
     int i;
     bitmap_shutdown();
     palette_shutdown();
+#if W16_RM_CLIP
+    win_region_shutdown();
+#endif
     for (i = 0; i < MAXDC; i++) {
 #if W16_RM_CLIP
         if(dcs[i].used)dc_release(dcs[i].hdc);
@@ -429,6 +432,9 @@ u32 g_DeleteObject(u16 ss, u16 ap)
     u16 h = AW(0), i;
     struct gobj *o = obj_get(h);
     if(clipboard_owns_gdi(h))return 0;
+#if W16_RM_CLIP
+    {int r=win_region_delete(h);if(r>=0)return r;}
+#endif
     {int r=bitmap_delete(h);if(r>=0)return r;}
     if(palette_valid(h)){
         if(h==HSTOCK+2*15)return 1;
@@ -457,6 +463,9 @@ u32 g_SelectObject(u16 ss, u16 ap)
     u16 h = AW(0), prev;
     struct dc *d = dc_get(AW(2));
     struct gobj *o = obj_get(h);
+#if W16_RM_CLIP
+    if(h){int k=win_region_select(d,h);if(k>=0)return (u16)k;}
+#endif
     if (!d) return o?bitmap_object(AW(2),o->type,h):bitmap_select(AW(2),h);
     if (!o) return 0;
     switch (o->type) {

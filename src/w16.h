@@ -142,7 +142,8 @@ struct ne_module {
     u32  filesize;
     u32  nonres_off;
     u16  nonres_len;
-    u8   library, loaded;
+    u8   library, loaded, initialized;
+    u16  dynamic_refs;               /* LoadLibrary references to resident libraries */
     struct ne_module *dependencies[MAXMOD]; /* borrowed; caller owns their lifetime */
     /* header fields */
     u16  ent_off, ent_len, flags, autodata, heap, stack, ip, cs, sp, ss;
@@ -298,7 +299,7 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #define FSEG(f) ((u16)((u32)(f) >> 16))
 #endif
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
-extern struct ne_module *w16_mod;
+extern struct ne_module *w16_mod, *w16_aux;
 struct ne_module *task_instance_module(u16 instance);
 extern u16 w16_app_ss, w16_app_sp, w16_ldr_sp;
 extern u16 w16_ret_bx, w16_ret_cx, w16_ret_es;

@@ -213,13 +213,13 @@ void W16_CDECL w16_thunk_done(void);
 
 static void usage(void)
 {
-    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-l MODULE=DLL] PROGRAM.EXE [ARGS...]\n", stderr);
+    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-l MODULE=DLL] [-L AUX.DLL] PROGRAM.EXE [ARGS...]\n", stderr);
     exit(2);
 }
 
 int main(int argc, char **argv)
 {
-    const char *dllpath=0;
+    const char *dllpath=0,*auxpath=0;
     char dllname[9];
     int i,e,checkonly=0,tasks=0;
     const char *path;
@@ -231,6 +231,7 @@ int main(int argc, char **argv)
         char *o = argv[i] + 1;
         if (!strcmp(o, "d") && i + 1 < argc) { strncpy(opt_dump, argv[++i], sizeof(opt_dump) - 1); continue; }
         if (!strcmp(o, "q") && i + 1 < argc) { opt_quit_s = atoi(argv[++i]); continue; }
+        if (!strcmp(o,"L") && !auxpath && i+1<argc) { auxpath=argv[++i]; continue; }
         if (!strcmp(o,"l") && i+1<argc) {
             const char *arg=argv[++i], *eq=strchr(arg,'=');
             unsigned j,n=eq?(unsigned)(eq-arg):0;
@@ -264,13 +265,13 @@ int main(int argc, char **argv)
         e=launch_prepare(task_image_sp());
         if(e){wlog("w16: %s rejected: %s\n",path,ne_errstr(e));launch_finish();exit(e);}
     }
-    w16_run(path,argc-i-1,argv+i+1,dllpath,dllname,checkonly);
+    w16_run(path,argc-i-1,argv+i+1,dllpath,dllname,auxpath,checkonly);
     return 1;
 }
 
-void w16_run(const char *path,int argc,char **argv,const char *dllpath,const char *dllname,int checkonly)
+void w16_run(const char *path,int argc,char **argv,const char *dllpath,const char *dllname,const char *auxpath,int checkonly)
 {
-    static struct ne_module m,dll;
+    static struct ne_module m,dll,aux;
     int dllindex=-1,e,graphics_open=0;
     u16 regs[13],code;
     w16_t0=now_ms();
@@ -282,7 +283,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         wlog("w16: another w16 process shares this program's code segment; run one Win16 program at a time\n");
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
-    dll.fd=-1;
+    dll.fd=aux.fd=-1;
     e = ne_open(&m, path);
 #ifdef W16_STARTUP_TRACE
     wlog("w16: NE header %d; GrOpen next\n", e);
@@ -317,12 +318,19 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         if(!e) e=ne_load(&dll);
         if(!e) e=ne_bind_library(&m,dllindex,&dll);
     }
+    if (!e && auxpath) {
+        e=ne_open_library(&aux,auxpath);
+        if(!e && (!strcmp(aux.name,m.name) || (dllpath&&!strcmp(aux.name,dll.name))))
+            e=W16_EIMPORT;
+        if(!e) e=ne_check_imports(&aux);
+        if(!e) e=ne_load(&aux);
+    }
     if (!e) e = ne_check_imports(&m);
     if (!e) e = ne_load(&m);
     if (!e) e = task_setup(&m,path,argc,argv);
     if (e) {
         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&aux); ne_free(&dll);
         if (graphics_open) GrClose();
         w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
@@ -331,7 +339,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     wlog("w16: %s loaded: %u segments, %lu bytes, %u fixups (%u import references), DGROUP %04x (%u bytes)\n",
          path, m.nseg, (unsigned long)m.total_bytes, m.nreloc, m.nimport, m.dgroup, m.dgroup_size);
     if (checkonly) {
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&aux); ne_free(&dll);
         w16_thunk_done();
         wlog("w16: check only (-n): all segments freed\n");
         /* Use explicit libc teardown, as on the run path. Returning from
@@ -339,8 +347,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         session_shutdown();launch_finish();exit(0);
     }
     w16_mod = &m;
+    w16_aux = auxpath ? &aux : 0;
     if (user_init()) {
-        ne_free(&m); ne_free(&dll);
+        ne_free(&m); ne_free(&aux); ne_free(&dll);
         GrClose();
         w16_thunk_done();
         launch_reply(8);session_shutdown();launch_finish();exit(1);
@@ -366,19 +375,24 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if (opt_debugport)
         e9puts("@@START\n");
 
-    if(dllpath) {
-        u16 dr[13];
-        memcpy(dr,regs,sizeof(dr));
-        dr[0]=dll.ip; dr[1]=dll.seg[dll.cs-1].sel;
-        dr[4]=dll.dgroup; dr[6]=0; dr[7]=0;
-        dr[8]=dll.heap; dr[9]=0; dr[10]=0; dr[11]=dll.dgroup; dr[12]=0;
-        vlog("w16: initializing %s at %04x:%04x DS=%04x heap=%u\n",
-             dllpath,dr[1],dr[0],dr[4],dr[8]);
-        code=w16_init16(dr);
-        if(code!=1) {
-            wlog("w16: DLL initializer %s failed or trapped: %u\n",dllpath,code);
-            code=code?code:W16_EIMPORT;
-            goto finished;
+    if(dllpath || auxpath) {
+        struct ne_module *lib[2]={&dll,&aux};
+        int i;
+        for(i=0;i<2;i++) {
+            struct ne_module *v=lib[i];
+            u16 dr[13];
+            if(!v->loaded)continue;
+            memcpy(dr,regs,sizeof(dr));
+            dr[0]=v->ip; dr[1]=v->seg[v->cs-1].sel;
+            dr[4]=v->dgroup; dr[6]=0; dr[7]=0;
+            dr[8]=v->heap; dr[9]=0; dr[10]=0; dr[11]=v->dgroup; dr[12]=0;
+            code=w16_init16(dr);
+            if(code!=1) {
+                wlog("w16: DLL initializer %s failed or trapped: %u\n",v->path,code);
+                code=code?code:W16_EIMPORT;
+                goto finished;
+            }
+            v->initialized=1;
         }
     }
     launch_reply(m.dgroup);
@@ -390,9 +404,10 @@ finished:
     kernel_shutdown();
     session_shutdown();
     {
-        u32 bytes = m.total_bytes + dll.total_bytes;
-        u16 nseg = m.nseg + dll.nseg;
-        ne_free(&m); ne_free(&dll);
+        u32 bytes = m.total_bytes + dll.total_bytes + aux.total_bytes;
+        u16 nseg = m.nseg + dll.nseg + aux.nseg;
+        w16_aux=0;
+        ne_free(&m); ne_free(&aux); ne_free(&dll);
         w16_thunk_done();
         wlog("w16: program exited with code %u; freed %u segments + PSP/environment (%lu bytes)\n", code, nseg,
              (unsigned long)bytes);

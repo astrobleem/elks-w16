@@ -19,6 +19,9 @@ const char *const w16_modnames[NMODS] = { "KERNEL", "USER", "GDI", "PBRUSH", "SO
 #define H(f) 0
 #else
 #define H(f) f
+u32 u_GetWindowDC(u16,u16),u_FlashWindow(u16,u16);
+u32 g_SelectClipRgn(u16,u16),g_CreateRectRgn(u16,u16),g_CombineRgn(u16,u16);
+u32 k_GetProcAddress(u16,u16),k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16);
 u32 k_AnsiToOem(u16,u16),k_OemToAnsi(u16,u16);
 u32 u_GetWindowText(u16,u16),u_GetWindowTextLength(u16,u16);
 u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_HideCaret(u16,u16),u_ShowCaret(u16,u16);
@@ -158,6 +161,9 @@ const struct api W16_RO_FAR api_table[] = {
     { G,83,W16_RO_STRING("GetPixel"),6,0,H(g_GetPixel) },
     { G,100,W16_RO_STRING("LineDDA"),16,0,H(g_LineDDA) },
 #if W16_RM_CLIP
+    { G,44,W16_RO_STRING("SelectClipRgn"),4,0,H(g_SelectClipRgn) },
+    { G,47,W16_RO_STRING("CombineRgn"),8,0,H(g_CombineRgn) },
+    { G,64,W16_RO_STRING("CreateRectRgn"),8,0,H(g_CreateRectRgn) },
     { G,21,W16_RO_STRING("ExcludeClipRect"),10,0,H(g_ExcludeClipRect) },
     { G,77,W16_RO_STRING("GetClipBox"),6,0,H(g_GetClipBox) },
     { G,104,W16_RO_STRING("RectVisibleOld"),6,0,H(g_RectVisible) },
@@ -263,6 +269,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 17, W16_RO_STRING("GetCursorPos"), 4, 0, H(u_GetCursorPos) },
     { U,  70, W16_RO_STRING("SetCursorPos"),      4, 0, H(u_SetCursorPos) },
     { U,  71, W16_RO_STRING("ShowCursor"),        2, 0, H(u_ShowCursor) },
+    { U,  67, W16_RO_STRING("GetWindowDC"),2,0,H(u_GetWindowDC) },
+    { U, 105, W16_RO_STRING("FlashWindow"),4,0,H(u_FlashWindow) },
     { U,  66, W16_RO_STRING("GetDC"),             2, 0, H(u_GetDC) },
     { U,  68, W16_RO_STRING("ReleaseDC"),         4, 0, H(u_ReleaseDC) },
     { U,  72, W16_RO_STRING("SetRect"),          12, 0, H(u_SetRect) },
@@ -349,10 +357,14 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  37, W16_RO_STRING("Polyline"), 8, 0, H(g_Polyline) },
     { G,  38, W16_RO_STRING("ESCAPE"), 0, API_MISSING, 0 },
     { G, 39, W16_RO_STRING("RestoreDC"), 4, 0, H(g_RestoreDC) },
+#if !W16_RM_CLIP
     { G,  44, W16_RO_STRING("SELECTCLIPRGN"), 0, API_MISSING, 0 },
+#endif
     { G,  58, W16_RO_STRING("CREATEHATCHBRUSH"), 0, API_MISSING, 0 },
     { G,  63, W16_RO_STRING("CREATEPOLYGONRGN"), 0, API_MISSING, 0 },
+#if !W16_RM_CLIP
     { G,  64, W16_RO_STRING("CREATERECTRGN"), 0, API_MISSING, 0 },
+#endif
     { G,99,W16_RO_STRING("LPtoDP"),8,0,H(g_LPtoDP) },
     { G,67,W16_RO_STRING("DPtoLP"),8,0,H(g_DPtoLP) },
     { G,  70, W16_RO_STRING("EnumFonts"), 14, 0, H(g_EnumFonts) },
@@ -373,7 +385,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 440, W16_RO_STRING("SetDIBits"), 18, 0, H(g_SetDIBits) },
     { G, 441, W16_RO_STRING("GetDIBits"), 18, 0, H(g_GetDIBits) },
     { G, 443, W16_RO_STRING("SetDIBitsToDevice"), 28, 0, H(g_SetDIBitsToDevice) },
-    { K,  50, W16_RO_STRING("GETPROCADDRESS"), 0, API_MISSING, 0 },
+    { K,  50, W16_RO_STRING("GetProcAddress"), 6, 0, H(k_GetProcAddress) },
     { K, 74, W16_RO_STRING("OpenFile"), 10, 0, H(k_OpenFile) },
     { K, 81, W16_RO_STRING("_lclose"), 2, 0, H(k_lclose) },
     { K, 82, W16_RO_STRING("_lread"), 8, 0, H(k_lread) },
@@ -381,8 +393,8 @@ const struct api W16_RO_FAR api_table[] = {
     { K, 85, W16_RO_STRING("_lopen"), 6, 0, H(k_lopen) },
     { K, 86, W16_RO_STRING("_lwrite"), 8, 0, H(k_lwrite) },
     { K,  92, W16_RO_STRING("GetTempDrive"), 2, 0, H(k_GetTempDrive) },
-    { K,  95, W16_RO_STRING("LOADLIBRARY"), 0, API_MISSING, 0 },
-    { K,  96, W16_RO_STRING("FREELIBRARY"), 0, API_MISSING, 0 },
+    { K,  95, W16_RO_STRING("LoadLibrary"), 4, 0, H(k_LoadLibrary) },
+    { K,  96, W16_RO_STRING("FreeLibrary"), 2, 0, H(k_FreeLibrary) },
 
     { K, 169, W16_RO_STRING("GetFreeSpace"), 2, 0, H(k_GetFreeSpace) },
     { P,   2, W16_RO_STRING("VCREATEBITMAP"), 0, API_MISSING, 0 },

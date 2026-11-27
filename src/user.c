@@ -338,7 +338,7 @@ static void draw_nc(struct wnd *w)
         GrRect(f, gc, b - 1, b - 1, W - 2 * (b - 1), H - 2 * (b - 1));
     if ((w->style & WS_CAPTION) == WS_CAPTION) {
         int x0 = b, x1 = W - b, y = b;
-        gdi_fill(f, GR_RGB(0, 0, 170), x0, y, x1 - x0, CAPH);
+        gdi_fill(f, w->flashed ? gray : GR_RGB(0, 0, 170), x0, y, x1 - x0, CAPH);
         if (w->style & WS_SYSMENU) {
             nc_sysbox(w, 0);
             x0 += CAPH + 1;
@@ -362,7 +362,7 @@ static void draw_nc(struct wnd *w)
             x1 = bx - 1;
         }
         gdi_text_size(w->title, n, &tw, &th, &tb);
-        gdi_fg(white);
+        gdi_fg(w->flashed ? black : white);
         gdi_usebg(0);
         GrText(f, gc, x0 + ((x1 - x0) - tw) / 2 > x0 ? x0 + ((x1 - x0) - tw) / 2 : x0, y + 1, w->title, n,
                GR_TFASCII | GR_TFTOP);

@@ -79,7 +79,7 @@ int main(void)
 with tempfile.TemporaryDirectory() as td:
     d=pathlib.Path(td)
     (d/'test.c').write_text("""#include "w16.h"
-struct ne_module *w16_mod;
+struct ne_module *w16_mod,*w16_aux;
 """+s+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie',
                     '-I'+str(root/'src'),str(d/'test.c'),str(root/'src/mem.c'),'-o',str(d/'test')],check=True)

@@ -35,7 +35,11 @@ static void dc_bounds(struct dc *d,GR_RECT *rect)
 {
     GR_SCREEN_INFO si;
     rect->x=rect->y=0;
-    if(d->w){rect->width=d->w->cw;rect->height=d->w->ch;}
+    if(d->w){
+        int whole=d->w->frame==d->wid;
+        rect->width=whole?d->w->w:d->w->cw;
+        rect->height=whole?d->w->h:d->w->ch;
+    }
     else{
         memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
         rect->width=si.cols;rect->height=si.rows;
@@ -135,5 +139,86 @@ u32 g_RectVisible(u16 ss,u16 ap)
     r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
     if(l>=r||t>=b||!gdi_map_rect(d,&l,&t,&r,&b)||!bounded(d,l,t,r,b,&rect))return 0;
     return !d->clip||GrRectInRegion(d->clip->region,rect.x,rect.y,rect.width,rect.height)!=MWRECT_OUT;
+}
+
+/* Selected display regions are immutable snapshots, independent of the
+ * Win16 object handle for later CombineRgn or DeleteObject. */
+#define RGN_BASE 0x0740
+#define RGN_MAX 16
+static GR_REGION_ID wrgn[RGN_MAX];
+
+static int rgn_index(u16 h)
+{
+    u16 delta=h-RGN_BASE, i=delta>>1;
+    return !(delta&1)&&i<RGN_MAX&&wrgn[i] ? (int)i : -1;
+}
+void win_region_shutdown(void)
+{
+    int i;
+    for(i=0;i<RGN_MAX;i++)if(wrgn[i]){
+        GrDestroyRegion(wrgn[i]);wrgn[i]=0;
+    }
+}
+int win_region_delete(u16 h)
+{
+    int i=rgn_index(h);
+    if(i<0)return -1;
+    GrDestroyRegion(wrgn[i]);wrgn[i]=0;return 1;
+}
+int win_region_select(struct dc *d,u16 h)
+{
+    int i=rgn_index(h),kind;
+    GR_REGION_ID id;
+    GR_RECT rect;
+    if(h&&i<0)return -1;
+    if(!d||d->paint)return MWREGION_ERROR;
+    if(!h){
+        struct dcclip *old=d->clip;
+        d->clip=0;dc_clip_bind(d);dc_clip_drop(old);
+        return own_box(d,&rect);
+    }
+    id=GrNewRegion();if(!id)return MWREGION_ERROR;
+    GrUnionRegion(id,wrgn[i],wrgn[i]);
+    kind=GrGetRegionBox(id,&rect);
+    if(kind==MWREGION_ERROR){GrDestroyRegion(id);return kind;}
+    return install(d,id)?kind:MWREGION_ERROR;
+}
+u32 g_SelectClipRgn(u16 ss,u16 ap)
+{
+    int ret=ap<=0xfffcu?win_region_select(dc_get(AW(2)),AW(0)):-1;
+    return ret<0?MWREGION_ERROR:ret;
+}
+u32 g_CreateRectRgn(u16 ss,u16 ap)
+{
+    GR_RECT rect;
+    int x,y,r,b,i;
+    if(ap>0xfff8u)return 0;
+    x=(i16)AW(6);y=(i16)AW(4);r=(i16)AW(2);b=(i16)AW(0);
+    if(x>r){i=x;x=r;r=i;}if(y>b){i=y;y=b;b=i;}
+    if((long)r-x>32767L||(long)b-y>32767L)return 0;
+    rect.x=x;rect.y=y;rect.width=r-x;rect.height=b-y;
+    for(i=0;i<RGN_MAX&&wrgn[i];i++);
+    if(i==RGN_MAX||!(wrgn[i]=new_rect(&rect)))return 0;
+    return RGN_BASE+2*i;
+}
+u32 g_CombineRgn(u16 ss,u16 ap)
+{
+    int i,j,k,mode,kind;
+    GR_RECT rect;
+    GR_REGION_ID id;
+    if(ap>0xfff8u)return MWREGION_ERROR;
+    i=rgn_index(AW(6));j=rgn_index(AW(4));k=rgn_index(AW(2));mode=AW(0);
+    if(i<0||j<0||(k<0&&mode!=5)||mode<1||mode>5)return MWREGION_ERROR;
+    id=GrNewRegion();if(!id)return MWREGION_ERROR;
+    switch(mode){
+    case 1:GrIntersectRegion(id,wrgn[j],wrgn[k]);break;
+    case 2:GrUnionRegion(id,wrgn[j],wrgn[k]);break;
+    case 3:GrXorRegion(id,wrgn[j],wrgn[k]);break;
+    case 4:GrSubtractRegion(id,wrgn[j],wrgn[k]);break;
+    case 5:GrUnionRegion(id,wrgn[j],wrgn[j]);break;
+    }
+    kind=GrGetRegionBox(id,&rect);
+    if(kind==MWREGION_ERROR){GrDestroyRegion(id);return kind;}
+    GrDestroyRegion(wrgn[i]);wrgn[i]=id;return kind;
 }
 #endif
