@@ -301,5 +301,8 @@ to preserve the rest of the board after a move.
 Start the matching Nano-X server before running W16 on the memory-constrained
 guest. From the directory containing your original `tp.exe` and
 `aboutwep.dll`, run `w16 -l ABOUTWEP=aboutwep.dll tp.exe`.
-The full board and one matching pair were verified in an emulated VGA
-real-mode session. This is not a Tandy, physical machine, or protected-mode result.
+The full board, a matching pair, and Game → Exit were verified in an
+emulated VGA real-mode session. A separate 8086-class VGA session verified
+the full board and the same pair with the original game EXE and a locally
+converted ABOUTWEP.DLL. The unmodified DLL is not 8086-safe. These are not
+Tandy, physical machine, or protected-mode results.
