@@ -306,3 +306,8 @@ emulated VGA real-mode session. A separate 8086-class VGA session verified
 the full board and the same pair with the original game EXE and a locally
 converted ABOUTWEP.DLL. The unmodified DLL is not 8086-safe. These are not
 Tandy, physical machine, or protected-mode results.
+
+Help → About uses a dialog and bitmap from the bound ABOUTWEP DLL, not
+from Taipei's EXE. On the 8086-class VGA guest the converted DLL opens the
+dialog, fills its title and credits, and accepts OK. The decorative graphic
+is not yet rendered. [About capture](screenshots/wep-taipei-real-mode-vga-about.png).

@@ -22,7 +22,11 @@ typedef u16 GR_BITMAP;
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
 struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
-struct ne_module{u16 dgroup;}mod={5};static struct ne_module*w16_mod=&mod;
+struct ne_module{u16 dgroup;}mod={5},dllmod={6};
+static struct ne_module *required_module;
+static struct ne_module *task_instance_module(u16 instance){
+ return instance==mod.dgroup?&mod:instance==dllmod.dgroup?&dllmod:0;
+}
 static u16 args[14];
 #define AW(n) args[(n)/2]
 #define AL(n) ((u32)AW(n)|((u32)AW((n)+2)<<16))
@@ -76,8 +80,9 @@ static int palette_entry(u16 h,u16 index,u8*out){
 }
 static int rgb_to_gr(u32 c){return c;}
 static void res_name(u16 a,u16 b,char*n,u16*i){n[0]=0;*i=1;}
-static int ne_res_find(struct ne_module*m,int t,char*n,u16 id,u32*o,u16*l){*o=0;*l=length;return 0;}
+static int ne_res_find(struct ne_module*m,int t,char*n,u16 id,u32*o,u16*l){assert(!required_module||m==required_module);*o=0;*l=length;return 0;}
 static int ne_read(struct ne_module*m,u32 o,void*p,u16 n){
+ assert(!required_module||m==required_module);
  if(++readcount==readfail)return -1;
  if(o+n>length)return -1;memcpy(p,resource+o,n);return 0;
 }
@@ -169,6 +174,16 @@ static void setup(int w,int h,int bpp){
 }
 static u16 load(void){args[2]=5;return u_LoadBitmap(0,0);}
 static void clean(void){int i;assert(!seglive&&!pixlive&&!gclive);for(i=0;i<NB;i++)assert(!bitmaps[i].used&&!bitmaps[i].bank[0]);}
+static void library_bitmap_test(void){
+ u16 h;
+ setup(9,2,1);args[2]=0xffff;assert(!u_LoadBitmap(0,0));
+ args[2]=6;required_module=&dllmod;
+ h=u_LoadBitmap(0,0);assert(h);
+ assert(bitmap_index(&BITMAP(bi(h)),0,0)==1);
+ assert(bitmap_index(&BITMAP(bi(h)),2,0)==0);
+ assert(bitmap_delete(h)==1);
+ required_module=0;clean();
+}
 static void rle4_resource_test(void){
  static const u8 stream[]={3,0x12,0,5,0x34,0x56,0x70,0,1,0x80,0,0,
   0,2,2,0,3,0xab,0,0,0,4,0xc1,0xd2,0,1};
@@ -743,6 +758,7 @@ static void asset_test(void)
 }
 #endif
 int main(int argc,char**argv){
+ library_bitmap_test();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif
@@ -1332,7 +1348,7 @@ int main(int argc,char**argv){
   bitmap_shutdown();clean();f=fopen(argv[k],"rb");assert(f);
   assert(!fseek(f,0,SEEK_END));size=ftell(f);assert(size>0&&size<=65535);rewind(f);
   assert(fread(resource,1,size,f)==(size_t)size);fclose(f);length=size;
-  readfail=readcount=segfail=0;rr.off=0;rr.len=length;
+  readfail=readcount=segfail=0;rr.module=&mod;rr.off=0;rr.len=length;
   assert(dib_open(&parsed,read_bitmap,&rr,length));
   mono=parsed.bpp==1&&parsed.colors==2&&parsed.palette[0].r==0&&parsed.palette[0].g==0&&parsed.palette[0].b==0&&parsed.palette[1].r==255&&parsed.palette[1].g==255&&parsed.palette[1].b==255;
   reverse=0;

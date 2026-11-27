@@ -322,8 +322,8 @@ u32 bitmap_setcolor(u16 h,u32 rgb,int bk)
  int m=di(h);u32 old;if(m<0||(rgb&0xff000000UL))return 0xffffffffUL;
  old=bk?memory[m].bkcolor:memory[m].textcolor;if(bk)memory[m].bkcolor=rgb;else memory[m].textcolor=rgb;return old;
 }
-struct resource {u32 off;u16 len;};
-static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;if(off>r->len||n>r->len-off||r->off+off<r->off)return 0;return ne_read(w16_mod,r->off+off,dst,n)==0;}
+struct resource {struct ne_module *module;u32 off;u16 len;};
+static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;if(off>r->len||n>r->len-off||r->off+off<r->off)return 0;return ne_read(r->module,r->off+off,dst,n)==0;}
 #if W16_RM_RLE4
 static void put_rle4_pixel(void *out,u16 x,u16 y,u8 index)
 { bitmap_put(out,x,y,index); }
@@ -334,9 +334,9 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
 #if W16_RM_RLE4
  int rle=0;
 #endif
- if(!w16_mod||AW(4)!=w16_mod->dgroup)return 0;
+ r.module=task_instance_module(AW(4));if(!r.module)return 0;
  res_name(AW(0),AW(2),name,&id);
- if(ne_res_find(w16_mod,2,name[0]?name:0,id,&r.off,&r.len))return 0;
+ if(ne_res_find(r.module,2,name[0]?name:0,id,&r.off,&r.len))return 0;
  if(!dib_open(&d,read_bitmap,&r,r.len)){
 #if W16_RM_RLE4
   if(!dib_rle4_open(&d,read_bitmap,&r,r.len))return 0;
@@ -360,7 +360,7 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
 #endif
     &&(bpp==1||!asset_has_palette||!memcmp(asset_palette,d.palette,sizeof(asset_palette)))){
   for(i=0;i<BITMAP_LIMIT&&BITMAP(i).used;i++);
-  if(i<BITMAP_LIMIT&&asset_open(&BITMAP(i),w16_mod,r.off+d.pixels,&d))return BBASE+2*i;
+  if(i<BITMAP_LIMIT&&asset_open(&BITMAP(i),r.module,r.off+d.pixels,&d))return BBASE+2*i;
  }
 #endif
  i=allocate_bitmap(d.width,d.height,bpp);if(i<0){

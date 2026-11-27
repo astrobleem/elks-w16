@@ -264,7 +264,8 @@ u32 k_FreeProcInstance(u16 ss, u16 ap)
  * Each block starts with a WORD holding its size in bytes (even, header included) | 1 when in use;
  * a handle is the address of the data, so LMEM_MOVEABLE blocks simply never move. */
 /* A DLL runs on the task stack but has its own DS and local heap. */
-static struct ne_module *local_owner(u16 ds)
+/* Loaded modules identify their instances by their DGROUP selector. */
+struct ne_module *task_instance_module(u16 ds)
 {
     int i;
     if(w16_mod && w16_mod->dgroup==ds) return w16_mod;
@@ -276,7 +277,7 @@ static struct ne_module *local_owner(u16 ds)
 }
 static struct ne_module *local_caller(u16 ss,u16 ap)
 {
-    return ap>=8 ? local_owner(rd16(ss,ap-8)) : 0;
+    return ap>=8 ? task_instance_module(rd16(ss,ap-8)) : 0;
 }
 
 static void lheap_init(struct ne_module *m)
@@ -326,7 +327,7 @@ void lheap_census(u16 *used, u16 *blocks, u16 *size)
 u32 k_GetHeapSpaces(u16 ss,u16 ap)
 {
  struct ne_module *m;u16 p,end,freebytes=0;
- if(ap>0xfffeu||!(m=local_owner(AW(0)))||!m->loaded)return 0;
+ if(ap>0xfffeu||!(m=task_instance_module(AW(0)))||!m->loaded)return 0;
  p=m->local_start;end=m->local_end;
  if(!p||p>=end||end>m->dgroup_size)return 0;
  while(p<end){
@@ -347,7 +348,7 @@ u32 k_LocalInit(u16 ss,u16 ap)
     u16 end=AW(0),start=AW(2),ds=AW(4);
     struct ne_module *m;
     if(!ds) { if(ap<8) return 0; ds=rd16(ss,ap-8); }
-    m=local_owner(ds);
+    m=task_instance_module(ds);
     if(!m) return 0;
     if(!start) {
         if(end!=m->heap) return 0;
