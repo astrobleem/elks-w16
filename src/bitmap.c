@@ -176,6 +176,7 @@ static u8 bitmap_index(struct bitmap*b,u16 x,u16 y)
  u8 v=bitmap_byte(b,at);
  return b->bpp==1?(v>>(7-(x&7)))&1:(v>>((x&1)?0:4))&15;
 }
+#if !W16_RM_RESOURCE_BITMAPS
 static void bitmap_put(struct bitmap*b,u16 x,u16 y,u8 index)
 {
  u32 at=(u32)y*b->stride+(b->bpp==1?x/8:x/2);
@@ -184,7 +185,6 @@ static void bitmap_put(struct bitmap*b,u16 x,u16 y,u8 index)
  u8 mask=(b->bpp==1?1:15)<<shift;
  wr8(seg,off,(rd8(seg,off)&~mask)|(index<<shift));
 }
-#if !W16_RM_RESOURCE_BITMAPS
 static u32 bitmap_rgb(struct bitmap*b,u8 index)
 {struct dib_rgb*c;if(b->bpp==1)return index?0xffffffUL:0;c=&b->palette[index];
  return (u32)c->r|((u32)c->g<<8)|((u32)c->b<<16);}

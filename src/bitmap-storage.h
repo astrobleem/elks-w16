@@ -25,6 +25,7 @@ extern struct dib_rgb asset_palette[16];
 extern int asset_has_palette;
 void asset_shutdown(void);
 int asset_open(struct bitmap *b,struct ne_module *owner,u32 off,const struct dib_info *d);
+void bitmap_put(struct bitmap *b,u16 x,u16 y,u8 index);
 u8 bitmap_byte(struct bitmap *b,u32 at);
 u32 bitmap_rgb(struct bitmap *b,u8 index);
 u8 bitmap_nearest(struct bitmap *b,u32 rgb);

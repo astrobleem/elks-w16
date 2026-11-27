@@ -137,4 +137,12 @@ int bitmap_scale_mask(struct bitmap *s,struct dc *d,const GR_GC_INFO *old,
  GrSetGCUseBackground(d->gc,old->usebackground);
  GrSetGCMode(d->gc,old->mode);return 1;
 }
+void bitmap_put(struct bitmap*b,u16 x,u16 y,u8 index)
+{
+ u32 at=(u32)y*b->stride+(b->bpp==1?x/8:x/2);
+ u16 seg=b->bank[(unsigned)(at/BITMAP_BANK_BYTES)],off=(u16)(at%BITMAP_BANK_BYTES);
+ u8 shift=b->bpp==1?7-(x&7):(x&1)?0:4;
+ u8 mask=(b->bpp==1?1:15)<<shift;
+ wr8(seg,off,(rd8(seg,off)&~mask)|(index<<shift));
+}
 #endif
