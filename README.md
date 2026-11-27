@@ -88,7 +88,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** Pegged drew the original six-peg Cross board and reported a win after five jumps, leaving one peg in the center. [Starting board](docs/screenshots/wep-pegged-real-mode-vga-start.png) · [Solved board](docs/screenshots/wep-pegged-real-mode-vga-solved.png) · [Build settings and limits](docs/build.md#pegged-on-real-mode-vga).
 
-**Real-mode Tandy:** The optional compact TetraVex runtime completed a 3×3 game by mouse on an emulated 8088 with 56 KiB of conventional RAM held back. It showed the high-score prompt and exited cleanly. Entering a name and opening the score table still need work. [Solved board](docs/screenshots/wep-tetravex-compact-tandy-solved.png) · [Build settings and limits](docs/build.md#compact-tetravex-build-for-constrained-real-mode-guests).
+**Real-mode Tandy:** The optional compact TetraVex runtime completed a 3×3 game by mouse on an emulated 8088 with 56 KiB of conventional RAM held back. It saved a named high score, showed it in both lists, and exited cleanly. [Solved board](docs/screenshots/wep-tetravex-compact-tandy-solved.png) · [Score table](docs/screenshots/wep-tetravex-compact-tandy-scores.png) · [Build settings and limits](docs/build.md#compact-tetravex-build-for-constrained-real-mode-guests).
 
 ### Win16 API binding coverage
 

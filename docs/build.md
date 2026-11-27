@@ -544,13 +544,15 @@ back it still reported “Out of Memory.” These controlled allocator
 tests do not establish timing or compatibility on a physical Tandy.
 [Tile placed](screenshots/wep-tetravex-compact-tandy-tile.png).
 
-A separate run at the same 56 KiB setting placed all nine tiles with
-the mouse, showed the original high-score prompt, dismissed it,
-and exited with code 0. The score name edit is covered by an
-unsupported decorative control; the separate 30-control score
-table exceeds W16's current 24-item template limit.
-[Solved board](screenshots/wep-tetravex-compact-tandy-solved.png).
+At the same 56 KiB setting, all nine tiles could be placed by mouse.
+The original high-score prompt accepted a keyboard-entered name and
+the 30-control score table showed it in both the Hall of Fame and
+Today's High Scores. Game → Exit returned code 0 in the same run,
+and the test disk retained the score. Decorative frames no longer
+cover the edit or labels. The table's optional icon is still absent.
+[Solved board](screenshots/wep-tetravex-compact-tandy-solved.png) ·
+[Score table](screenshots/wep-tetravex-compact-tandy-scores.png).
 
 Using the same source before the descriptor change and the same Tandy
 Nano-X client, the full NE runtime was 231,746 bytes and the first
-compact one was 177,498 bytes. The current compact runtime is 177,290 bytes.
+compact one was 177,498 bytes. The current compact runtime is 177,946 bytes.
