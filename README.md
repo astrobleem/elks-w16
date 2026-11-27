@@ -84,7 +84,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** Golf played an entire hand to an empty stock and no legal move on an emulated 8088. A separate run verified undo, Game Records, About and a clean exit. [Finished hand](docs/screenshots/wep-golf-real-mode-vga-full-hand.png) · [Game Records](docs/screenshots/wep-golf-real-mode-vga-records.png) · [About](docs/screenshots/wep-golf-real-mode-vga-about.png) · [Build settings](docs/build.md#golf-on-real-mode-vga).
 
-**Real-mode VGA:** Cruel displayed its Deal button and a mouse drag moved 2♦ onto its foundation, revealing 6♠. [Foundation move](docs/screenshots/wep-cruel-real-mode-vga-foundation.png) · [Build settings](docs/build.md#cruel-on-real-mode-vga).
+**Real-mode VGA:** Cruel displayed its Deal button and a mouse drag moved 2♦ onto its foundation, revealing 6♠. Game → Exit returned cleanly in a separate run. [Foundation move](docs/screenshots/wep-cruel-real-mode-vga-foundation.png) · [Build settings](docs/build.md#cruel-on-real-mode-vga).
 
 ### Win16 API binding coverage
 

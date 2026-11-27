@@ -466,6 +466,8 @@ On 640 KiB real-mode ELKS in DOSBox-X's 8086 mode, the original app
 created its Deal button as a child of a regular window. A mouse drag
 moved 2♦ to the diamond foundation and revealed 6♠ in the source pile.
 [Foundation move](screenshots/wep-cruel-real-mode-vga-foundation.png).
+The command above, without an auxiliary DLL, reached the full board and
+returned code 0 from Game → Exit in a separate run.
 The button support is limited to standard and default push buttons plus
 the existing owner-drawn dialog buttons. Physical timing, a full game
 and the optional About library are not covered by this test.
