@@ -1,5 +1,6 @@
 /* Win16 dialog labels: hard line breaks, tab stops and bounded word wrap. */
 #include "wapi.h"
+#include <string.h>
 
 static int label_spans(GR_WINDOW_ID wid,const char *s,int n,int tabs,int x,int y,int draw)
 {
@@ -51,4 +52,15 @@ void gdi_static_text(struct wnd *w,const char *text,int n,int kind)
         start=end+1;
         if(kind>2)break;
     }
+}
+
+/* The Win16 list-box default tab grid is eight average character cells. */
+void gdi_list_text(struct wnd *w,const char *text,int y)
+{
+    int n=strlen(text);
+    if(w->style&0x80UL) {
+        GR_SIZE width,height,base;
+        gdi_text_size("00000000",8,&width,&height,&base);
+        label_spans(w->frame,text,n,width>0?width:1,2,y,1);
+    } else GrText(w->frame,gdi_gc,2,y,text,n,GR_TFASCII|GR_TFTOP);
 }

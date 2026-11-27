@@ -421,3 +421,29 @@ actions to get a fresh screen capture before confirming each move.
 This is a functional replay with increased emulator cycles, not an 8088
 speed or physical Tandy result. Hall of Fame has not been verified.
 No Microsoft binaries are included.
+
+
+### Golf on real-mode VGA
+
+Use the [Taipei VGA profile](#taipei-on-real-mode-vga). The standard
+32-window W16 build and 8 KiB Nano-X heap were sufficient in this replay.
+Supply your own original game, CARDS library and About library:
+
+```sh
+w16 -l CARDS=cards.dll -L aboutwep.dll golf.exe
+```
+
+The original Best of Windows Entertainment Pack GOLF.EXE and CARDS.DLL
+ran on 640 KiB real-mode ELKS in DOSBox-X's 8086 mode. Only ABOUTWEP.DLL
+was locally converted for 8086. Q♥ moved from the sixth column onto
+J♥. Game → Backup restored the affected column and waste pile
+pixel-for-pixel. Drawing from stock changed the waste to a king.
+Game Records displayed aligned columns and kept its list read-only on
+a mouse click. Help → About drew the original Microsoft graphic and
+credits, and Game → Exit returned code 0.
+
+[Game Records](screenshots/wep-golf-real-mode-vga-records.png) ·
+[About Golf](screenshots/wep-golf-real-mode-vga-about.png).
+A full hand and physical timing have not been verified. The callback
+support is for resident Win16 procedures and supported built-in
+control defaults, not an implementation of all Win16 control behavior.

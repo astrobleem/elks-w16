@@ -95,10 +95,10 @@
 #define R2_WHITE        16
 
 #define CLASS_MDICLIENT (-2)
-#if W16_RM_LARGE_WINDOWS
-#define MAXWIN   40             /* applications with one child window per card */
-#else
 #define MAXWIN   32
+#if W16_RM_LARGE_WINDOWS
+# undef MAXWIN
+# define MAXWIN 40              /* applications with one child window per card */
 #endif
 #define MAXCLASS 8
 #define MAXDC    6
@@ -201,6 +201,9 @@ int user_drag_alive(u16 hwnd,GR_WINDOW_ID frame);
 void user_drag_release(u16 hwnd);
 int user_drag_next(u16 hwnd,GR_WINDOW_ID frame,struct drag_event *);
 extern struct wnd wins[MAXWIN];
+/* Opaque CallWindowProc value for the native default control handler. */
+#define W16_NATIVE_CONTROL_PROC(kind) (0xffff0000UL|(u16)(kind))
+u32 user_control_default(struct wnd *,u16,u16,u32);
 struct wnd *win_get(u16 hwnd);
 void win_client_origin(struct wnd *w,int *x,int *y);
 u32  win_send(struct wnd *w, u16 msg, u16 wp, u32 lp);
@@ -246,6 +249,7 @@ void      gdi_usebg(int on);
 void      gdi_text_size(const char *s, int n, GR_SIZE *w, GR_SIZE *h, GR_SIZE *base);  /* no round trip */
 int       gdi_draw_icon(GR_WINDOW_ID wid, int x, int y, const u8 *dib, u16 len);
 void gdi_static_text(struct wnd *w,const char *text,int n,int kind);
+void gdi_list_text(struct wnd *,const char *,int y);
 void gdi_draw_text(struct dc *d, int x, int y, const char *text, int n);
 extern GR_GC_ID gdi_gc;     /* scratch GC for USER drawing */
 

@@ -158,6 +158,11 @@ static u16 window_relative(u16 hwnd,u16 cmd)
 u32 u_GetWindow(u16 ss,u16 ap)
 { return ap>0xfffcu?0:window_relative(AW(2),AW(0)); }
 
+static u32 window_proc_value(struct wnd*w)
+{
+    return w->ctl&&!w->procseg ? W16_NATIVE_CONTROL_PROC(w->ctl) :
+                                 ((u32)w->procseg<<16)|w->procoff;
+}
 /* GWL_STYLE and GWL_WNDPROC are DWORD values even in 16-bit Windows.
  * A style write alone does not move, resize or recreate the native frame. */
 u32 u_GetWindowLong(u16 ss,u16 ap)
@@ -166,7 +171,7 @@ u32 u_GetWindowLong(u16 ss,u16 ap)
     if(ap>0xfffcu) return 0;
     w=win_get(AW(2)); index=(i16)AW(0); if(!w) return 0;
     if(index==-16) return w->style;
-    if(index==-4) return ((u32)w->procseg<<16)|w->procoff;
+    if(index==-4) return window_proc_value(w);
     return 0;
 }
 u32 u_SetWindowLong(u16 ss,u16 ap)
@@ -176,7 +181,9 @@ u32 u_SetWindowLong(u16 ss,u16 ap)
     w=win_get(AW(6)); index=(i16)AW(4); v=AL(0); if(!w) return 0;
     if(index==-16) {old=w->style; w->style=v; if(v&WS_DISABLED)mdi_release(w); return old;}
     if(index==-4 && v) {
-        old=((u32)w->procseg<<16)|w->procoff;
+        old=window_proc_value(w);
+        if(w->ctl&&v==W16_NATIVE_CONTROL_PROC(w->ctl)){w->procoff=w->procseg=0;return old;}
+        if(!task_callback_instance((u16)(v>>16),(u16)v))return 0;
         w->procoff=(u16)v; w->procseg=(u16)(v>>16);return old;
     }
     return 0;
@@ -241,13 +248,14 @@ static struct wnd *win_by_nx(GR_WINDOW_ID wid, int *isclient)
 
 u32 win_send(struct wnd *w, u16 msg, u16 wp, u32 lp)
 {
-    u16 words[5];
+    u16 words[5], instance=w->hinst;
     if(w->cls==CLASS_MDICLIENT)return mdi_message(w,msg,wp,lp);
+    if(!w->procoff&&!w->procseg)return 0;
+    if(w->ctl && (!(instance=task_callback_instance(w->procseg,w->procoff)) || w16_app_sp<18))
+        return 0;
     words[0] = w->hwnd; words[1] = msg; words[2] = wp;
     words[3] = (u16)(lp >> 16); words[4] = (u16)lp;
-    if (!w->procoff && !w->procseg)     /* built-in controls have no program window procedure */
-        return 0;
-    return w16_call16(w->procoff, w->procseg, w->hinst, 5, words);
+    return w16_call16(w->procoff,w->procseg,instance,5,words);
 }
 
 void win_invalidate_all(struct wnd *w, int erase)
@@ -777,6 +785,11 @@ static void translate_event(GR_EVENT *ev)
         if((w->style&WS_MINIMIZE)&&down&&(ev->button.changebuttons&MWBUTTON_L)){
             struct placement *p=placement_get(w,0);u32 now=ev->button.time;
             if(p){if(p->click&&now-p->click<500UL){p->click=0;post(w->hwnd,WM_SYSCOMMAND,0xf120,0,0,0);}else p->click=now;}
+            break;
+        }
+        if(w->ctl&&w->procseg) {
+            post_button(w,down,ev->button.changebuttons,ev->button.buttons,ev->button.x,ev->button.y,
+                        ev->button.rootx,ev->button.rooty);
             break;
         }
         if(w->ctl==CTL_LIST && down && w->list){
@@ -2100,6 +2113,7 @@ int user_drag_alive(u16 h,GR_WINDOW_ID frame)
 {struct wnd *w=win_get(h);return w&&w->frame==frame&&capture_hwnd==h&&!blocked(w);}
 void user_drag_release(u16 h){if(capture_hwnd==h)capture_hwnd=0;}
 static u32 dispatch(u16,u16,u16,u32);
+static u32 window_message(u16,u16,u16,u32);
 /* Keep timers/paints and ordinary messages live during the modal drag. Quit
  * is put back for the application's outer loop; it is never swallowed. */
 int user_drag_next(u16 h,GR_WINDOW_ID frame,struct drag_event *out)
@@ -2137,7 +2151,7 @@ static u32 dispatch(u16 hwnd, u16 msg, u16 wp, u32 lp)
         return 0;
     if (msg == WM_TIMER && opt_metrics)
         t = now_ms();
-    r = win_send(w, msg, wp, lp);
+    r = window_message(hwnd, msg, wp, lp);
     if (msg == WM_TIMER && opt_metrics)
         tick_done(t);
     if (msg == WM_COMMAND && !lp)           /* a menu command has run */
@@ -2187,10 +2201,15 @@ static u32 window_message(u16 hwnd,u16 msg,u16 wp,u32 lp)
 {
     struct wnd *w=win_get(hwnd);u32 r;
     if(!w)return 0;
-    r=w->ctl?control_message(w,msg,wp,lp):win_send(w,msg,wp,lp);
+    r=w->ctl&&!w->procseg?control_message(w,msg,wp,lp):win_send(w,msg,wp,lp);
     if(!r && w->isdialog && (msg==0x000d || msg==0x000e))
         r=control_message(w,msg,wp,lp);
     return r;
+}
+
+u32 user_control_default(struct wnd*w,u16 msg,u16 wp,u32 lp)
+{
+    return control_message(w,msg,wp,lp);
 }
 
 u32 u_GetWindowText(u16 ss,u16 ap)
@@ -2817,7 +2836,7 @@ static void paint_control(struct wnd *w)
         if(w->list)for(k=w->list->top,y=2;k<w->list->count&&y+12<w->h;k++,y+=12){
             if(k==w->list->selected)gdi_fill(f,black,1,y,w->w-2,12);
             gdi_fg(k==w->list->selected?white:black);
-            GrText(f,gc,2,y,w->list->text[k],strlen(w->list->text[k]),GR_TFASCII|GR_TFTOP);
+            gdi_list_text(w,w->list->text[k],y);
         }
         break;
     case CTL_EDIT:
@@ -3259,6 +3278,9 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
             continue;
         }
         if (w == d || (w->ctl && w->parent == d->hwnd)) {
+            if(w->ctl&&w->procseg&&m.msg>=0x0201&&m.msg<=0x0209){
+                window_message(w->hwnd,m.msg,m.wp,m.lp);continue;
+            }
             switch (m.msg) {
             case WM_SYSKEYDOWN:
                 if(m.wp==0x79){default_system_key(d,m.msg,m.wp,m.lp);break;}
@@ -3275,9 +3297,9 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
                     break;
                 }
                 {struct wnd *e=win_get(focus_hwnd);
-                 if(e&&e->parent==d->hwnd&&e->ctl==CTL_LIST&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){control_message(e,WM_KEYDOWN,m.wp,0);break;}
+                 if(e&&e->parent==d->hwnd&&e->ctl==CTL_LIST&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}
                  if(e&&e->parent==d->hwnd&&e->ctl==CTL_EDIT&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){
-                    if(m.ch)control_message(e,WM_CHAR,m.ch,0);else control_message(e,WM_KEYDOWN,m.wp,0);break;}}
+                    if(m.ch)window_message(e->hwnd,WM_CHAR,m.ch,0);else window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}}
 
                 if (m.wp == 0x0D)
                     dlg_command(d, d->defid);
@@ -3290,7 +3312,7 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
                 }
                 break;
             case WM_CHAR:
-                {struct wnd *e=win_get(focus_hwnd);if(e&&e->parent==d->hwnd)control_message(e,WM_CHAR,m.wp,0);}
+                {struct wnd *e=win_get(focus_hwnd);if(e&&e->parent==d->hwnd)window_message(e->hwnd,WM_CHAR,m.wp,0);}
                 break;
             case WM_SYSKEYUP:
                 default_system_key(d,m.msg,m.wp,m.lp);
@@ -3718,6 +3740,8 @@ static u32 list_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     struct filelist *l=w->list;u16 seg=lp>>16,off=lp,n;char text[124];int i;
     if(!l)return 0xffff;
     switch(msg){
+    case 0x403: /* LB_DELETESTRING */
+        i=filelist_delete(l,wp);if(i>=0)paint_control(w);return (u16)i;
     case 0x405:filelist_clear(l);paint_control(w);return 0;
     case 0x40c:return l->count;
     case 0x409:return (u16)l->selected;

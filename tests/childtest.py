@@ -48,7 +48,7 @@ static void GrGetWindowInfo(unsigned id,GR_WINDOW_INFO *i){assert(id<700);*i=nat
 #define wlog(...) ((void)0)
 #define vlog(...) ((void)0)
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define ICON_') or l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE') or l.startswith('#define CTL_') or l.startswith('#define BS_OWNERDRAW'))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define ICON_') or l.startswith('#define WS_') or l.startswith('#define WM_') or l == '#define MAXWIN   32' or l.startswith('#define W16_NATIVE_CONTROL_PROC') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE') or l.startswith('#define CTL_') or l.startswith('#define BS_OWNERDRAW'))+'\n'
 for name in ('wclass','wnd'):
     pre+=re.search(r'struct '+name+r' \{.*?\n\};',h,re.S)[0]+'\n'
 pre+=re.search(r'struct placement \{.*?\n\};',u,re.S)[0]+'\n'
@@ -162,7 +162,13 @@ static void scrollbar_draw(struct wnd*w){(void)w;}
 void scrollbar_forget(u16 w){(void)w;}\nvoid caret_destroy(u16 w){(void)w;} void menu_close_for(u16 w){(void)w;} void kill_timers(u16 w){(void)w;}
 void menu_free(u16 w){(void)w;}void purge(u16 w){(void)w;}
 static void filelist_clear(struct filelist*l){(void)l;}
-static u32 control_message(struct wnd*w,u16 m,u16 p,u32 l){return win_send(w,m,p,l);}
+static unsigned native_calls,callback_calls;
+static u32 control_message(struct wnd*w,u16 m,u16 p,u32 l){native_calls++;return win_send(w,m,p,l);}
+u16 task_callback_instance(u16 seg,u16 off){return seg==0x2350&&off==0x123?0x4567:0;}
+u32 w16_call16(u16 off,u16 seg,u16 inst,u16 n,const u16*words)
+{assert(off==0x123&&seg==0x2350&&inst==0x4567&&n==5);
+ assert(words[0]==HWND_BASE&&words[1]==0x400&&words[2]==77&&words[3]==0x1234&&words[4]==0xabcd);
+ callback_calls++;return 0xbabe2345UL;}
 static u16 capture_hwnd,focus_hwnd,keyup_hwnd,keyup_pending,f10_default;
 '''
 pre+='''
@@ -185,8 +191,9 @@ const char *prof_path(void){return "win.ini";}
 int prof_get(const char*path,const char*app,const char*key,char*out,int n){assert(!strcmp(path,"win.ini")&&!strcmp(app,"windows")&&!strcmp(key,"Beep"));if(!beep_setting)return -1;snprintf(out,n,"%s",beep_setting);return strlen(out);}
 void GrBell(void){bells++;}
 '''
-code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_word','u_GetWindowWord','u_SetWindowWord','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
-code+=func('win_alloc')
+code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_word','u_GetWindowWord','u_SetWindowWord','window_proc_value','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
+code+=func('win_alloc')+func('user_control_default')
+code+=(root/'src/winproc.c').read_text().replace('#include "wapi.h"','')
 code+=(root/'src/ownerbutton.c').read_text().replace('#include "wapi.h"','')
 code+=func('blocked').replace('blocked(', 'actual_blocked(',1)
 code+=(root/'src/drag.c').read_text().replace('#include \"wapi.h\"','')
@@ -260,6 +267,22 @@ static void drag_protocol(void)
 }
 
 int main(void){u16 id;int x,y;unsigned frame;
+ {u16 seg=0x1000;struct wnd *w=&wins[0];u32 prev;
+  w->hwnd=HWND_BASE;w->used=1;w->ctl=CTL_EDIT;
+  wr32(seg,0,0x23500123UL);wr16(seg,4,(u16)-4);wr16(seg,6,HWND_BASE);
+  prev=u_SetWindowLong(seg,0);assert(prev==W16_NATIVE_CONTROL_PROC(CTL_EDIT));
+  assert(window_message(HWND_BASE,0x400,77,0x1234abcdUL)==0xface1234UL&&!native_calls);
+  wr32(seg,0,0x1234abcdUL);wr16(seg,4,77);wr16(seg,6,0x400);wr16(seg,8,HWND_BASE);
+  wr32(seg,10,prev);assert(u_CallWindowProc(seg,0)==0xface1234UL&&native_calls==1);
+  wr32(seg,10,W16_NATIVE_CONTROL_PROC(CTL_STATIC));assert(!u_CallWindowProc(seg,0)&&native_calls==1);
+  wr32(seg,10,0x23500123UL);assert(u_CallWindowProc(seg,0)==0xbabe2345UL&&callback_calls==1);
+  wr32(seg,10,0x23500124UL);assert(!u_CallWindowProc(seg,0)&&callback_calls==1);
+  assert(!u_CallWindowProc(seg,0xfff3));
+  wr32(seg,0,prev);wr16(seg,4,(u16)-4);wr16(seg,6,HWND_BASE);
+  assert(u_SetWindowLong(seg,0)==0x23500123UL&&!w->procseg);
+  memset(w,0,sizeof *w);msgcount=0;
+ }
+
  /* Five Paintbrush windows, one 17-control Save As, then a 4-control alert. */
  assert(MAXWIN>=5+1+17+1+4);
  {int j;for(j=0;j<23;j++)wins[j].used=1;assert(dialog_slots_available(4));

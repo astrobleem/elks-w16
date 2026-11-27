@@ -12,7 +12,7 @@ preamble = r"""
 typedef int GR_SIZE, GR_WINDOW_ID;
 #define GR_TFASCII 1
 #define GR_TFTOP 2
-struct wnd { int frame,w,h; };
+struct wnd { int frame,w,h; unsigned long style; };
 static int font_h=10,gdi_gc=7;
 static struct { int x,y,n; char text[30]; } out[20];
 static int used;
@@ -31,7 +31,7 @@ static void check(int i,int x,int y,const char*s)
 {assert(i<used&&out[i].x==x&&out[i].y==y&&!strcmp(out[i].text,s));}
 int main(void)
 {
- struct wnd w={3,32,60};
+ struct wnd w={3,32,60,0};
  const char *s="A\r\n\tB\n\nC";
  gdi_static_text(&w,s,strlen(s),0);assert(used==3);
  check(0,0,0,"A");check(1,8,10,"B");check(2,0,30,"C");
@@ -48,6 +48,9 @@ int main(void)
  w.w=4;gdi_static_text(&w,s,strlen(s),0);assert(used==2);
  check(0,0,0,"longword");check(1,0,10,"ABC");
  used=0;w.h=3;gdi_static_text(&w,"A",1,0);assert(used==1);check(0,0,0,"A");
+ used=0;w.style=0x80;gdi_list_text(&w,"Games\tWins\t1-5",12);assert(used==3);
+ check(0,2,12,"Games");check(1,10,12,"Wins");check(2,18,12,"1-5");
+ used=0;w.style=0;gdi_list_text(&w,"plain",11);assert(used==1);check(0,2,11,"plain");
  return 0;
 }
 """

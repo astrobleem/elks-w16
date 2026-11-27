@@ -82,16 +82,18 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** TriPeaks cleared all 28 tableau cards and dealt a second hand on an emulated 8088. A separate run accepted the exit penalty and exited cleanly. [Last card](docs/screenshots/wep-tripeaks-real-mode-vga-last-card.png) · [Second deal](docs/screenshots/wep-tripeaks-real-mode-vga-next-deal.png) · [Quit confirmation](docs/screenshots/wep-tripeaks-real-mode-vga-quit.png) · [Window and heap settings](docs/build.md#tripeaks-on-real-mode-vga).
 
+**Real-mode VGA:** Golf played a queen, backed up the move, drew from stock, opened Game Records and About, and exited cleanly on an emulated 8088. [Record columns](docs/screenshots/wep-golf-real-mode-vga-records.png) · [About](docs/screenshots/wep-golf-real-mode-vga-about.png) · [Build settings](docs/build.md#golf-on-real-mode-vga).
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
 | KERNEL | 77 / 192 | 40.1% |
-| USER | 164 / 387 | 42.4% |
+| USER | 165 / 387 | 42.6% |
 | GDI | 76 / 235 | 32.3% |
-| Total | 317 / 814 | 38.9% |
+| Total | 318 / 814 | 39.1% |
 
-This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 83 / 235 (35.3%) and the total to 324 / 814 (39.8%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static snapshot against one Windows 3.0 real-mode reference set. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 83 / 235 (35.3%) and the total to 325 / 814 (39.9%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 

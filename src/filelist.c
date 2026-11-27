@@ -31,6 +31,18 @@ int filelist_add(struct filelist *l,const char *text,int sorted)
     if(sorted)while(i&&strcmp(l->text[i-1],p)>0){l->text[i]=l->text[i-1];i--;}
     l->text[i]=p;l->count++;return i;
 }
+int filelist_delete(struct filelist *l,u16 index)
+{
+    if(index>=l->count)return -1;
+    free(l->text[index]);
+    --l->count;
+    memmove(l->text+index,l->text+index+1,(l->count-index)*sizeof(l->text[0]));
+    l->text[l->count]=0;
+    if(l->selected==(i16)index)l->selected=-1;
+    else if(l->selected>(i16)index)l->selected--;
+    if(l->top && (l->top>index || l->top>=l->count))l->top--;
+    return l->count;
+}
 int filelist_scan(struct filelist *l,const char *directory,const char *pattern,u16 flags)
 {
     DIR *d;struct dirent *e;struct stat st;char path[256],label[128];int result=0,isdir;

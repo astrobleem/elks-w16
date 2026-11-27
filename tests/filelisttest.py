@@ -62,6 +62,10 @@ code+=r'''int main(void){struct wnd*w=&wins[1];struct filelist l;char out[128];u
  list_message(w,WM_KEYDOWN,0x28,0);assert(l.selected==0&&notifications==1);
  list_message(w,WM_KEYDOWN,0x28,0);assert(l.selected==1&&notifications==2);
  assert(list_message(w,0x40a,5,0x20000100)==0xffff);
+ l.top=1;assert(list_message(w,0x403,0,0)==1);assert(l.selected==0&&l.top==0&&!strcmp(l.text[0],"b"));
+ assert(list_message(w,0x403,0,0)==0&&l.selected==-1);
+ assert(list_message(w,0x403,0,0)==0xffff);
+
  filelist_clear(&l);for(i=0;i<FILELIST_MAX;i++)assert(filelist_add(&l,"name",0)>=0);
  assert(filelist_add(&l,"overflow",0)==-2);filelist_clear(&l);assert(l.count==0&&l.selected==-1);
  puts("Actual directory enumeration, list selection, DOS path and dialog ABI checks passed");return 0;}

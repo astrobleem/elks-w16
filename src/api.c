@@ -108,6 +108,7 @@ u32 u_SetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
 u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_SetActiveWindow(u16,u16);
 u32 u_GetWindowWord(u16,u16),u_SetWindowWord(u16,u16);
+u32 u_CallWindowProc(u16,u16);
 u32 u_GetWindowLong(u16,u16),u_SetWindowLong(u16,u16);
 u32 u_IsWindow(u16,u16),u_IsWindowVisible(u16,u16);
 u32 u_GetCurrentTime(u16,u16),u_GetLastActivePopup(u16,u16),u_LoadMenu(u16,u16),u_SetMenu(u16,u16);
@@ -292,6 +293,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 113, W16_RO_STRING("TranslateMessage"),  4, 0, H(u_TranslateMessage) },
     { U, 114, W16_RO_STRING("DispatchMessage"),   4, 0, H(u_DispatchMessage) },
     { U, 124, W16_RO_STRING("UpdateWindow"),      2, 0, H(u_UpdateWindow) },
+    { U, 122, W16_RO_STRING("CallWindowProc"),  14, 0, H(u_CallWindowProc) },
     { U, 125, W16_RO_STRING("InvalidateRect"),    8, 0, H(u_InvalidateRect) },
     { U, 127, W16_RO_STRING("ValidateRect"),      6, 0, H(u_ValidateRect) },
     { U, 154, W16_RO_STRING("CheckMenuItem"),     6, 0, H(u_CheckMenuItem) },

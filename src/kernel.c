@@ -313,6 +313,31 @@ struct ne_module *task_instance_module(u16 ds)
     }
     return 0;
 }
+/* Only resident code (or an active MakeProcInstance thunk targeting it)
+ * participates in hosted Win16 subclass calls. */
+static u16 code_instance(struct ne_module*m,u16 seg,u16 off)
+{
+    u16 i;
+    if(m&&m->loaded)for(i=0;i<m->nseg;i++)
+        if(m->seg[i].sel==seg && !(m->seg[i].flags&1) &&
+           m->seg[i].fileoff && off<m->seg[i].size)return m->dgroup;
+    return 0;
+}
+u16 task_callback_instance(u16 seg,u16 off)
+{
+    u16 i,inst;
+    if(!w16_mod || !seg)return 0;
+    if(seg==w16_mod->thunkseg) {
+        if((off&7)||off/8>=NTHUNK||!thunk_used[off/8] ||
+           rd8(seg,off)!=0xb8||rd8(seg,off+3)!=0xea)return 0;
+        i=rd16(seg,off+4);seg=rd16(seg,off+6);off=i;
+    }
+    inst=code_instance(w16_mod,seg,off);
+    if(!inst)inst=code_instance(w16_aux,seg,off);
+    for(i=0;!inst && i<w16_mod->nmod;i++)
+        inst=code_instance(w16_mod->dependencies[i],seg,off);
+    return inst;
+}
 static struct ne_module *local_caller(u16 ss,u16 ap)
 {
     return ap>=8 ? task_instance_module(rd16(ss,ap-8)) : 0;
