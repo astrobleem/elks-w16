@@ -1,0 +1,68 @@
+/* Native Win16 dialog buttons that paint via the owner's WM_DRAWITEM. */
+#include <string.h>
+#include "wapi.h"
+
+u16 owner_button_create(u16 ss, u16 ap)
+{
+    struct wnd *w, *d = win_get(AW(8));
+    int x=(i16)AW(16), y=(i16)AW(14), width=(i16)AW(12), height=(i16)AW(10);
+    u32 style=AL(18);
+    char cls[24];
+    int i;
+    if (AW(28)) fstrncpy_in(cls, AW(28), AW(26), sizeof(cls));
+    else strcpy(cls, "(atom)");
+    for (i=0; cls[i]; i++)
+        if (cls[i]>='a' && cls[i]<='z') cls[i]-='a'-'A';
+    if (strcmp(cls,"BUTTON") || (style & 0xf)!=BS_OWNERDRAW) {
+        wlog("w16: CreateWindow: class \"%s\" is not registered (system control classes are not provided)\n", cls);
+        return 0;
+    }
+    if (!d || !d->isdialog || d->ended || !(style&WS_CHILD) || (style&WS_POPUP) ||
+        width<1 || height<1 || width>32760 || height>32760)
+        return 0;
+    w=win_alloc();
+    if (!w) return 0;
+    w->ctl=CTL_BUTTON; w->style=style; w->parent=d->hwnd;
+    w->id=AW(6); w->hinst=AW(4);
+    w->x=x; w->y=y; w->w=w->cw=width; w->h=w->ch=height;
+    if (AW(24)) fstrncpy_in(w->title,AW(24),AW(22),100);
+    w->frame=w->client=GrNewWindow(d->client,x,y,width,height,0,GR_RGB(255,255,255),0);
+    if (!w->frame) { w->used=0; return 0; }
+    if (x<0 || y<0) GrMoveWindow(w->frame,x,y);
+    GrSelectEvents(w->frame,GR_EVENT_MASK_EXPOSURE|GR_EVENT_MASK_BUTTON_DOWN|
+                   GR_EVENT_MASK_BUTTON_UP|GR_EVENT_MASK_FOCUS_OUT|
+                   GR_EVENT_MASK_KEY_DOWN|GR_EVENT_MASK_KEY_UP);
+    if (style&WS_VISIBLE) { GrMapWindow(w->frame); w->visible=1; }
+    return w->hwnd;
+}
+
+void owner_button_paint(struct wnd *w, u16 focused)
+{
+    struct wnd *d=win_get(w->parent);
+    u16 save=w16_app_sp, seg=w16_app_ss, off, hdc, state=0;
+    static int drawing;
+    if (drawing || !d || !d->isdialog || d->ended || !seg || save<64)
+        return;
+    /* A borrowed client DC which the application cannot ReleaseDC. The Nano-X
+       drawable clips the effect to the button, not the parent dialog. */
+    hdc=dc_create(w,1);
+    if (!hdc) return;
+    if (w->pressed) state|=1;             /* ODS_SELECTED */
+    if (w->style&WS_DISABLED) state|=4;   /* ODS_DISABLED */
+    if (focused==w->hwnd) state|=0x10;    /* ODS_FOCUS */
+    off=save-26;
+    fzero(seg,off,26);
+    wr16(seg,off,4);                      /* ODT_BUTTON */
+    wr16(seg,off+2,w->id);
+    wr16(seg,off+6,1);                    /* ODA_DRAWENTIRE */
+    wr16(seg,off+8,state);
+    wr16(seg,off+10,w->hwnd);
+    wr16(seg,off+12,hdc);
+    wr16(seg,off+18,w->cw); wr16(seg,off+20,w->ch);
+    drawing=1;
+    w16_app_sp=off;
+    win_send(d,WM_DRAWITEM,w->id,((u32)seg<<16)|off);
+    w16_app_sp=save;
+    drawing=0;
+    dc_release(hdc);
+}

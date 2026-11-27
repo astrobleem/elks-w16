@@ -30,6 +30,7 @@ static void GrGetWindowInfo(unsigned id,GR_WINDOW_INFO *i){assert(id<700);*i=nat
 #define GR_EVENT_MASK_KEY_UP 16
 #define GR_EVENT_MASK_BUTTON_UP 32
 #define GR_EVENT_MASK_MOUSE_POSITION 64
+#define GR_EVENT_MASK_FOCUS_OUT 128
 #define CLASS_MDICLIENT (-2)
 #define WM_MDICREATE 0x0220
 #define WM_MDIDESTROY 0x0221
@@ -47,7 +48,7 @@ static void GrGetWindowInfo(unsigned id,GR_WINDOW_INFO *i){assert(id<700);*i=nat
 #define wlog(...) ((void)0)
 #define vlog(...) ((void)0)
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define ICON_') or l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define ICON_') or l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE') or l.startswith('#define CTL_') or l.startswith('#define BS_OWNERDRAW'))+'\n'
 for name in ('wclass','wnd'):
     pre+=re.search(r'struct '+name+r' \{.*?\n\};',h,re.S)[0]+'\n'
 pre+=re.search(r'struct placement \{.*?\n\};',u,re.S)[0]+'\n'
@@ -107,6 +108,10 @@ static int valid_coords(u16,u16,u16);
 u32 u_DefWindowProc(u16,u16);
 struct dc { int paint; struct wnd *w; };
 static struct dc *dc_get(u16 h){(void)h;return NULL;}
+static struct wnd *dc_owner;static unsigned dc_created,dc_released;static int fail_dc;
+static u16 dc_create(struct wnd *w,int p){assert(p&&!dc_owner);if(fail_dc)return 0;dc_owner=w;dc_created++;return 0x440;}
+static void dc_release(u16 h){assert(dc_owner&&h==0x440);dc_owner=0;dc_released++;}
+u16 owner_button_create(u16,u16);
 static void gdi_fill(unsigned w,unsigned c,int x,int y,int wd,int ht){(void)w;(void)c;(void)x;(void)y;(void)wd;(void)ht;}
 static u16 key_mods,mdi_serial;
 static int mdi_default_commands=1,query_open=1;
@@ -181,6 +186,8 @@ int prof_get(const char*path,const char*app,const char*key,char*out,int n){asser
 void GrBell(void){bells++;}
 '''
 code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_word','u_GetWindowWord','u_SetWindowWord','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
+code+=func('win_alloc')
+code+=(root/'src/ownerbutton.c').read_text().replace('#include "wapi.h"','')
 code+=func('blocked').replace('blocked(', 'actual_blocked(',1)
 code+=(root/'src/drag.c').read_text().replace('#include \"wapi.h\"','')
 code+='''
@@ -544,8 +551,36 @@ int main(void){u16 id;int x,y;unsigned frame;
  if(!setjmp(session_jump)){u_ExitWindows(0x1000,0);abort();}
  assert(end_code==0x1234&&end_queries==2&&end_notifications==2&&end_result==1);
  memset(wins,0,sizeof(wins));
+ {
+  u16 arg=0x1000, off=0x500, handle, data, i;
+  struct wnd *button;
+  wins[0].used=1; wins[0].hwnd=HWND_BASE; wins[0].client=111;
+  fcopy_out(arg,0x650,"bUtToN",7);
+  wr16(arg,off+26,0x650);wr16(arg,off+28,arg);
+  wr16(arg,off+4,arg);wr16(arg,off+6,301);wr16(arg,off+8,HWND_BASE);
+  wr16(arg,off+10,65);wr16(arg,off+12,260);wr16(arg,off+14,11);wr16(arg,off+16,9);
+  wr32(arg,off+18,WS_CHILD|WS_VISIBLE|BS_OWNERDRAW);
+  assert(!u_CreateWindow(arg,off)); /* not a dialog */
+  wins[0].isdialog=1;fail_client=1;assert(!u_CreateWindow(arg,off)&&!wins[1].used);fail_client=0;
+  handle=u_CreateWindow(arg,off);button=win_get(handle);assert(button==&wins[1]);
+  assert(button->visible&&button->frame==button->client&&maps[button->frame]==1);
+  assert(button->ctl==CTL_BUTTON&&button->x==9&&button->y==11&&button->cw==260&&button->ch==65);
+  w16_app_sp=0x900;button->pressed=1;button->style|=WS_DISABLED;
+  fail_dc=1;owner_button_paint(button,handle);assert(!dc_created&&!dc_released);fail_dc=0;
+  for(i=0;i<10;i++)owner_button_paint(button,handle);
+  assert(dc_created==10&&dc_released==10&&!dc_owner&&w16_app_sp==0x900);
+  assert(senthw==HWND_BASE&&sentm==WM_DRAWITEM&&sentp==301&&(u16)(sentl>>16)==w16_app_ss);
+  data=(u16)sentl;
+  assert(data==0x900-26&&rd16(w16_app_ss,data)==4&&rd16(w16_app_ss,data+2)==301);
+  assert(rd16(w16_app_ss,data+4)==0&&rd16(w16_app_ss,data+6)==1&&rd16(w16_app_ss,data+8)==0x15);
+  assert(rd16(w16_app_ss,data+10)==handle&&rd16(w16_app_ss,data+12)==0x440);
+  assert(rd32(w16_app_ss,data+14)==0&&rd16(w16_app_ss,data+18)==260&&rd16(w16_app_ss,data+20)==65);
+  assert(rd32(w16_app_ss,data+22)==0);
+  free_controls(HWND_BASE);assert(!win_get(handle));w16_app_sp=200;
+ }
+ memset(wins,0,sizeof(wins));
  drag_protocol();
- puts("Window tree, MDI, drag protocol, system modality, ordered session exit/veto and bell policy checks passed");return 0;}
+ puts("Window tree, MDI, drag protocol, system modality, owner-drawn dialog button ABI, ordered session exit/veto and bell policy checks passed");return 0;}
 '''
 with tempfile.TemporaryDirectory() as td:
     p=pathlib.Path(td);(p/'test.c').write_text(code)

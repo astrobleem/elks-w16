@@ -294,7 +294,7 @@ Use `w16 -v program.exe` for a log or `w16 -t program.exe` for API/INT 21h traci
 Build the paired region-capable Nano-X VGA server/client with
 `ELKS_KBD=tty NANOX_HEAP=0x2000 NANOX_REGIONS=1` using
 `scripts/build-nanox-vga.sh`. Build W16 against that client with
-`W16_RM_RESOURCE_BITMAPS=1 W16_RM_CLIP=1`. The resource profile keeps
+`W16_RM_RESOURCE_BITMAPS=1 W16_RM_CLIP=1 W16_RM_RLE4=1`. The resource profile keeps
 small uncompressed tiles file-backed until written. Clipping is needed
 to preserve the rest of the board after a move.
 
@@ -308,6 +308,8 @@ converted ABOUTWEP.DLL. The unmodified DLL is not 8086-safe. These are not
 Tandy, physical machine, or protected-mode results.
 
 Help → About uses a dialog and bitmap from the bound ABOUTWEP DLL, not
-from Taipei's EXE. On the 8086-class VGA guest the converted DLL opens the
-dialog, fills its title and credits, and accepts OK. The decorative graphic
-is not yet rendered. [About capture](screenshots/wep-taipei-real-mode-vga-about.png).
+from Taipei's EXE. On the 8086-class VGA guest the converted DLL displays
+the title, credits and complete original Entertainment Pack graphic.
+RLE4 support decodes the color graphic. Standard dialogs on 640×480 or
+larger use an 8×16 VGA dialog base so controls sized in pixels do not clip.
+[About capture](screenshots/wep-taipei-real-mode-vga-about.png).

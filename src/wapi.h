@@ -58,6 +58,9 @@
 #define WS_MINIMIZEBOX   0x00020000ul
 #define WS_MAXIMIZEBOX   0x00010000ul
 
+#define WM_DRAWITEM      0x002b
+#define BS_OWNERDRAW     0x000b
+
 #define WM_INITDIALOG    0x0110
 #define WM_COMMAND       0x0111
 #define IDOK             1
@@ -198,6 +201,7 @@ void win_client_origin(struct wnd *w,int *x,int *y);
 u32  win_send(struct wnd *w, u16 msg, u16 wp, u32 lp);
 void win_invalidate_all(struct wnd *w, int erase);
 
+u8       *res_load_module(struct ne_module *m, u16 type, const char *name, u16 id, u16 *len);
 u8       *res_load(u16 type, const char *name, u16 id, u16 *len);   /* malloc'd copy of a resource */
 u16       message_box(const char *text, const char *caption, u16 type);
 u16       user_key_mods(void);        /* MWKMOD_* at the latest key event */
@@ -221,6 +225,9 @@ int dc_clip_point(struct dc *d,int x,int y);
 int gdi_unmap_point(struct dc *d,int *x,int *y);
 #endif
 void      dc_release(u16 hdc);
+struct wnd *win_alloc(void);
+u16 owner_button_create(u16 ss, u16 ap);
+void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);
 int gdi_map_point(struct dc *d,int *x,int *y);

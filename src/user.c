@@ -1156,15 +1156,7 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     int isnull;
     GR_COLOR bg;
 
-    if (ci < 0 && ci!=CLASS_MDICLIENT) {
-        char nm[24];
-        if (cseg)
-            fstrncpy_in(nm, cseg, coff, sizeof(nm));
-        else
-            strcpy(nm, "(atom)");
-        wlog("w16: CreateWindow: class \"%s\" is not registered (system control classes are not provided)\n", nm);
-        return 0;
-    }
+    if (ci < 0 && ci!=CLASS_MDICLIENT) return owner_button_create(ss,ap);
     if(ci==CLASS_MDICLIENT) {
         if(!(style&WS_CHILD) || !valid_coords((u16)(AL(0)>>16),(u16)AL(0),4))return 0;
         memset(&builtin,0,sizeof(builtin));builtin.hbrush=13;
@@ -2704,31 +2696,6 @@ static long dbx_num, dbx_den, dby_num, dby_den;
 #define DX(v) ((int)((long)(v) * dbx_num / dbx_den))
 #define DY(v) ((int)((long)(v) * dby_num / dby_den))
 
-static u8 *res_load_module(struct ne_module *m,u16 type, const char *name, u16 id, u16 *len)
-{
-    u32 off;
-    u16 n;
-    u8 *p;
-    if (!m || ne_res_find(m, type, name && name[0] ? name : 0, id, &off, &n))
-        return 0;
-    if (n > 4096)
-        n = 4096;
-    p = malloc(n);
-    if (!p)
-        return 0;
-    if (ne_read(m, off, p, n)) {
-        free(p);
-        return 0;
-    }
-    *len = n;
-    return p;
-}
-
-u8 *res_load(u16 type, const char *name, u16 id, u16 *len)
-{
-    return res_load_module(w16_mod,type,name,id,len);
-}
-
 /* GROUP_ICON -> the image best suited to a 16-colour screen: 32x32 at 4 bits, then 1 bit */
 static u8 *load_icon(const char *name,u16 id,u16 *len,u16 *image_id)
 {
@@ -2756,7 +2723,7 @@ static u8 *load_icon(const char *name,u16 id,u16 *len,u16 *image_id)
     return img;
 }
 
-static struct wnd *win_alloc(void)
+struct wnd *win_alloc(void)
 {
     int i;
     for (i = 0; i < MAXWIN && wins[i].used; i++)
@@ -2823,6 +2790,10 @@ static void paint_control(struct wnd *w)
     int n = 0, x, y, k, kind = (int)(w->style & 0xF);
     const char *s, *drawtxt = txt;
 
+    if (w->ctl==CTL_BUTTON && kind==BS_OWNERDRAW) {
+        owner_button_paint(w,focus_hwnd);
+        return;
+    }
     for (s = w->title; *s && n < 99; s++) {      /* "&" marks a mnemonic; "&&" is a literal ampersand */
         if (*s == '&' && s[1] != '&')
             continue;
@@ -2971,7 +2942,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
     if (w->ctl == CTL_OTHER)
         wlog("w16: dialog control %u of class %s is not provided; drawn as an empty box\n", it->id,
              it->cls >= 0x80 && it->cls <= 0x85 ? names[it->cls - 0x80] : it->clsname);
-    if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) > BS_RADIOBUTTON && BUTTON_TYPE(w) != BS_GROUPBOX)
+    if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) > BS_RADIOBUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && BUTTON_TYPE(w) != BS_OWNERDRAW)
         wlog("w16: button control %u style %lx drawn as a push button\n", it->id, (unsigned long)(it->style & 0xF));
     /* Only the MessageBox body supplies text here. Keep long text separate
        rather than increasing the storage for every ordinary window. */
@@ -3232,11 +3203,15 @@ static u16 run_dialog(const char *name, u16 procoff, u16 procseg, u16 hinst, int
         wlog("w16: not enough window slots for complete dialog (%u controls)\n",dtmpl.nitems);
         return 0xffff;
     }
-    /* dialog units: base units from the Nano-X system font, shrunk if the dialog would not fit */
+    /* Use Windows 3.0 VGA system-font base units for standard resource
+       dialogs. The substitute Nano-X font still draws the text, but its
+       narrower metrics would clip classic controls sized in pixels. */
     gdi_text_size("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 52, &tw, &th, &tb);
     dbx_num = tw; dbx_den = 52 * 4; dby_num = font_h; dby_den = 8;
     if (pixels)
         dbx_num = dbx_den = dby_num = dby_den = 1;
+    else if (scr_w >= 640 && scr_h >= 480 && !(dtmpl.style & 0x40))
+        dbx_num = 52 * 8, dby_num = 16;
     b = (dtmpl.style & (DS_MODALFRAME | WS_THICKFRAME)) ? 3 : (dtmpl.style & (WS_BORDER | WS_CAPTION)) ? 1 : 0;
     cap = (dtmpl.style & WS_CAPTION) == WS_CAPTION ? CAPH + 1 : 0;
     if (dtmpl.cx > 0 && DX(dtmpl.cx) + 2 * b > scr_w) { dbx_num = scr_w - 2 * b; dbx_den = dtmpl.cx; }

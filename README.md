@@ -72,7 +72,7 @@ The original game binaries were supplied separately and are not included. These 
 
 [![Pipe Dream with green liquid crossing a player-placed pipe on ELKS in QEMU](docs/screenshots/wep-pipe-dream-flow-qemu.png)](docs/gallery.md#windows-entertainment-pack)
 
-**Real-mode VGA:** Taipei loaded the full board, redrew it after removing a matching pair, and exited cleanly through Game → Exit. [Real-mode capture](docs/screenshots/wep-taipei-real-mode-vga-pair.png) · [Build settings](docs/build.md#taipei-on-real-mode-vga).
+**Real-mode VGA:** Taipei loaded the full board, redrew it after removing a matching pair, and exited cleanly through Game → Exit. [Matching pair](docs/screenshots/wep-taipei-real-mode-vga-pair.png) · [About on 8086-class VGA](docs/screenshots/wep-taipei-real-mode-vga-about.png) · [Build settings](docs/build.md#taipei-on-real-mode-vga).
 
 See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actual runs. These results do not establish that W16 starts under the ELKS protected-mode kernel on a physical CompuADD.
 
