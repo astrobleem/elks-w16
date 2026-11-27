@@ -61,7 +61,10 @@ u32 g_SetWindowExt(u16 ss,u16 ap){return set_pair(ss,ap,0,1);}
 u32 g_SetViewportExt(u16 ss,u16 ap){return set_pair(ss,ap,1,1);}
 u32 g_GetWindowOrg(u16 ss,u16 ap){struct dc*d=dc_get(AW(0));return d?pack(d->wx,d->wy):bitmap_origin(AW(0),0,0,0,0);}
 
-static int unmap_point(struct dc*d,int*x,int*y)
+#if !W16_RM_CLIP
+static
+#endif
+int gdi_unmap_point(struct dc*d,int*x,int*y)
 {
     int a,b;
     if(!axis(*x,d->vx,d->wx,d->vex,d->wex,d->mapmode,&a)||
@@ -78,11 +81,11 @@ static u32 points(u16 ss,u16 ap,int inverse)
     /* Validate every result before mutating the caller's array. */
     for(i=0;i<n;i++){
         x=(i16)rd16(seg,off+4*i);y=(i16)rd16(seg,off+4*i+2);
-        if(!(inverse?unmap_point(d,&x,&y):gdi_map_point(d,&x,&y)))return 0;
+        if(!(inverse?gdi_unmap_point(d,&x,&y):gdi_map_point(d,&x,&y)))return 0;
     }
     for(i=0;i<n;i++){
         x=(i16)rd16(seg,off+4*i);y=(i16)rd16(seg,off+4*i+2);
-        if(inverse)unmap_point(d,&x,&y);else gdi_map_point(d,&x,&y);
+        if(inverse)gdi_unmap_point(d,&x,&y);else gdi_map_point(d,&x,&y);
         wr16(seg,off+4*i,(u16)x);wr16(seg,off+4*i+2,(u16)y);
     }
     return 1;

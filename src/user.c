@@ -975,6 +975,13 @@ u32 u_BeginPaint(u16 ss, u16 ap)
     if (!w->invalid)
         win_invalidate_all(w, 0);
     l = w->ul; t = w->ut; r = w->ur; b = w->ub;
+#if W16_RM_CLIP
+    if(!dc_clip_paint(dc_get(hdc),l,t,r,b)){
+        dc_release(hdc);
+        caret_paint(w->hwnd,0);
+        return 0;
+    }
+#endif
     if (w->erase) {
         w->erase = 0;
         ferase = win_send(w, WM_ERASEBKGND, hdc, 0) ? 0 : 1;

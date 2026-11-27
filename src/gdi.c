@@ -235,6 +235,9 @@ void gdi_shutdown(void)
     bitmap_shutdown();
     palette_shutdown();
     for (i = 0; i < MAXDC; i++) {
+#if W16_RM_CLIP
+        if(dcs[i].used)dc_release(dcs[i].hdc);
+#endif
         dcs[i].used = 0;
         dc_saved_count[i] = 0;
 #ifdef W16_LAZY_UI
@@ -293,6 +296,16 @@ void dc_release(u16 hdc)
     struct dc *d = dc_get(hdc);
     if (!d)
         return;
+#if W16_RM_CLIP
+    {
+        int i=(hdc-HDC_BASE)>>1,j;
+        struct dcclip *old=d->clip;
+        d->clip=0;
+        if(old)dc_clip_bind(d);
+        dc_clip_drop(old);
+        for(j=0;j<dc_saved_count[i];j++)dc_clip_drop(dc_saved[i][j].clip);
+    }
+#endif
     if (nocache) {
         GrDestroyGC(d->gc);
         GS(d)->gc = 0;
@@ -322,6 +335,9 @@ u32 g_SaveDC(u16 ss,u16 ap)
 #ifdef W16_LAZY_UI
     if(!dc_saved[i] && !(dc_saved[i]=calloc(DC_SAVE_DEPTH,sizeof(*dc_saved[i]))))return 0;
 #endif
+#if W16_RM_CLIP
+    dc_clip_retain(d->clip);
+#endif
     dc_saved[i][n]=*d;dc_saved_count[i]++;return n+1;
 }
 u32 g_RestoreDC(u16 ss,u16 ap)
@@ -331,7 +347,19 @@ u32 g_RestoreDC(u16 ss,u16 ap)
     i=(AW(2)-HDC_BASE)>>1;n=dc_saved_count[i];
     target=level<0?(long)n+level:(long)level-1;
     if(!level||target<0||target>=n)return 0;
-    *d=dc_saved[i][target];dc_saved_count[i]=target;
+#if W16_RM_CLIP
+    {
+        struct dcclip *old=d->clip;
+        int j;
+        *d=dc_saved[i][target]; /* transfer the target level's reference */
+        if(old||d->clip)dc_clip_bind(d);
+        dc_clip_drop(old);
+        for(j=target+1;j<n;j++)dc_clip_drop(dc_saved[i][j].clip);
+    }
+#else
+    *d=dc_saved[i][target];
+#endif
+    dc_saved_count[i]=target;
 #ifdef W16_LAZY_UI
     if(!target){free(dc_saved[i]);dc_saved[i]=0;}
 #endif
@@ -1341,6 +1369,9 @@ u32 g_SetPixel(u16 ss,u16 ap)
  if(x<0||y<0||(c&0xff000000UL))return 0xffffffffUL;
  if(d->w){w=d->w->cw;h=d->w->ch;}else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);w=si.cols;h=si.rows;}
  if(x>=w||y>=h)return 0xffffffffUL;
+#if W16_RM_CLIP
+ if(!dc_clip_point(d,x,y))return 0xffffffffUL;
+#endif
  memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0xffffffffUL;
  for(i=0;i<p->count;i++){
   dr=(long)(c&255)-p->palette[i].r;dg=(long)((c>>8)&255)-p->palette[i].g;db=(long)((c>>16)&255)-p->palette[i].b;
@@ -1378,7 +1409,12 @@ u32 g_GetPixel(u16 ss, u16 ap)
         goto failed;
     memset(&gi,0,sizeof(gi));GrGetGCInfo(d->gc,&gi);
     why=3;
-    if (gi.gcid!=d->gc || gi.region || !(gi.mode & 0x1000)) goto failed;
+    if (gi.gcid!=d->gc || !(gi.mode & 0x1000)) goto failed;
+#if W16_RM_CLIP
+    if(gi.region && (!d->clip||!dc_clip_point(d,x,y)))goto failed;
+#else
+    if(gi.region)goto failed;
+#endif
     GrReadArea(d->wid,x,y,1,1,&pixel);
     why=4;
     if (pixel>=16) goto failed;
@@ -1406,7 +1442,7 @@ u32 g_GetDCOrg(u16 ss,u16 ap)
  return (u16)x|((u32)(u16)y<<16);
 }
 
-/* Same bounded visible native DC domain as GetPixel, including clip refusal. */
+/* Same bounded visible native DC domain as GetPixel. */
 u32 g_PtVisible(u16 ss, u16 ap)
 {
     return g_GetPixel(ss, ap) != 0xffffffffUL;

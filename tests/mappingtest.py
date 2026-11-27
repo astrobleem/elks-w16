@@ -27,7 +27,7 @@ int main(void){int x,y,i,j,l,t,r,b;u32 old;
  a[0]=4;a[1]=3;g_SetWindowOrg(0,0);a[0]=8;a[1]=7;g_SetViewportOrg(0,0);
  for(i=-50;i<50;i++)for(j=-50;j<50;j++){
   x=i*2+3;y=j*2+4;assert(gdi_map_point(&d,&x,&y));assert(x==i*4+7&&y==j+8);
-  assert(unmap_point(&d,&x,&y)&&x==i*2+3&&y==j*2+4);
+  assert(gdi_unmap_point(&d,&x,&y)&&x==i*2+3&&y==j*2+4);
  }
  a[0]=0;a[1]=3;old=g_SetWindowExt(0,0);assert(!old&&d.wex==100&&d.wey==100);
  d.wx=d.wy=d.vx=d.vy=0;d.vex=-200;d.vey=50;

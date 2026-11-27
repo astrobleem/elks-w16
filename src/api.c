@@ -119,6 +119,9 @@ u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_Cli
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
+#if W16_RM_CLIP
+u32 g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
+#endif
 u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
 u32 g_UnrealizeObject(u16, u16);
 #endif
@@ -154,6 +157,11 @@ const struct api W16_RO_FAR api_table[] = {
     { G,82,W16_RO_STRING("GetObject"),8,0,H(g_GetObject) },
     { G,83,W16_RO_STRING("GetPixel"),6,0,H(g_GetPixel) },
     { G,100,W16_RO_STRING("LineDDA"),16,0,H(g_LineDDA) },
+#if W16_RM_CLIP
+    { G,21,W16_RO_STRING("ExcludeClipRect"),10,0,H(g_ExcludeClipRect) },
+    { G,77,W16_RO_STRING("GetClipBox"),6,0,H(g_GetClipBox) },
+    { G,104,W16_RO_STRING("RectVisibleOld"),6,0,H(g_RectVisible) },
+#endif
     { G,103,W16_RO_STRING("PtVisible"),6,0,H(g_PtVisible) },
     { G,148,W16_RO_STRING("SetBrushOrg"),6,0,H(g_SetBrushOrg) },
     { K,6,W16_RO_STRING("LocalReAlloc"),6,0,H(k_LocalReAlloc) },

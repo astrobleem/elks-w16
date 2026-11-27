@@ -142,6 +142,7 @@ struct wnd {
     u8   stdicon;               /* SS_ICON of a message box: 1 hand, 2 question, 3 exclamation, 4 asterisk */
 };
 
+struct dcclip;
 struct dc {
     u8   used, paint;
     u16  hdc;
@@ -156,6 +157,9 @@ struct dc {
     i16 wx,wy,vx,vy,wex,wey,vex,vey;
     int  curx, cury;
     i16 brushx, brushy;
+#if W16_RM_CLIP
+    struct dcclip *clip;
+#endif
 };
 
 #define HWND_BASE  0x0100
@@ -208,6 +212,14 @@ void      cursor_census(u16 *n);
 GR_COLOR  rgb_to_gr(u32 colorref);
 u32       brush_color(u16 hbrush, int *isnull);
 u16       dc_create(struct wnd *w, int paint);
+#if W16_RM_CLIP
+void dc_clip_retain(struct dcclip *clip);
+void dc_clip_drop(struct dcclip *clip);
+void dc_clip_bind(struct dc *d);
+int dc_clip_paint(struct dc *d,int l,int t,int r,int b);
+int dc_clip_point(struct dc *d,int x,int y);
+int gdi_unmap_point(struct dc *d,int *x,int *y);
+#endif
 void      dc_release(u16 hdc);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);

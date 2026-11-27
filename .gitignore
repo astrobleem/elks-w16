@@ -31,3 +31,6 @@ __pycache__/
 
 /src/.rm-rle4
 /src/.rm-rle4.tmp
+
+/src/.rm-clip
+/src/.rm-clip.tmp
