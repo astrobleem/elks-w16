@@ -12,6 +12,26 @@ static int inside(int x,int y,int w,int h,int a,int b){
  dy=2*y-h+1;if(dy<0)dy=-dy;dy-=h-b;if(dy<0)dy=0;
  return (int64_t)dx*dx*b*b+(int64_t)dy*dy*a*a<=(int64_t)a*a*b*b;
 }
+static void arcs(void){
+ static const int dir[4][2]={{1,0},{0,-1},{-1,0},{0,1}};
+ struct poly_point p[4]={{2,4},{34,24},{0,0},{0,0}};
+ int a,b,x,y;
+ for(a=0;a<4;a++)for(b=0;b<4;b++){
+  p[2]=(struct poly_point){18+dir[a][0]*31000,14+dir[a][1]*31000};
+  p[3]=(struct poly_point){18+dir[b][0]*21000,14+dir[b][1]*21000};
+  memset(seen,0,sizeof seen);memset(pixels,0,sizeof pixels);
+  assert(arc_raster(p,80,80,1,span,0));
+  for(y=0;y<80;y++)for(x=0;x<80;x++){
+   int xx=x-2,yy=y-4,in=inside(xx,yy,32,20,32,20);
+   int q=y<14?(x>=18?0:1):(x>=18?3:2);
+   int edge=in&&(!inside(xx-1,yy,32,20,32,20)||!inside(xx+1,yy,32,20,32,20)||
+                !inside(xx,yy-1,32,20,32,20)||!inside(xx,yy+1,32,20,32,20));
+   assert(pixels[y][x]==(edge&&(a==b||((q-a+4)&3)<((b-a+4)&3))?2:0));
+  }
+ }
+ p[2]=(struct poly_point){18,14};memset(seen,0,sizeof seen);
+ assert(!arc_raster(p,80,80,1,span,0));
+}
 int main(void){
  int w,h,a,b,x,y,pen,brush,k;unsigned long count=0;struct poly_point p[3];
  for(w=1;w<=64;w+=3)for(h=1;h<=64;h+=3)for(k=0;k<3;k++){
@@ -47,5 +67,6 @@ int main(void){
  memset(seen,0,sizeof seen);assert(oval_raster(p,80,80,4,1,span,0));
  assert(!oval_raster(p,80,80,641,1,span,0));
  p[1].x=700;assert(!oval_raster(p,80,80,1,1,span,0));
- printf("Ellipse/RoundRect: %lu independent fill/outline pixel checks passed\n",count);return 0;
+ arcs();
+ printf("Ellipse/RoundRect: %lu independent fill/outline pixel checks; CCW arc quadrants and identical rays passed\n",count);return 0;
 }

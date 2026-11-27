@@ -394,6 +394,19 @@ static void origin_tests(void){
  assert(bitmap_origin(e,0,0,0,0)==((u32)400<<16|40));
  assert(bitmap_patblt(e,42,402,3,2,0xff0062,0,0,0));
  for(y=2;y<4;y++)for(x=2;x<5;x++)assert(bitmap_index(&bitmaps[bi(c)],x,y)==15);
+ {
+  struct poly_point p[4]={{42,401},{54,407},{55,404},{48,401}},q[4];
+  u8 before[128];int touched=0;
+  for(y=0;y<8;y++)for(x=0;x<16;x++)before[y*16+x]=bitmap_index(&bitmaps[bi(c)],x,y);
+  bitmap_rop2(e,7);memcpy(q,p,sizeof p);
+  assert(bitmap_polygon(e,q,OVAL_ARC,0x002d69ffUL,1,0,1));
+  for(y=0;y<8;y++)for(x=0;x<16;x++)if(bitmap_index(&bitmaps[bi(c)],x,y)!=before[y*16+x]){
+   assert(x>=8&&y<4);touched++;
+  }
+  assert(touched>0);memcpy(q,p,sizeof p);
+  assert(bitmap_polygon(e,q,OVAL_ARC,0x002d69ffUL,1,0,1));
+  for(y=0;y<8;y++)for(x=0;x<16;x++)assert(bitmap_index(&bitmaps[bi(c)],x,y)==before[y*16+x]);
+ }
  bitmap_shutdown();clean();puts("Memory origin BitBlt/PatBlt and SaveDC restoration passed");
 }
 static void dib_band_test(void){

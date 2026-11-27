@@ -91,6 +91,7 @@ u32 g_SetDIBits(u16,u16),g_GetDIBits(u16,u16);
 u32 g_DPtoLP(u16,u16),g_LPtoDP(u16,u16);
 u32 g_SetMapMode(u16,u16),g_SetWindowOrg(u16,u16),g_SetViewportOrg(u16,u16),g_SetWindowExt(u16,u16),g_SetViewportExt(u16,u16),g_GetWindowOrg(u16,u16);
 u32 g_GetViewportOrg(u16,u16);
+u32 g_Arc(u16,u16);
 u32 g_CreatePalette(u16,u16),g_GetPaletteEntries(u16,u16),g_GetNearestPaletteIndex(u16,u16);
 u32 u_SelectPalette(u16,u16),u_RealizePalette(u16,u16);
 u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
@@ -319,6 +320,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  19, W16_RO_STRING("LineTo"),            6, 0, H(g_LineTo) },
     { G,  20, W16_RO_STRING("MoveTo"),            6, 0, H(g_MoveTo) },
     { G,  24, W16_RO_STRING("Ellipse"),          10, 0, H(g_Ellipse) },
+    { G,  23, W16_RO_STRING("Arc"),              18, 0, H(g_Arc) },
     { G,  27, W16_RO_STRING("Rectangle"),        10, 0, H(g_Rectangle) },
     { G,  29, W16_RO_STRING("PatBlt"),           14, 0, H(g_PatBlt) },
     { G,  33, W16_RO_STRING("TextOut"),          12, 0, H(g_TextOut) },

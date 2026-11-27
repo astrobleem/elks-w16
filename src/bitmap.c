@@ -267,7 +267,7 @@ static void polygon_memory_span(void *ctx,int x,int y,int width,int kind)
 }
 int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,int nb)
 {
- int m=di(h),b,i,count=n<0?-n:n;struct polygon_memory out;
+ int m=di(h),b,i,arc=n==OVAL_ARC,count=arc?4:n<0?-n:n;struct polygon_memory out;
  if(m<0||(b=bi(memory[m].bitmap))<0)return 0;
  for(i=0;i<(count?count:2);i++)if(!memory_point(m,&p[i].x,&p[i].y))return 0;
  out.b=&BITMAP(b);if((stroke||!nb)&&!bitmap_writable(out.b))return 0;out.pen=bitmap_nearest(out.b,pen);
@@ -280,6 +280,7 @@ int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,
   case 0x0304:out.gray=6;break;  /* GRAY:   rows 10,01 */
   case 0x0306:out.gray=1;break;  /* DKGRAY: rows 01,00 */
  }
+ if(arc)return arc_raster(p,out.b->w,out.b->h,stroke,polygon_memory_span,&out);
  return n?polygon_raster(p,n,out.b->w,out.b->h,stroke,!nb,polygon_memory_span,&out):
 
           oval_raster(p,out.b->w,out.b->h,stroke,!nb,polygon_memory_span,&out);

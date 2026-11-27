@@ -666,27 +666,31 @@ u32 g_ExtFloodFill(u16 ss,u16 ap)
 static int draw_shape(u16 h,struct poly_point*p,int n)
 {
  struct dc*d=dc_get(h);struct gobj *pen,*brush;
- struct polygon_screen out;GR_SCREEN_INFO si;int i,width,height,stroke,count=n<0?-n:n;
+ struct polygon_screen out;GR_SCREEN_INFO si;int i,width,height,stroke,arc=n==OVAL_ARC,count=n<0?-n:n;
  pen=obj_get(d?d->pen:bitmap_object(h,OBJ_PEN,0));
- brush=obj_get(d?d->brush:bitmap_object(h,OBJ_BRUSH,0));
- if(!pen||!brush||(n>=0&&!brush->null&&brush->style))return 0;
+ brush=arc?0:obj_get(d?d->brush:bitmap_object(h,OBJ_BRUSH,0));
+ if(!pen||(!arc&&(!brush||(n>=0&&!brush->null&&brush->style))))return 0;
  stroke=pen->null?0:pen->width?pen->width:1;
  /* PS_INSIDEFRAME is identical to PS_SOLID at cosmetic widths.
   * Polygons/polylines have no bounding-rectangle inset rule. */
+ if(arc&&stroke>1)return 0;
  if(stroke&&(n?((pen->style!=0&&pen->style!=6)||stroke>32):
      ((pen->style!=0&&pen->style!=6)||(stroke>1&&pen->style!=6)||stroke>640)))return 0;
  /* Thick logical widths are supported in MM_TEXT only, never silently scaled. */
  if(stroke>1&&d&&d->mapmode!=1)return 0;
- if(!d)return bitmap_polygon(h,p,n,pen->color,stroke,brush->color,brush->null);
- if(n){for(i=0;i<count;i++)if(!gdi_map_point(d,&p[i].x,&p[i].y))return 0;}
+ if(!d)return bitmap_polygon(h,p,n,pen->color,stroke,arc?0:brush->color,arc||brush->null);
+ if(n&&!arc){for(i=0;i<count;i++)if(!gdi_map_point(d,&p[i].x,&p[i].y))return 0;}
  else{
   /* Corner diameters currently use MM_TEXT units. Ellipse uses the full box. */
-  if(p[2].x!=32767&&d->mapmode!=1)return 0;
+  if(!arc&&p[2].x!=32767&&d->mapmode!=1)return 0;
   if(!gdi_map_rect(d,&p[0].x,&p[0].y,&p[1].x,&p[1].y))return 0;
+  if(arc)for(i=2;i<4;i++)if(!gdi_map_point(d,&p[i].x,&p[i].y))return 0;
  }
  if(d->w){width=d->w->cw;height=d->w->ch;}
  else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
- out.d=d;out.pen=rgb_to_gr(pen->color);out.brush=rgb_to_gr(brush->color);
+ out.d=d;out.pen=rgb_to_gr(pen->color);
+ if(arc)return arc_raster(p,width,height,stroke,polygon_screen_span,&out);
+ out.brush=rgb_to_gr(brush->color);
  return n?polygon_raster(p,n,width,height,stroke,!brush->null,polygon_screen_span,&out):
           oval_raster(p,width,height,stroke,!brush->null,polygon_screen_span,&out);
 }
@@ -753,6 +757,17 @@ u32 g_Ellipse(u16 ss,u16 ap)
  p[0].x=(i16)AW(6);p[0].y=(i16)AW(4);p[1].x=(i16)AW(2);p[1].y=(i16)AW(0);
  p[2].x=p[2].y=32767;
  return draw_shape(AW(8),p,0);
+}
+/* Arc uses the pen only, and leaves the current point untouched. */
+u32 g_Arc(u16 ss,u16 ap)
+{
+ struct poly_point p[4];int i;
+ if(ap>0xffeeu)return 0;
+ for(i=0;i<4;i++){
+  p[i].x=(i16)AW(14-4*i);
+  p[i].y=(i16)AW(12-4*i);
+ }
+ return draw_shape(AW(16),p,OVAL_ARC);
 }
 u32 g_RoundRect(u16 ss,u16 ap)
 {

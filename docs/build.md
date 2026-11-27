@@ -471,3 +471,28 @@ returned code 0 from Game → Exit in a separate run.
 The button support is limited to standard and default push buttons plus
 the existing owner-drawn dialog buttons. Physical timing, a full game
 and the optional About library are not covered by this test.
+
+
+### Pegged on real-mode VGA
+
+Use the [Taipei VGA profile](#taipei-on-real-mode-vga), the original
+Pack 1 `pegged.exe`, and a locally converted 8086-safe `aboutwep.dll`:
+
+```sh
+w16 -l ABOUTWEP=aboutwep.dll pegged.exe
+```
+
+On 640 KiB real-mode ELKS in DOSBox-X's 8086 mode, all 68 import
+references resolved. Five mouse drags solved the six-peg Cross board
+and left the final peg in the center. Pegged displayed its own
+`You Win!` dialog. After closing it, Game → Exit returned code 0
+in the same run.
+[Starting board](screenshots/wep-pegged-real-mode-vga-start.png) ·
+[Solved board](screenshots/wep-pegged-real-mode-vga-solved.png) ·
+[Win dialog](screenshots/wep-pegged-real-mode-vga-win.png).
+One recording showed a visually blank hole that still held a playable
+peg. The next legal jump worked; the source of the redraw discrepancy
+has not been verified.
+The rasterizer supports solid cosmetic arcs on screen and selected
+bitmaps, using the selected pen without filling the interior. This is
+a functional emulator result, not a physical 8088 timing test.

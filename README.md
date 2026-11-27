@@ -86,16 +86,18 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode VGA:** Cruel displayed its Deal button and a mouse drag moved 2♦ onto its foundation, revealing 6♠. Game → Exit returned cleanly in a separate run. [Foundation move](docs/screenshots/wep-cruel-real-mode-vga-foundation.png) · [Build settings](docs/build.md#cruel-on-real-mode-vga).
 
+**Real-mode VGA:** Pegged drew the original six-peg Cross board and reported a win after five jumps, leaving one peg in the center. [Starting board](docs/screenshots/wep-pegged-real-mode-vga-start.png) · [Solved board](docs/screenshots/wep-pegged-real-mode-vga-solved.png) · [Build settings and limits](docs/build.md#pegged-on-real-mode-vga).
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
 | KERNEL | 77 / 192 | 40.1% |
 | USER | 165 / 387 | 42.6% |
-| GDI | 77 / 235 | 32.8% |
-| Total | 319 / 814 | 39.2% |
+| GDI | 78 / 235 | 33.2% |
+| Total | 320 / 814 | 39.3% |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 84 / 235 (35.7%) and the total to 326 / 814 (40.0%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 85 / 235 (36.2%) and the total to 327 / 814 (40.2%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
