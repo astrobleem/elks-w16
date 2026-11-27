@@ -160,7 +160,7 @@ code+=(root/'src/bitmap.c').read_text().replace('#include "wapi.h"','').replace(
 code+='\n#undef malloc\n'
 gdi=(root/'src/gdi.c').read_text()
 code+=gdi[gdi.index('u32 g_GetBkColor('):gdi.index('u32 g_SetBkColor(')]
-code+=gdi[gdi.index('u32 g_GetBitmapBits('):gdi.index('/* CreatePatternBrush copies')]
+code+=gdi[gdi.index('u32 g_CreateBitmap('):gdi.index('/* CreatePatternBrush copies')]
 code+=r"""
 static void wordput(int o,int v){resource[o]=v;resource[o+1]=v>>8;}
 static int pattern(int x,int y){return ((x*3+y*7)%11)<5;}
@@ -783,11 +783,59 @@ static void asset_test(void)
  palettized=0;assert(!g_BitBlt(0,0));
  GrSetGCForeground(2,77);
  bitmap_shutdown();clean();
+ setup(1,1,4);native_palette.count=16;
+ {
+  int j;
+ for(j=0;j<16;j++)native_palette.palette[j].r=native_palette.palette[j].g=native_palette.palette[j].b=j*17;
+ u16 src=bitmap_create(1,1,1,4,0,0),dst=bitmap_create(1,1,1,4,0,0);
+  u16 srcdc=dcnew(),dstdc=dcnew();
+  int a,b;
+  assert(src&&dst&&bitmap_select(srcdc,src)&&bitmap_select(dstdc,dst));
+  for(a=0;a<16;a++)for(b=0;b<16;b++){
+   bitmap_put(&BITMAP(bi(src)),0,0,a);bitmap_put(&BITMAP(bi(dst)),0,0,b);
+   assert(memblit(dstdc,srcdc,0,0,0,0,1,1,0x008800c6UL));
+   assert(bitmap_index(&BITMAP(bi(dst)),0,0)==(a&b));
+   bitmap_put(&BITMAP(bi(dst)),0,0,b);
+   assert(memblit(dstdc,srcdc,0,0,0,0,1,1,0x00ee0086UL));
+   assert(bitmap_index(&BITMAP(bi(dst)),0,0)==(a|b));
+  }
+ }
+ bitmap_shutdown();clean();
  puts("File-backed bitmap: 96 live handles, exact indices and padding, copy-on-write and failed-allocation preservation passed");
 }
 #endif
+static void byte_bitmap_abi_test(void)
+{
+ u16 h;
+ setup(1,1,1);args[0]=args[1]=0;args[2]=0xc01;args[3]=0xc01;
+ args[4]=13;args[5]=13;
+ h=g_CreateBitmap(0,0);assert(h&&BITMAP(bi(h)).bpp==1);
+ assert(bitmap_delete(h)==1);
+ args[3]=0xff02;assert(!g_CreateBitmap(0,0));
+ clean();
+}
+static void tall_atlas_test(void)
+{
+ u16 handle;
+ setup(1,1,4);native_palette.count=16;
+ args[0]=1876;args[1]=49;args[2]=9;
+ handle=g_CreateCompatibleBitmap(0,0);
+#if W16_RM_RESOURCE_BITMAPS
+ {
+  struct bitmap *b;
+  assert(handle&&seglive==3);b=&BITMAP(bi(handle));
+  assert(b->w==49&&b->h==1876&&b->stride==26);
+  bitmap_put(b,0,630,3);bitmap_put(b,48,1875,9);
+  assert(bitmap_index(b,0,630)==3&&bitmap_index(b,48,1875)==9);
+  assert(bitmap_delete(handle)==1);
+ }
+#else
+ assert(!handle);
+#endif
+ clean();
+}
 int main(int argc,char**argv){
- library_bitmap_test();
+ library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif

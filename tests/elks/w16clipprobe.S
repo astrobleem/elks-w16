@@ -122,6 +122,32 @@
   fill 0x00f0
   color 110,110,0,15
   color 125,125,0xffff,16
+  /* Intersect the complex clip with half of the excluded square.
+     Its bounding box changes but the exclusion still applies. */
+  pushw dc
+  arg 118
+  arg 118
+  arg 132
+  arg 132
+  win 11 /* IntersectClipRect */
+  need 3,26
+  rectarg
+  win 3
+  need 3,27
+  movw rect,%ax
+  need 118,28
+  movw rect+4,%ax
+  need 132,29
+  pushw dc
+  arg 120
+  arg 120
+  arg 130
+  arg 130
+  win 11 /* completely inside the previously excluded square */
+  need 1,30
+  rectarg
+  win 3
+  need 1,31
   arg 0
   pushw dc
   win 1 /* ReleaseDC */

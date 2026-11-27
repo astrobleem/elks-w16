@@ -93,7 +93,7 @@ u32 g_SetMapMode(u16,u16),g_SetWindowOrg(u16,u16),g_SetViewportOrg(u16,u16),g_Se
 u32 g_CreatePalette(u16,u16),g_GetPaletteEntries(u16,u16),g_GetNearestPaletteIndex(u16,u16);
 u32 u_SelectPalette(u16,u16),u_RealizePalette(u16,u16);
 u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
-u32 g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g_DeleteDC(u16, u16);
+u32 g_CreateFont(u16,u16),g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g_DeleteDC(u16, u16);
 u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
 u32 k_GetModuleUsage(u16, u16);
@@ -123,7 +123,7 @@ u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_RM_CLIP
-u32 g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
+u32 g_IntersectClipRect(u16,u16),g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
 #endif
 u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
 u32 g_UnrealizeObject(u16, u16);
@@ -164,6 +164,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,44,W16_RO_STRING("SelectClipRgn"),4,0,H(g_SelectClipRgn) },
     { G,47,W16_RO_STRING("CombineRgn"),8,0,H(g_CombineRgn) },
     { G,64,W16_RO_STRING("CreateRectRgn"),8,0,H(g_CreateRectRgn) },
+    { G,22,W16_RO_STRING("IntersectClipRect"),10,0,H(g_IntersectClipRect) },
     { G,21,W16_RO_STRING("ExcludeClipRect"),10,0,H(g_ExcludeClipRect) },
     { G,77,W16_RO_STRING("GetClipBox"),6,0,H(g_GetClipBox) },
     { G,104,W16_RO_STRING("RectVisibleOld"),6,0,H(g_RectVisible) },
@@ -320,6 +321,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  45, W16_RO_STRING("SelectObject"),      4, 0, H(g_SelectObject) },
     { G,  48, W16_RO_STRING("CreateBitmap"),     12, 0, H(g_CreateBitmap) },
     { G,  53, W16_RO_STRING("CreateDC"),         16, 0, H(g_CreateDC) },
+    { G,  56, W16_RO_STRING("CreateFont"),       30, 0, H(g_CreateFont) },
     { G,  57, W16_RO_STRING("CreateFontIndirect"), 4, 0, H(g_CreateFontIndirect) },
     { G,  50, W16_RO_STRING("CreateBrushIndirect"), 4, 0, H(g_CreateBrushIndirect) },
     { G,  60, W16_RO_STRING("CreatePatternBrush"), 2, 0, H(g_CreatePatternBrush) },

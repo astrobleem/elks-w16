@@ -355,3 +355,27 @@ pixels. The region profile keeps screen-to-bitmap readback independent
 of the source DC's drawing region while retaining Nano-X's window and
 occlusion checks. The selected-card inversion runs only on the indexed
 16-color path.
+
+
+### Pipe Dream on real-mode VGA
+
+Use the same region-capable Nano-X server and optional bitmap, clip, and RLE4
+profiles as [Taipei](#taipei-on-real-mode-vga). With privately supplied
+Entertainment Pack files, run:
+
+```sh
+w16 -l WEPUTIL=weputil.dll pipe.exe
+```
+
+The original Best of Windows Entertainment Pack PIPE.EXE ran under stock
+real-mode ELKS in DOSBox-X's 8086 CPU mode, with 640 KiB and VGA. This run
+used a locally converted 8086-safe WEPUTIL.DLL. The board and pipe queue
+drew, liquid flowed through a placed elbow, and Game → Exit returned code 0.
+[Flow capture](screenshots/wep-pipe-dream-real-mode-vga-flow.png).
+The 30-control Hall of Fame dialog is not supported yet. Neither a full
+round nor physical Tandy display or timing has been verified.
+
+The tall atlas uses bounded far memory. The bitmap profile adds indexed
+memory-DC AND/OR operations for sprite masks. The clip profile implements
+IntersectClipRect; CreateFont stores a logical font but uses the system
+font when drawing, just like CreateFontIndirect.

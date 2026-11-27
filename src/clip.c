@@ -86,7 +86,7 @@ static int rect_pointer(u16 seg,u16 off)
 {
     return (seg||off)&&off<=0xfff8u&&((u32)seg<<4)+off<=0xffff8UL;
 }
-u32 g_ExcludeClipRect(u16 ss,u16 ap)
+static u32 clip_rect(u16 ss,u16 ap,int intersect)
 {
     struct dc *d;
     GR_RECT rect;
@@ -94,14 +94,23 @@ u32 g_ExcludeClipRect(u16 ss,u16 ap)
     int l,t,r,b,kind;
     if(ap>0xfff6u||!(d=dc_get(AW(8))))return MWREGION_ERROR;
     l=(i16)AW(6);t=(i16)AW(4);r=(i16)AW(2);b=(i16)AW(0);
-    if(l>=r||t>=b)return own_box(d,&rect);
-    if(!gdi_map_rect(d,&l,&t,&r,&b))return MWREGION_ERROR;
-    if(!bounded(d,l,t,r,b,&rect))return own_box(d,&rect);
+    if(l>=r||t>=b)memset(&rect,0,sizeof(rect));
+    else {
+        if(!gdi_map_rect(d,&l,&t,&r,&b))return MWREGION_ERROR;
+        bounded(d,l,t,r,b,&rect);
+    }
+    if((!rect.width||!rect.height)&&!intersect)return own_box(d,&rect);
     cut=new_rect(&rect);
     if(!cut)return MWREGION_ERROR;
+    if(intersect&&!d->clip)
+        return install(d,cut)?(rect.width&&rect.height?MWREGION_SIMPLE:MWREGION_NULL):MWREGION_ERROR;
     if(!d->clip){dc_bounds(d,&rect);base=new_rect(&rect);}
     dst=(d->clip||base)?GrNewRegion():0;
-    if(dst)GrSubtractRegion(dst,d->clip?d->clip->region:base,cut);
+    if(dst){
+        GR_REGION_ID prior=d->clip?d->clip->region:base;
+        if(intersect)GrIntersectRegion(dst,prior,cut);
+        else GrSubtractRegion(dst,prior,cut);
+    }
     GrDestroyRegion(cut);
     if(base)GrDestroyRegion(base);
     if(!dst)return MWREGION_ERROR;
@@ -109,6 +118,8 @@ u32 g_ExcludeClipRect(u16 ss,u16 ap)
     if(kind==MWREGION_ERROR){GrDestroyRegion(dst);return kind;}
     return install(d,dst)?kind:MWREGION_ERROR;
 }
+u32 g_ExcludeClipRect(u16 ss,u16 ap){return clip_rect(ss,ap,0);}
+u32 g_IntersectClipRect(u16 ss,u16 ap){return clip_rect(ss,ap,1);}
 u32 g_GetClipBox(u16 ss,u16 ap)
 {
     struct dc *d;GR_RECT rect;

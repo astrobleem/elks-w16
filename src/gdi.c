@@ -881,7 +881,11 @@ u32 u_FrameRect(u16 ss,u16 ap)
 /* ---------------------------------------------------------------- bitmaps, pattern brushes, PatBlt */
 /* All DDBs, including small monochrome masks, are selectable memory objects. */
 u32 g_CreateBitmap(u16 ss,u16 ap)
-{return bitmap_create(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0));}
+{
+ /* Planes and depth are BYTEs in a Win16 Pascal stack word. Some compilers
+  * leave the upper half of those stack words unspecified. */
+ return bitmap_create(AW(10),AW(8),(u8)AW(6),(u8)AW(4),AW(2),AW(0));
+}
 
 /* Get/SetBitmapBits(hBitmap,LONG count,far bits). */
 u32 g_GetBitmapBits(u16 ss,u16 ap){return bitmap_bits(AW(8),AL(4),AW(2),AW(0),0);}
@@ -1127,6 +1131,14 @@ u32 g_CreateFontIndirect(u16 ss, u16 ap)
     vlog("w16: CreateFontIndirect \"%s\" height %d weight %u: drawn with the %d-pixel system font\n", face, h,
          weight, fm_h);
     return obj_new(OBJ_FONT, 0, (u16)h, weight);
+}
+
+/* CreateFont has 13 WORD attributes followed by a far face name. As with
+ * CreateFontIndirect, retain a logical font but draw the system font. */
+u32 g_CreateFont(u16 ss,u16 ap)
+{
+    if(ap>0xffe2u)return 0;
+    return obj_new(OBJ_FONT,0,AW(28),AW(20));
 }
 
 /* AddFontResource(lpFilename) / RemoveFontResource(lpFilename): font files are not loaded */

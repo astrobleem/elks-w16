@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as td:
     code = raw.read_bytes()
 
 # Inline far-call markers identify individual import fixups.
-refs = [(1,66), (1,68), (2,21), (2,77), (2,104), (2,30), (2,29), (2,83), (2,39), (2,87), (2,45)]
+refs = [(1,66), (1,68), (2,21), (2,77), (2,104), (2,30), (2,29), (2,83), (2,39), (2,87), (2,45), (2,22)]
 code = bytearray(code)
 fixups = []
 for i in range(len(code)-4):
@@ -25,7 +25,7 @@ for i in range(len(code)-4):
         module, ordinal = refs[code[i+3]]
         code[i+3:i+5] = b'\x00\x00'
         fixups.append((3,1,i+1,module,ordinal))
-assert len(fixups) == 27, len(fixups)
+assert len(fixups) == 31, len(fixups)
 ne, start = 64, 176
 image = bytearray(start + len(code) + 2 + 8*len(fixups))
 

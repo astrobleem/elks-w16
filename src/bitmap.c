@@ -13,8 +13,10 @@
 #include "bitmap-storage.h"
 #if W16_RM_RESOURCE_BITMAPS
 #define BITMAP_LIMIT 96
+#define DDB_HEIGHT_LIMIT 2048
 #else
 #define BITMAP_LIMIT NB
+#define DDB_HEIGHT_LIMIT 480
 #define bitmap_writable(b) 1
 #endif
 static struct bitmap bitmaps[BITMAP_LIMIT];
@@ -152,7 +154,7 @@ u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)
 static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
  int i;u16 stride=((w*bpp+15)/16)*2;
- if(!w||!h||w>640||h>480||(bpp!=1&&bpp!=4))return -1;
+ if(!w||!h||w>640||h>DDB_HEIGHT_LIMIT||(bpp!=1&&bpp!=4))return -1;
  for(i=0;i<BITMAP_LIMIT&&BITMAP(i).used;i++);if(i==BITMAP_LIMIT)return -1;
 #if W16_RM_RESOURCE_BITMAPS
  if(bpp==4&&!(BITMAP(i).palette=calloc(16,sizeof(struct dib_rgb))))return -1;
@@ -412,6 +414,10 @@ static int memory_copy(struct bitmap*d,int dm,int dx,int dy,struct bitmap*s,int 
    index=map[bitmap_index(s,sx+xx,sy+yy)];
    if(rop==0x22)index=(~index)&bitmap_index(d,dx+xx,dy+yy);
    else if(rop==0x66)index^=bitmap_index(d,dx+xx,dy+yy);
+#if W16_RM_RESOURCE_BITMAPS
+   else if(rop==0x88)index&=bitmap_index(d,dx+xx,dy+yy);
+   else if(rop==0xee)index|=bitmap_index(d,dx+xx,dy+yy);
+#endif
    else if(rop==0xe2){
     u8 dest=bitmap_index(d,dx+xx,dy+yy);
     gdi_pattern_color(&pattern,dx+xx,dy+yy,&rgb);
@@ -569,6 +575,7 @@ u32 g_BitBlt(u16 ss,u16 ap)
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
  if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL
 #if W16_RM_RESOURCE_BITMAPS
+    &&(rop!=0x00ee0086UL||dm<0)
     &&(rop!=0x00330008UL||dm>=0||m<0)
 #endif
     )||w<=0||h<=0)return 0;
@@ -581,7 +588,11 @@ u32 g_BitBlt(u16 ss,u16 ap)
   if(m<0)return dm>=0&&rop==0x00cc0020UL?capture_copy(src,dm,dx,dy,sx,sy,w,h):0;
  }
  b=bi(memory[m].bitmap);if(b<0)return 0;s=&BITMAP(b);
- if(dm>=0){db=bi(memory[dm].bitmap);if(db<0||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL))return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
+ if(dm>=0){db=bi(memory[dm].bitmap);if(db<0
+#if !W16_RM_RESOURCE_BITMAPS
+  ||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL)
+#endif
+ )return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
  else if(d->w){dw=d->w->cw;dh=d->w->ch;}else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
  if(!clip_axis(&dx,&sx,&w,dw,s->w)||!clip_axis(&dy,&sy,&h,dh,s->h))return 1;
  if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
@@ -691,7 +702,7 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 {
  u16 hdc=AW(4);int w=(i16)AW(2),h=(i16)AW(0),m=di(hdc),i,b,j,mono=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(w<0||h<0||w>640||h>480)return 0;
+ if(w<0||h<0||w>640||h>DDB_HEIGHT_LIMIT)return 0;
  if(m>=0){b=bi(memory[m].bitmap);mono=b<0||BITMAP(b).bpp==1;}
  else if(!dc_get(hdc))return 0;
  if(!w||!h){w=h=1;mono=1;}
