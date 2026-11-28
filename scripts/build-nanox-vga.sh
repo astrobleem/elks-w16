@@ -75,6 +75,9 @@ done
 if test "${NANOX_PALETTE16:-0}" = 1; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-palette16.patch"
 fi
+if test "${NANOX_VGA_WORDMASK:-0}" = 1 && test "$SCREEN_TANDY" = n; then
+    patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-vga-wordmask.patch"
+fi
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
 ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-keyboard.sh"
 if test "${W16_OPTIONAL_COM1:-0}" = 1; then
