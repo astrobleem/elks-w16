@@ -30,6 +30,7 @@ VGA_OUT="$OUT/vga" W16_PRIVATE_SOCKET=1 ELKS_KBD=tty NANOX_HEAP=0x2000 NANOX_REG
 make -C src clean
 make -j"${JOBS:-2}" MWDIR="$OUT/vga" W16_RM_CLIP=1
 make samples
+sh test/picker/build.sh
 DEST="$OUT/files"
 "${CC:-ia16-elf-gcc}" -march=i8086 -mtune=i8086 -mcmodel=small -melks-libc -Os \
     packaging/ept/launch.c packaging/ept/mode.S -o "$OUT/w16vga"
@@ -42,3 +43,5 @@ install -D -m644 test/mbtest/MBTEST.EXE "$DEST/lib/w16pv/mbtest.exe"
 install -D -m644 LICENSE "$DEST/lib/w16pv/W16-LIC"
 install -D -m644 dependencies/Microwindows-LICENSE "$DEST/lib/w16pv/NX-LIC"
 install -D -m644 packaging/ept/README.txt "$DEST/lib/w16pv/README"
+install -D -m644 test/picker/PICKER.EXE "$DEST/lib/w16pv/picker.exe"
+python3 test/picker/sample.py "$DEST/lib/w16pv/sample.bmp"
