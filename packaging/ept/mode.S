@@ -2,6 +2,7 @@
  * setup's cputype.S. On these CPUs the high nibble remains all ones.
  * Only the 286+ path executes SMSW, which reads PE in either CPU mode.
  */
+	.code16
 	.text
 	.global protected_mode
 protected_mode:
