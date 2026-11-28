@@ -52,6 +52,11 @@ grep -q rowoff_init "$MWDIR/src/drivers/tandy4.c"
 WORK=$(mktemp -d "$OUT/work.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 cp -R "$MWDIR/src" "$WORK/src"
+# The preview package must not connect to, or unlink, the system socket.
+if test "${W16_PRIVATE_SOCKET:-0}" = 1; then
+    grep -Fq '"/tmp/nxsock"' "$WORK/src/include/nano-X.h"
+    sed -i 's@"/tmp/nxsock"@"/tmp/w16pv"@' "$WORK/src/include/nano-X.h"
+fi
 # Normalize already-applied extensions in reverse dependency order, then verify
 # and apply all forward. Partial/conflicting patch sets fail rather than guessing.
 for name in nanox-childclip.patch nanox-capturepixels.patch nanox-screenand.patch nanox-readpixel.patch; do

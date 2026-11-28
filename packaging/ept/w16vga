@@ -1,0 +1,14 @@
+#!/bin/sh
+# Run only from the ELKS text console: the server owns the VGA display.
+if test -r /tmp/nxsock || test -r /tmp/w16pv; then
+    echo "w16vga: exit the active Nano-X session before starting W16." >&2
+    exit 1
+fi
+NXSERVER=/lib/w16pv/nano-x
+NXDISPLAY=/tmp/w16pv
+NXPERSIST=0
+export NXSERVER NXDISPLAY NXPERSIST
+if test "$#" -eq 0; then
+    set -- /lib/w16pv/dlgtest.exe
+fi
+exec /lib/w16pv/w16-ne "$@"
