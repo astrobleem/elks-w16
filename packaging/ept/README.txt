@@ -9,9 +9,11 @@ Escape or Cancel returns to the shell. The other included open examples are:
 Run your own compatible Windows 3.0 real-mode app with w16vga path.exe.
 Microsoft applications, DLLs and system files are not included.
 
-Use a VGA display (640x480, 16 colors) and an ELKS kernel with
+Boot real-mode ELKS. This preview refuses to run under a protected-mode
+ELKS kernel. Use a VGA display (640x480, 16 colors) and an ELKS kernel with
 CONFIG_EXEC_OS2 and CONFIG_EXEC_MMODEL enabled to load the native W16
-runtime, and CONFIG_UNIX for its display connection. Close any Nano-X desktop before running W16. The preview does
+runtime, and CONFIG_UNIX for its display connection. Use the existing
+Nano-X mouse settings; for a keyboard-only test, export MOUSE_PORT=none. Close any Nano-X desktop before running W16. The preview does
 not replace the system Nano-X, W16 command or kernel. This is the VGA
 TTY-keyboard profile; VGA scancode-console combinations, CGA/Tandy and
 protected-mode Windows applications are not covered by this package.
