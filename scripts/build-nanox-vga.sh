@@ -72,6 +72,9 @@ for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patc
     fi
     patch --batch --forward -d "$WORK" -p1 < "$patchfile"
 done
+if test "${NANOX_PALETTE16:-0}" = 1; then
+    patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-palette16.patch"
+fi
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
 ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-keyboard.sh"
 if test "${W16_OPTIONAL_COM1:-0}" = 1; then

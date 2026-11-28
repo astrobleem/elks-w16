@@ -49,6 +49,14 @@ struct dc*dc_get(u16 h){return h==0x200?&d:0;}
 void GrGetGCInfo(unsigned gc,GR_GC_INFO*i){gccalls++;i->gcid=gc;i->mode=cap;i->region=region;}
 void GrReadArea(unsigned wid,int x,int y,int width,int height,GR_PIXELVAL*p){assert(wid==5&&x==17&&y==5&&width==1&&height==1);readcalls++;*p=pixel;}
 void GrGetSystemPalette(GR_PALETTE*p){int i;palcalls++;p->count=palcount;for(i=0;i<16;i++){p->palette[i].r=i;p->palette[i].g=2*i;p->palette[i].b=3*i;}}
+#ifdef GR_MODE_HAVE_PALETTE16
+typedef struct{int count;RGB palette[16];} GR_PALETTE16;
+static int srv_palette16, compactcalls, tweak;
+static void GrGetSystemPalette16(GR_PALETTE16*p){
+ int i;compactcalls++;p->count=palcount;
+ for(i=0;i<16;i++){p->palette[i].r=i+tweak;p->palette[i].g=2*i;p->palette[i].b=3*i;}
+}
+#endif
 '''
 test='''int main(void){int before;
 wr16(0x1000,0,5);wr16(0x1000,2,17);wr16(0x1000,4,0x200);
@@ -88,10 +96,22 @@ assert(g_GetPixel(0x1000,0xfffb)==0xffffffffUL);
  assert(g_GetPixel(0x1000,0)==0xffffffffUL&&gccalls==rpc&&readcalls==reads);
 }
 #endif
+#ifdef GR_MODE_HAVE_PALETTE16
+{
+ int old=palcalls;
+ d.paint=0; d.clip=0; region=0;
+ srv_palette16=1; palcount=16; pixel=12;
+ assert(g_GetPixel(0x1000,0)==0x24180c&&compactcalls==1&&palcalls==old);
+ tweak=1;assert(g_GetPixel(0x1000,0)==0x24180d&&compactcalls==2&&palcalls==old);
+ palcount=17;assert(g_GetPixel(0x1000,0)==0xffffffffUL&&compactcalls==3);
+ srv_palette16=0;palcount=16;
+ assert(g_GetPixel(0x1000,0)==0x24180c&&compactcalls==3&&palcalls==old+1);
+}
+#endif
 puts("GetPixel palette RGB, oldserver refusal, clipping and bounds checks passed");return 0;}
 '''
 with tempfile.TemporaryDirectory() as td:
     p=pathlib.Path(td);(p/'test.c').write_text(pre+'\n#if W16_RM_CLIP\n'+definition+functions+'\n#endif\n'+g+test)
-    for mode in (0,1):
-        subprocess.run(['cc','-DW16_HOST',f'-DW16_RM_CLIP={mode}','-std=c99','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
+    for mode,defs in ((0,[]),(1,[]),(1,['-DGR_MODE_HAVE_PALETTE16=0x0800'])):
+        subprocess.run(['cc','-DW16_HOST',f'-DW16_RM_CLIP={mode}',*defs,'-std=c99','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
         subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))
