@@ -76,6 +76,11 @@ int dc_clip_point(struct dc *d,int x,int y)
 {
     return !d->clip||GrPointInRegion(d->clip->region,x,y);
 }
+/* Full-client paints install no region. A failed query keeps old drawing. */
+int dc_clip_paint_box(struct dc *d,GR_RECT *rect)
+{
+    return d->paint && d->clip ? GrGetRegionBox(d->clip->region,rect) : 0;
+}
 static int own_box(struct dc *d,GR_RECT *rect)
 {
     if(d->clip)return GrGetRegionBox(d->clip->region,rect);

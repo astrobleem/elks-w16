@@ -233,6 +233,7 @@ void dc_clip_drop(struct dcclip *clip);
 void dc_clip_bind(struct dc *d);
 int dc_clip_paint(struct dc *d,int l,int t,int r,int b);
 int dc_clip_point(struct dc *d,int x,int y);
+int dc_clip_paint_box(struct dc *d,GR_RECT *rect);
 int gdi_unmap_point(struct dc *d,int *x,int *y);
 #endif
 void      dc_release(u16 hdc);

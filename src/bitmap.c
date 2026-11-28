@@ -619,6 +619,25 @@ static u16 copy_color_row(struct bitmap*s,u16 x,u16 y,u8 *dst,int w)
  return present;
 }
 
+#if W16_RM_CLIP
+/* Nano-X still clips holes and other windows. Keep the source phase
+ * as the destination's left and top edges move inward. */
+static int crop_paint_copy(struct dc *d,long *x,long *y,long *sx,long *sy,long *w,long *h)
+{
+ GR_RECT r;int kind=dc_clip_paint_box(d,&r);
+ long left,top,right,bottom;
+ if(kind==MWREGION_NULL)return 0;
+ if(kind!=MWREGION_SIMPLE&&kind!=MWREGION_COMPLEX)return 1;
+ left=*x>r.x?*x:r.x;top=*y>r.y?*y:r.y;
+ right=*x+*w;bottom=*y+*h;
+ if(right>(long)r.x+r.width)right=(long)r.x+r.width;
+ if(bottom>(long)r.y+r.height)bottom=(long)r.y+r.height;
+ if(left>=right||top>=bottom)return 0;
+ *sx+=left-*x;*sy+=top-*y;*x=left;*y=top;*w=right-left;*h=bottom-top;
+ return 1;
+}
+#endif
+
 u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
@@ -645,6 +664,9 @@ u32 g_BitBlt(u16 ss,u16 ap)
  else if(d->w){dw=d->w->cw;dh=d->w->ch;}else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
  if(!clip_axis(&dx,&sx,&w,dw,s->w)||!clip_axis(&dy,&sy,&h,dh,s->h))return 1;
  if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));
+#if W16_RM_CLIP
+ if(rop==0x00cc0020UL&&s->bpp==4&&!crop_paint_copy(d,&dx,&dy,&sx,&sy,&w,&h))return 1;
+#endif
 #if W16_RM_RESOURCE_BITMAPS
  if(rop==0x00330008UL)return bitmap_draw_inverted(d,s,dx,dy,sx,sy,w,h);
 #endif
