@@ -1459,6 +1459,9 @@ u32 g_GetPixel(u16 ss, u16 ap)
     why=2;
     if (x<0 || y<0 || (d->w && (x>=d->w->cw || y>=d->w->ch)))
         goto failed;
+#if W16_RM_CLIP
+    if(d->paint&&d->clip&&dc_clip_paint_outside(d,x,y))goto failed;
+#endif
     memset(&gi,0,sizeof(gi));GrGetGCInfo(d->gc,&gi);
     why=3;
     if (gi.gcid!=d->gc || !(gi.mode & 0x1000)) goto failed;

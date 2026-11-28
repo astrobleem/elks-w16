@@ -6,7 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct dcclip { GR_REGION_ID region; u16 refs; };
+struct dcclip {
+    GR_REGION_ID region;
+    u16 refs;
+    u8 paint_kind;             /* zero until the server confirms the snapshot */
+    GR_RECT paint_box;
+};
 
 void dc_clip_retain(struct dcclip *clip)
 {
@@ -27,7 +32,7 @@ static int install(struct dc *d,GR_REGION_ID id)
 {
     struct dcclip *next=malloc(sizeof(*next)), *old=d->clip;
     if(!next){GrDestroyRegion(id);return 0;}
-    next->region=id;next->refs=1;
+    next->region=id;next->refs=1;next->paint_kind=0;
     d->clip=next;dc_clip_bind(d);dc_clip_drop(old);
     return 1;
 }
@@ -72,14 +77,33 @@ int dc_clip_paint(struct dc *d,int l,int t,int r,int b)
     id=new_rect(&rect);
     return id&&install(d,id);
 }
-int dc_clip_point(struct dc *d,int x,int y)
-{
-    return !d->clip||GrPointInRegion(d->clip->region,x,y);
-}
-/* Full-client paints install no region. A failed query keeps old drawing. */
+/* Regions attached to DCs are immutable, including across SaveDC/RestoreDC.
+ * The server confirms the bounds once. No region or query failure is unknown,
+ * not an empty clip, so those cases retain the original request path. */
 int dc_clip_paint_box(struct dc *d,GR_RECT *rect)
 {
-    return d->paint && d->clip ? GrGetRegionBox(d->clip->region,rect) : 0;
+    struct dcclip *clip=d->clip;
+    int kind;
+    if(!d->paint||!clip)return 0;
+    if(clip->paint_kind){*rect=clip->paint_box;return clip->paint_kind;}
+    kind=GrGetRegionBox(clip->region,rect);
+    if(kind==MWREGION_NULL||
+       ((kind==MWREGION_SIMPLE||kind==MWREGION_COMPLEX)&&rect->width>0&&rect->height>0)){
+        clip->paint_box=*rect;clip->paint_kind=kind;
+        return kind;
+    }
+    return 0;
+}
+int dc_clip_paint_outside(struct dc *d,int x,int y)
+{
+    GR_RECT r;int kind=dc_clip_paint_box(d,&r);
+    if(kind==MWREGION_NULL)return 1;
+    if(!kind)return 0;
+    return x<r.x||y<r.y||(long)x-r.x>=r.width||(long)y-r.y>=r.height;
+}
+int dc_clip_point(struct dc *d,int x,int y)
+{
+    return !d->clip||(!dc_clip_paint_outside(d,x,y)&&GrPointInRegion(d->clip->region,x,y));
 }
 static int own_box(struct dc *d,GR_RECT *rect)
 {
