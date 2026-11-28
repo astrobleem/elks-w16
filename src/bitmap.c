@@ -655,6 +655,31 @@ u32 g_BitBlt(u16 ss,u16 ap)
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ /* Partition opaque COPY into exact, nonoverlapping palette masks.
+  * Each mask stays under the 512-byte Nano-X packet limit. */
+ if(rop==0x00cc0020UL&&s->bpp==4&&w<=112){
+  GR_BITMAP *mask=(GR_BITMAP*)w16_scratch;
+  int iw=(int)w,wpr=(iw+15)>>4,batch=480/(2*wpr),rows,base,k;
+  u8 *pixels=(u8*)w16_scratch+480;
+  if(batch>(W16_SCRATCH-480)/iw)batch=(W16_SCRATCH-480)/iw;
+  GrSetGCUseBackground(d->gc,0);
+  for(base=0;base<h;base+=rows){
+   u16 present=0;
+   rows=h-base;if(rows>batch)rows=batch;
+   for(row=0;row<rows;row++)for(col=0;col<iw;col++){
+    bit=bitmap_index(s,sx+col,sy+base+row);
+    pixels[row*iw+col]=bit;present|=(u16)(1u<<bit);
+   }
+   for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
+    memset(mask,0,2*wpr*rows);
+    for(row=0;row<rows;row++)for(col=0;col<iw;col++)
+     if(pixels[row*iw+col]==k)mask[row*wpr+(col>>4)]|=(GR_BITMAP)(0x8000u>>(col&15));
+    GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,k)));
+    GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,mask);
+   }
+  }
+  GrSetGCUseBackground(d->gc,old.usebackground);
+ }else
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
   for(end=col+1;end<w&&bitmap_index(s,sx+end,sy+row)==bit;end++);
