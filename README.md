@@ -139,6 +139,8 @@ The retail Entertainment Pack 1 edition completed an 8×8 Beginner game and show
 
 [![Minesweeper Beginner Best Times in real-mode ELKS](docs/screenshots/wep-winmine-real-mode-vga-best-time.png)](docs/screenshots/wep-winmine-real-mode-vga-best-time.png)
 
+**320×200 Tandy emulation:** The converted Pack 1 diagnostic drew all 64 Beginner squares and both counters. A serial mouse click revealed a square, and F10 → Exit returned code 0 despite the menu bar clipping at the top. With the same real-mode guest, the unchanged Pack 1 executable painted on the emulated 80186 but stopped before drawing on the strict 8086 setting. [Tandy diagnostic screenshot](docs/screenshots/wep-winmine-real-mode-tandy-reveal.png). No physical Tandy test or direct original-file support is claimed.
+
 The earlier Windows 3.1 layout was tested separately. Mouse input revealed numbered squares and placed flags; the Game menu switched to an Intermediate board. This does not establish physical 8088 compatibility, original clock speed, or complete coverage of every game path. The legacy sound service reports no voices. The compact build retains API call tracing (`-t`) and error messages but omits detailed verbose logging and the allocation census to fit its two code segments.
 
 ## Solitaire on experimental VGA
