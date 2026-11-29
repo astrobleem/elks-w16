@@ -39,12 +39,18 @@ int main(int argc,char **argv)
     assert(rd16(dll.seg[0].sel,1)==dll.dgroup);
     assert(!ne_bind_library(&app,0,&dll));
     assert(ne_bind_library(&app,1,&dll)==W16_EIMPORT);
+    /* Reserve two initialized resident bytes for translation. The disk still
+     * places its relocation count, not code, immediately after byte 15. */
+    assert(app.seg[0].file_size==16 && app.seg[0].size==16);
+    app.seg[0].size=18;
+    app.seg[0].minalloc=18;
     assert(!ne_check_imports(&app));
     assert(!ne_load(&app));
     assert(rd16(app.seg[0].sel,4)==0);
     assert(rd16(app.seg[0].sel,6)==dll.seg[0].sel);
     assert(rd16(app.seg[0].sel,10)==0);
     assert(rd16(app.seg[0].sel,12)==dll.seg[0].sel);
+    assert(!rd16(app.seg[0].sel,16));
     {u16 args;assert(!seg_alloc(16,&args));w16_mod=&app;
      wr32(args,0,0);assert(k_GetModuleHandle(args,0)==app.dgroup&&k_GetNumTasks(0,0)==1);
      session_task_count=3;assert(k_GetNumTasks(0,0)==3);

@@ -134,7 +134,8 @@ void e9puts(const char *s);             /* debug port only */
 /* ---------------------------------------------------------------- NE module */
 struct ne_seg {
     u16 fileoff;        /* sector offset (<< align) */
-    u16 size;           /* bytes in file (0 = 64K, rejected) */
+    u16 file_size;      /* original segment length; locates the disk relocation table */
+    u16 size;           /* initialized bytes resident in memory, excluding reserved space */
     u16 flags;
     u16 minalloc;       /* bytes to allocate (0 = 64K, rejected) */
     u16 sel;            /* real-mode segment once loaded */
