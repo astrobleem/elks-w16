@@ -74,6 +74,9 @@ for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patc
 done
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
 ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-keyboard.sh"
+if test "${W16_OPTIONAL_COM1:-0}" = 1; then
+    patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-ept-com1-optional.patch"
+fi
 # Keep the ordinary low-memory path unchanged. Switch both server and
 # medium client at once; region requests are compiled out of both by default.
 if test "$NANOX_REGIONS" = 1; then

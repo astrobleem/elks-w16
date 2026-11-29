@@ -115,6 +115,9 @@ for name in ['nanox/srvnet.c','nanox/srvfunc.c']:
 PYCODE
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
 ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-keyboard.sh"
+if test "${W16_OPTIONAL_COM1:-0}" = 1; then
+    patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-ept-com1-optional.patch"
+fi
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.cga"
 # Empty PC98 is essential: upstream uses ifdef, so even CONFIG_ARCH_PC98=n selects it.

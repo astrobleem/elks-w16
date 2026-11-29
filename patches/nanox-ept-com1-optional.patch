@@ -1,0 +1,33 @@
+--- a/src/drivers/mou_ser.c
++++ b/src/drivers/mou_ser.c
+@@ -149,6 +149,7 @@
+ {
+ 	char	*type;
+ 	char	*port;
++	int default_serial;
+ 	struct termios termios;
+ 
+ 	/* get mouse type and port*/
+@@ -183,8 +184,10 @@
+ 	/* open mouse port*/
+ 	if (parse == ParsePS2)
+ 		port = MOUSE_PS2;
+-	else if( !(port = getenv("MOUSE_PORT")))
+-		port = getenv("QEMU")? MOUSE_QEMU: MOUSE_PORT;
++	else if (!(port = getenv("MOUSE_PORT")))
++		port = MOUSE_PORT;
++	/* A login profile may export this same Microsoft/COM1 default. */
++	default_serial = parse == ParseMS && !strcmp(port, MOUSE_PORT);
+ 
+ 	if (!strcmp(port, "none")) {
+ 		mouse_fd = -2;
+@@ -198,6 +201,9 @@
+ 	mouse_fd = open(port, O_NONBLOCK);
+ #endif
+ 	if (mouse_fd < 0) {
++		if (default_serial && (errno == ENODEV || errno == ENXIO ||
++		                      errno == ENOENT || errno == EBUSY))
++			return mouse_fd = -2;
+ 		if (errno == EBUSY)
+ 			EPRINTF("Mouse port %s already in use.\n", port);
+ 		else
