@@ -603,6 +603,22 @@ int bitmap_flood(u16 h,struct dc*d,int x,int y,u32 boundary,int mode,u32 brush,
  done:if(opt_trace)wlog("w16: flood result %d discovered spans %d\n",ok,count);free(spans);return ok;
 }
 
+/* The two pixels in each packed source byte share a far or resource
+ * read. Start at the clipped nibble, and never read padding past the span. */
+static u16 copy_color_row(struct bitmap*s,u16 x,u16 y,u8 *dst,int w)
+{
+ u32 at=(u32)y*s->stride+(x>>1);
+ u16 present=0;
+ int low=x&1;
+ while(w){
+  u8 c=bitmap_byte(s,at++),index;
+  if(!low){index=c>>4;*dst++=index;present|=(u16)(1u<<index);w--;}
+  if(w){index=c&15;*dst++=index;present|=(u16)(1u<<index);w--;}
+  low=0;
+ }
+ return present;
+}
+
 u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
@@ -666,10 +682,8 @@ u32 g_BitBlt(u16 ss,u16 ap)
   for(base=0;base<h;base+=rows){
    u16 present=0;
    rows=h-base;if(rows>batch)rows=batch;
-   for(row=0;row<rows;row++)for(col=0;col<iw;col++){
-    bit=bitmap_index(s,sx+col,sy+base+row);
-    pixels[row*iw+col]=bit;present|=(u16)(1u<<bit);
-   }
+   for(row=0;row<rows;row++)
+    present|=copy_color_row(s,sx,sy+base+row,pixels+row*iw,iw);
    for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
     memset(mask,0,2*wpr*rows);
     for(row=0;row<rows;row++)for(col=0;col<iw;col++)

@@ -297,6 +297,26 @@ static void stretch_tests(void){
 }
 /* Force the unchanged run fallback through the pixel-value guard, then compare
  * every destination pixel and count API requests on identical synthetic input. */
+static void copy_color_row_tests(void){
+ u16 b,got,want;int x,y,start,w;u8 out[114];struct bitmap*s;
+ native_palette.count=16;b=bitmap_create(639,54,1,4,0,0);assert(b);
+ s=&BITMAP(bi(b));
+ for(y=50;y<54;y++)for(x=392;x<639;x++)bitmap_put(s,x,y,(x+3*y)&15);
+ /* At stride 320, row 51 crosses far address 16384 at pixel 128.
+  * Exercise odd starts, a bank crossing, and final odd-width nibble. */
+ for(x=0;x<392;x++)bitmap_put(s,x,51,(x+153)&15);
+ for(start=81;start<137;start++)for(w=1;w<=112;w+=7){
+  memset(out,0xa5,sizeof out);want=0;got=copy_color_row(s,start,51,out+1,w);
+  for(x=0;x<w;x++){u8 i=bitmap_index(s,start+x,51);assert(out[x+1]==i);want|=(u16)(1u<<i);}
+  assert(got==want&&out[0]==0xa5&&out[w+1]==0xa5);
+ }
+ for(y=50;y<54;y++)for(w=1;w<=112;w++){
+  start=639-w;want=0;got=copy_color_row(s,start,y,out,w);
+  for(x=0;x<w;x++){u8 i=bitmap_index(s,start+x,y);assert(out[x]==i);want|=(u16)(1u<<i);}
+  assert(got==want);
+ }
+ bitmap_shutdown();clean();puts("Packed COPY rows: clipped ends, exact palette masks and far-bank crossing passed");
+}
 static void stretch_row_tests(void){
  u16 b;int x,y,start,w;u8 out[640];struct bitmap*s;
  setup(639,100,4);b=load();s=&BITMAP(bi(b));
@@ -850,7 +870,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();
+ library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif
