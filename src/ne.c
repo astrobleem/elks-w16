@@ -608,7 +608,7 @@ static int library_target(struct ne_module *m,struct reloc *r,u16 *seg,u16 *off)
         if(rd_pstr(m,m->ne_off+m->impn_off+r->t2,name,32,"imported entry name")<0 ||
            ne_export(dll,name,0,&s,&o)) return -1;
     }
-    *seg=dll->seg[s-1].sel; *off=o;
+    *seg=dll->seg[s-1].code_sel; *off=o;
     return 1;
 }
 
@@ -718,11 +718,11 @@ static int apply_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
             u16 s, o;
             if (ne_entry(m, r->t2, &s, &o))
                 return W16_ERELOC;
-            tseg = m->seg[s - 1].sel; toff = o;
+            tseg = m->seg[s - 1].code_sel; toff = o;
         } else {
             if (r->t1 < 1 || r->t1 > m->nseg)
                 return W16_ERELOC;
-            tseg = m->seg[r->t1 - 1].sel; toff = r->t2;
+            tseg = m->seg[r->t1 - 1].code_sel; toff = r->t2;
         }
     } else if (t == RT_IMPORDINAL || t == RT_IMPNAME) {
         int idx, bound=library_target(m,r,&tseg,&toff);
@@ -859,6 +859,11 @@ int ne_load(struct ne_module *m)
         if (seg_alloc(sp->paras, &sp->sel)) {
             wlog("w16: %s: no memory for segment %u (%u bytes)\n", m->path, i + 1, sp->paras << 4);
             sp->paras = 0;
+            return W16_ENOMEM;
+        }
+        sp->code_sel = sp->sel;
+        if (!(sp->flags & NES_DATA) && seg_code_alias(sp->sel,&sp->code_sel)) {
+            wlog("w16: %s: cannot map segment %u for execution\n",m->path,i+1);
             return W16_ENOMEM;
         }
         m->total_bytes += (u32)sp->paras << 4;

@@ -221,6 +221,12 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
             wlog("w16: MakeProcInstance: no memory for thunks\n");
             return 0;
         }
+        if (seg_code_alias(m->thunkseg,&m->thunkcode)) {
+            seg_free(m->thunkseg);
+            m->thunkseg=0;
+            wlog("w16: MakeProcInstance: cannot map thunks for execution\n");
+            return 0;
+        }
         m->total_bytes += NTHUNK * 8;
         memset(thunk_used, 0, sizeof(thunk_used));
     }
@@ -237,8 +243,8 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
     wr8(m->thunkseg, t + 3, 0xEA);              /* jmp far seg:off */
     wr16(m->thunkseg, t + 4, off);
     wr16(m->thunkseg, t + 6, seg);
-    vlog("w16: MakeProcInstance(%04x:%04x, %04x) -> %04x:%04x\n", seg, off, hinst, m->thunkseg, t);
-    return ((u32)m->thunkseg << 16) | t;
+    vlog("w16: MakeProcInstance(%04x:%04x, %04x) -> %04x:%04x\n", seg, off, hinst, m->thunkcode, t);
+    return ((u32)m->thunkcode << 16) | t;
 }
 
 /* FreeProcInstance(lpProc) */
@@ -246,7 +252,7 @@ u32 k_FreeProcInstance(u16 ss, u16 ap)
 {
     struct ne_module *m = w16_mod;
     u16 off = AW(0), seg = AW(2);
-    if (m->thunkseg && seg == m->thunkseg && !(off & 7) && off / 8 < NTHUNK)
+    if (m->thunkseg && seg == m->thunkcode && !(off & 7) && off / 8 < NTHUNK)
         thunk_used[off / 8] = 0;
     return 0;
 }

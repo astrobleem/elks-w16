@@ -48,6 +48,8 @@ int seg_alloc(u16 paras, u16 *seg)
     return 0;
 }
 
+int seg_code_alias(u16 seg, u16 *code) { *code = seg; return 0; }
+
 void seg_free(u16 seg)
 {
     int i;
@@ -82,6 +84,13 @@ void e9puts(const char *s) { (void)s; }
 #else
 /* ---------------------------------------------------------------- ELKS */
 #include <malloc.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <linuxmt/mem.h>
+#include <arch/segment.h>
+#ifndef MEM_GETEXEC
+#define MEM_GETEXEC 17
+#endif
 void W16_CDECL w16_farcpy(u16 dseg, u16 doff, u16 sseg, u16 soff, u16 n);
 void W16_CDECL w16_farset(u16 seg, u16 off, u16 val, u16 n);
 u16  W16_CDECL w16_get_ds(void);
@@ -90,6 +99,33 @@ void W16_CDECL w16_outb(u16 port, u16 val);
 int seg_alloc(u16 paras, u16 *seg)
 {
     return _fmemalloc(paras, seg) ? -1 : 0;
+}
+
+/* ELKS PM gives fmemalloc writable data descriptors. Use a code view
+ * only for guest IPs and code fixup targets; keep writes on the original. */
+int seg_code_alias(u16 seg, u16 *code)
+{
+    static int pm;
+    u16 kernel_ds, alias=seg;
+    int fd;
+    if (pm < 0) {
+        *code=seg;
+        return 0;
+    }
+    fd=open("/dev/kmem",O_RDONLY);
+    if (!pm) {
+        if (fd<0 || ioctl(fd,MEM_GETDS,&kernel_ds) || kernel_ds!=SEL_KDATA)
+            pm=-1;
+        else
+            pm=1;
+    }
+    if (pm>0 && (fd<0 || ioctl(fd,MEM_GETEXEC,&alias))) {
+        if (fd>=0) close(fd);
+        return -1;
+    }
+    if (fd>=0) close(fd);
+    *code=alias;
+    return 0;
 }
 
 void seg_free(u16 seg)

@@ -73,6 +73,7 @@ extern u8 w16_scratch[W16_SCRATCH];
 
 /* segment allocation: whole paragraphs, owned by this process */
 int  seg_alloc(u16 paras, u16 *seg);
+int  seg_code_alias(u16 seg, u16 *code);
 void seg_free(u16 seg);
 
 /* DOS directory helpers: outputs need 124 bytes, except label needs 128. */
@@ -130,7 +131,8 @@ struct ne_seg {
     u16 size;           /* bytes in file (0 = 64K, rejected) */
     u16 flags;
     u16 minalloc;       /* bytes to allocate (0 = 64K, rejected) */
-    u16 sel;            /* real-mode segment once loaded */
+    u16 sel;            /* writable backing segment once loaded */
+    u16 code_sel;       /* executable view of code; equals sel in real mode */
     u16 paras;          /* allocated paragraphs */
 };
 
@@ -156,7 +158,8 @@ struct ne_module {
     u8  *rsrc;                  /* copy of the resource table, or 0 */
     u16  rsrc_len;
     char name[9];               /* module name from the resident-name table */
-    u16  thunkseg;              /* MakeProcInstance thunks (runtime) */
+    u16  thunkseg;              /* writable MakeProcInstance thunk backing */
+    u16  thunkcode;             /* executable view of the thunks */
     /* runtime */
     u16  dgroup;                /* automatic data segment = hInstance */
     u16  dgroup_size;           /* bytes, including stack and local heap */

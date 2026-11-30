@@ -278,7 +278,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         extern int W16_CDECL w16_cpu_is_nec(void);
         vlog("w16: CPU %s\n", w16_cpu_is_nec() ? "NEC V20/V30 (AAD ignores its base operand)" : "Intel 8086/8088 class");
     }
-    if (w16_thunk_init()) {
+    if (!checkonly && w16_thunk_init()) {
         wlog("w16: another w16 process shares this program's code segment; run one Win16 program at a time\n");
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
@@ -324,7 +324,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
         ne_free(&m); ne_free(&dll);
         if (graphics_open) GrClose();
-        w16_thunk_done();
+        if (!checkonly) w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
         launch_reply(launch_error(e));session_shutdown();launch_finish();exit(e);
     }
@@ -332,7 +332,6 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
          path, m.nseg, (unsigned long)m.total_bytes, m.nreloc, m.nimport, m.dgroup, m.dgroup_size);
     if (checkonly) {
         ne_free(&m); ne_free(&dll);
-        w16_thunk_done();
         wlog("w16: check only (-n): all segments freed\n");
         /* Use explicit libc teardown, as on the run path. Returning from
          * this check-only path has crashed in ELKS medium-model guests. */
@@ -348,7 +347,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     dos_init();
 
     /* a Windows task starts with DS = SS = its data segment, BX = stack, CX = heap, DI = hInstance, ES = PSP */
-    regs[0] = m.ip;                          regs[1] = m.seg[m.cs - 1].sel;
+    regs[0] = m.ip;                          regs[1] = m.seg[m.cs - 1].code_sel;
     regs[2] = m.dgroup;                      regs[3] = m.init_sp;
     regs[4] = m.dgroup;                      regs[5] = m.psp;
     regs[6] = 0;                             regs[7] = m.stack;
@@ -369,7 +368,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if(dllpath) {
         u16 dr[13];
         memcpy(dr,regs,sizeof(dr));
-        dr[0]=dll.ip; dr[1]=dll.seg[dll.cs-1].sel;
+        dr[0]=dll.ip; dr[1]=dll.seg[dll.cs-1].code_sel;
         dr[4]=dll.dgroup; dr[6]=0; dr[7]=0;
         dr[8]=dll.heap; dr[9]=0; dr[10]=0; dr[11]=dll.dgroup; dr[12]=0;
         vlog("w16: initializing %s at %04x:%04x DS=%04x heap=%u\n",
