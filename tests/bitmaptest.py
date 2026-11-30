@@ -803,7 +803,9 @@ int main(int argc,char**argv){
  setup(1,1,1);d=dcnew();
  assert(!compatible(0,1,1)&&!compatible(123,1,1));
  assert(!compatible(9,-1,1)&&!compatible(9,1,-1));
- assert(!compatible(9,641,1)&&!compatible(9,1,481));
+ assert(!compatible(9,4097,1)&&!compatible(9,1,4097));
+ b=compatible(9,4096,1);assert(b);assert(bitmap_delete(b)==1);
+ b=compatible(9,1,4096);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(9,640,52);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(d,640,205);assert(b);assert(bitmap_delete(b)==1);
  clean();

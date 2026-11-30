@@ -1,4 +1,4 @@
-.PHONY: all host samples test clean
+.PHONY: all host samples test test-input clean
 
 all:
 	$(MAKE) -C src all
@@ -11,7 +11,10 @@ samples:
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
 
-test: host samples
+test-input:
+	python3 tests/elksrawkbdtest.py
+
+test: test-input host samples
 	bash tests/hosttest.sh
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
@@ -64,7 +67,6 @@ test: host samples
 	python3 tests/startuptest.py
 	python3 tests/consolelogtest.py
 	python3 tests/nanoxenvtest.py
-	python3 tests/elksrawkbdtest.py
 	python3 tests/cursortest.py
 	python3 tests/childcliptest.py
 
