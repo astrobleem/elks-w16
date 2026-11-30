@@ -56,6 +56,22 @@ int main(void){int n;MWKEYMOD possible,current;
  step(0xe0);assert(!step(0x2a)&&!(s.mods&MWKMOD_SHIFT));
  step(0x45);step(0xc5);assert(step(0x47)==1&&k=='7');step(0xc7);
  step(0x2a);assert(step(0x47)==1&&k==MWKEY_HOME);step(0xc7);step(0xaa);
+#if ELKS_TANDY_KBD
+ {
+  const unsigned codes[]={0x29,0x2b,0x4a,0x4e};
+  const MWKEY arrows[]={MWKEY_UP,MWKEY_LEFT,MWKEY_DOWN,MWKEY_RIGHT};
+  for(n=0;n<4;n++){
+   assert(step(codes[n])==1&&k==arrows[n]&&scan==codes[n]);
+   assert(step(codes[n]|0x80)==2&&k==arrows[n]);
+  }
+ }
+#else
+ assert(step(0x29)==1&&k=='`');step(0xa9);
+ assert(step(0x2b)==1&&k=='\\');step(0xab);
+ assert(step(0x4a)==1&&k=='-');step(0xca);
+ assert(step(0x4e)==1&&k=='+');step(0xce);
+#endif
+ assert(step(0x0c)==1&&k=='-');step(0x8c); /* top-row minus is not a Tandy arrow */
  for(n=0;n<5;n++){
   fail=n;sets=closes=rawsets=rawrels=op=0;memset(order,0,sizeof(order));
   if(!n){pending=2;assert(raw_open(0)==3);raw_modifiers(&possible,&current);assert(possible&MWKMOD_ALT);assert(!current);assert(raw_read(&k,&m,&scan)==0);pending=1;raw_close();assert(!strcmp(order,"ogsdkrdtc"));assert(rawsets==1&&rawrels==1);}
@@ -67,5 +83,8 @@ int main(void){int n;MWKEYMOD possible,current;
 """
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);(p/'test.c').write_text(pre+body+main)
- subprocess.run(['cc','-Wall','-Wextra','-fsanitize=address,undefined','-fno-pie','-no-pie','-I'+mw+'/src/include','-I'+str(root/'drivers'),str(p/'test.c'),'-o',str(p/'test')],check=True)
- subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))
+ for layout in (0,1):
+  subprocess.run(['cc','-Wall','-Wextra','-Werror',f'-DELKS_TANDY_KBD={layout}',
+                  '-fsanitize=address,undefined','-fno-pie','-no-pie','-I'+mw+'/src/include',
+                  '-I'+str(root/'drivers'),str(p/'test.c'),'-o',str(p/'test')],check=True)
+  subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))
