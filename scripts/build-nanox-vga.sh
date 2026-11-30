@@ -1,6 +1,6 @@
 #!/bin/sh
 # ELKS_KBD=scancode opts into US set-1 on stock CONFIG_KEYBOARD_SCANCODE kernels; default tty.
-# Optional isolated VGA build. Existing Tandy checkout and defaults are unchanged.
+# Optional isolated VGA build. NANOX_TARGET=tandy selects the compact Tandy pilot.
 # TOPDIR=built-elks MWDIR=baseline-patched-microwindows sh scripts/build-nanox-vga.sh
 # NANOX_HEAP=0xfff0 selects ELKS's maximum-heap sentinel; default is 32 KiB.
 set -eu
@@ -9,14 +9,19 @@ set -eu
 TOPDIR=$(cd "$TOPDIR" && pwd)
 MWDIR=$(cd "$MWDIR" && pwd)
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-OUT=${VGA_OUT:-$ROOT/build/nanox-vga}
+case "${NANOX_TARGET:-vga}" in
+    vga) tandy=n; tandy_cflags=; screen='VGA 640x480'; dir=nanox-vga; heap=0x8000 ;;
+    tandy) tandy=y; tandy_cflags=-DSCREEN_TANDY=1; screen='Tandy 320x200'; dir=nanox-tandy; heap=0x2000 ;;
+    *) printf 'NANOX_TARGET must be vga or tandy\n' >&2; exit 2 ;;
+esac
+OUT=${VGA_OUT:-$ROOT/build/$dir}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 export TOPDIR
 export PATH="${CROSSDIR:-$TOPDIR/cross}/bin:$TOPDIR/elks/tools/bin:$PATH"
 CC=${CC:-ia16-elf-gcc}
 AR=${AR:-ia16-elf-ar}
-NANOX_HEAP=${NANOX_HEAP:-0x8000}
+NANOX_HEAP=${NANOX_HEAP:-$heap}
 command -v "$CC" >/dev/null
 command -v "$AR" >/dev/null
 test -f "$TOPDIR/.config"
@@ -48,15 +53,15 @@ ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-ke
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.vga"
 # Empty PC98 is essential: upstream uses ifdef, so even CONFIG_ARCH_PC98=n selects it.
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY=n SCREEN_CGA=n clean
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY=n SCREEN_CGA=n \
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$tandy" SCREEN_CGA=n clean
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$tandy" SCREEN_CGA=n \
     ELKS_KBD="${ELKS_KBD:-tty}" NANOX_HEAP="$NANOX_HEAP" bin/nano-x
 mkdir -p "$WORK/medium"
 for source in nanox/client.c nanox/nxproto.c nanox/nxutil.c drivers/osdep.c; do
     object="$WORK/medium/$(basename "$source" .c).o"
     "$CC" -mcmodel=medium -melks-libc -mregparmcall -march=i8086 -Os \
         -ffunction-sections -fdata-sections \
-        -DELKS=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 \
+        -DELKS=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 $tandy_cflags \
         '-DMWCONFIG_FILE="mwconfig.elks"' -DMWPIXEL_FORMAT=MWPF_PALETTE \
         -DSCREEN_PIXTYPE=MWPF_PALETTE \
         -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
@@ -74,5 +79,5 @@ cp -R "$WORK/src/include/." "$OUT/src/include/"
 cp "$OUT/libnano-X-medium.a" "$OUT/src/lib/libnano-X-medium.a"
 mkdir -p "$OUT/src/fonts/compiled"
 cp "$WORK/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
-printf '\nVGA 640x480 server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$OUT" "$OUT"
+printf '\n%s server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$screen" "$OUT" "$OUT"
 printf 'Build w16 with MWDIR=%s (matching headers and medium archive).\n' "$OUT"
