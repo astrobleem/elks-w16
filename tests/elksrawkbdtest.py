@@ -3,7 +3,7 @@
 import os,pathlib,subprocess,tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 mw=os.environ.get('MWDIR')
-if not mw:raise SystemExit('set MWDIR to the Microwindows checkout')
+headers = ['-I'+mw+'/src/include'] if mw else ['-DNXKBD_HOST_STUBS=1','-I'+str(root/'tests')]
 source=(root/'drivers/kbd_elks_raw.c').read_text()
 pre=r"""
 #include <assert.h>
@@ -16,7 +16,11 @@ pre=r"""
 #include <fcntl.h>
 #include <termios.h>
 #include <sys/ioctl.h>
+#if NXKBD_HOST_STUBS
+#include "nxkbd_testtypes.h"
+#else
 #include "device.h"
+#endif
 #define DCSET_KRAW 0x4403
 #define DCREL_KRAW 0x4404
 static int fail,sets,closes,rawsets,rawrels,pending;
@@ -85,6 +89,6 @@ with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);(p/'test.c').write_text(pre+body+main)
  for layout in (0,1):
   subprocess.run(['cc','-Wall','-Wextra','-Werror',f'-DELKS_TANDY_KBD={layout}',
-                  '-fsanitize=address,undefined','-fno-pie','-no-pie','-I'+mw+'/src/include',
+                  '-fsanitize=address,undefined','-fno-pie','-no-pie',*headers,
                   '-I'+str(root/'drivers'),str(p/'test.c'),'-o',str(p/'test')],check=True)
   subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

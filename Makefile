@@ -64,6 +64,7 @@ test: host samples
 	python3 tests/startuptest.py
 	python3 tests/consolelogtest.py
 	python3 tests/nanoxenvtest.py
+	python3 tests/elksrawkbdtest.py
 	python3 tests/cursortest.py
 	python3 tests/childcliptest.py
 
