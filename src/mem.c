@@ -9,6 +9,8 @@
 #ifndef W16_HOST
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <linuxmt/devnum.h>
 #include <linuxmt/mem.h>
 #endif
 #define W16_LOG_IMPLEMENTATION
@@ -17,15 +19,29 @@
 int opt_verbose, opt_trace, opt_debugport;
 #ifndef W16_HOST
 int w16_pm;
-static int pm_quiet_tty;
+static int quiet_graphics_console;
 void w16_pm_init(void)
 {
     extern int W16_CDECL w16_is_pm(void);
     w16_pm = w16_is_pm();
 }
-void w16_pm_graphics(int active)
+void w16_graphics_active(int active)
 {
-    pm_quiet_tty = active && w16_pm && isatty(2);
+    struct stat st;
+    quiet_graphics_console = 0;
+    if (!active)
+        return;
+    /* ELKS's virtual console queue stops draining while Nano-X holds the
+     * graphics lock. Writing diagnostics there can block the client that
+     * must exit to release that lock. Files and explicit serial ports are
+     * not subject to this console lock. Preserve PM's existing tty rule. */
+    if (w16_pm && isatty(2)) {
+        quiet_graphics_console = 1;
+    } else if (fstat(2, &st) == 0 && S_ISCHR(st.st_mode) &&
+               MAJOR(st.st_rdev) == TTY_MAJOR &&
+               (st.st_rdev <= DEV_TTY4 || MINOR(st.st_rdev) == 254)) {
+        quiet_graphics_console = 1;
+    }
 }
 /* Private prototype ioctl numbers; kernel header defines the same ABI. */
 static int pm_ioctl(unsigned cmd, void *arg)
@@ -47,7 +63,7 @@ int w16_pm_dos21(u16 stack)
 }
 
 #else
-#define pm_quiet_tty 0
+#define quiet_graphics_console 0
 #endif
 u8 w16_scratch[W16_SCRATCH];
 
@@ -193,12 +209,12 @@ static void emit(void)
     if (opt_metrics) {                  /* -m: every log line carries its time since w16 started */
         char t[12];
         sprintf(t, "+%lu ", (unsigned long)(now_ms() - w16_t0));
-        if (!pm_quiet_tty) write(2, t, strlen(t));
+        if (!quiet_graphics_console) write(2, t, strlen(t));
         if (opt_debugport)
             e9puts(t);
     }
 #endif
-    if (!pm_quiet_tty) write(2, logbuf, strlen(logbuf));
+    if (!quiet_graphics_console) write(2, logbuf, strlen(logbuf));
 #ifdef W16_TRACE_SYNC
     sync(); /* diagnostic build: retain the last API line on an owned guest disk */
 #endif

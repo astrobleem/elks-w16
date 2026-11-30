@@ -42,7 +42,7 @@ u32 now_ms(void) { return 0; }
 int w16_cpu_is_nec(void) { return 0; }
 void w16_nanox_regparm_abi(void) {}
 void w16_pm_init(void) { w16_pm = getenv("TEST_PM") != NULL; }
-void w16_pm_graphics(int active) {
+void w16_graphics_active(int active) {
     if (!w16_pm) return;
     assert(active == connected);
     pm_graphics = active;
