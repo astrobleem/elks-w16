@@ -145,6 +145,7 @@ code+=r"""
 typedef int GR_SIZE;
 #define wlog(...) ((void)0)
 static int opt_trace;
+static int w16_pm;
 static u16 testfont_bits[224*13];static u8 testfont_width[224];
 static u8 rasterfont_width(u8 c){return testfont_width[c<32?0:c-32];}
 static u16 rasterfont_row(u8 c,int row){return testfont_bits[(c<32?0:c-32)*13+row];}
@@ -1018,8 +1019,12 @@ int main(int argc,char**argv){
  assert(!compatible(0,1,1)&&!compatible(123,1,1));
  assert(!compatible(9,-1,1)&&!compatible(9,1,-1));
  assert(!compatible(9,4097,1)&&!compatible(9,1,4097));
+ assert(!compatible(9,4096,1)&&!compatible(9,1,4096));
+ w16_pm=1;
  b=compatible(9,4096,1);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(9,1,4096);assert(b);assert(bitmap_delete(b)==1);
+ assert(!compatible(9,4097,1)&&!compatible(9,1,4097));
+ w16_pm=0;
  b=compatible(9,640,52);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(d,640,205);assert(b);assert(bitmap_delete(b)==1);
  clean();

@@ -179,11 +179,18 @@ int bitmap_deletedc(u16 h){int i=di(h);if(i<0)return -1;
 memset(&memory[i],0,sizeof(memory[i]));memory_saved_count[i]=0;return 1;}
 u16 bitmap_select(u16 dc,u16 h){int i=di(dc),j=bi(h);u16 old;if(i<0||(j<0&&h!=DEFAULT_BITMAP))return 0;if(bitmap_referenced(h,i))return 0;old=memory[i].bitmap;memory[i].bitmap=h;return old;}
 u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)&&di(src)<0)return 0;for(i=0;i<ND&&memory[i].used;i++);if(i==ND)return 0;memory_saved_count[i]=0;memory[i].wx=memory[i].wy=memory[i].vx=memory[i].vy=0;memory[i].used=1;memory[i].bkmode=2;memory[i].textalign=0;memory[i].rop2=13;memory[i].stretchmode=1;memory[i].pen=0x030e;memory[i].brush=0x0300;memory[i].font=0x031a;memory[i].palette=0x031e;memory[i].bitmap=DEFAULT_BITMAP;memory[i].bkcolor=0xffffffUL;return DBASE+2*i;}
+/* SkiFree's protected-mode scratch DDBs need a longer axis. Real-mode
+ * defaults retain the small atlas limit; the compact WEP profile can
+ * already use taller bitmaps. All profiles share the byte/bank cap. */
+static int ddb_oversize(u16 w,u16 h)
+{
+ return w16_pm ? w>4096||h>4096 : w>640||h>DDB_HEIGHT_LIMIT;
+}
 /* All owned pixels use bounded far storage, never the server near heap. */
 static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
  int i;u16 stride=((w*bpp+15)/16)*2;
- if(!w||!h||w>4096||h>4096||(bpp!=1&&bpp!=4))return -1;
+ if(!w||!h||ddb_oversize(w,h)||(bpp!=1&&bpp!=4))return -1;
  i=bitmap_slot();if(i<0)return -1;
 #if W16_RM_RESOURCE_BITMAPS
  if(bpp==4&&!(BITMAP(i).palette=calloc(16,sizeof(struct dib_rgb)))){release_bitmap(i);return -1;}
@@ -796,7 +803,7 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 {
  u16 hdc=AW(4);int w=(i16)AW(2),h=(i16)AW(0),m=di(hdc),i,b,j,mono=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(w<0||h<0||w>4096||h>4096)return 0;
+ if(w<0||h<0||ddb_oversize(w,h))return 0;
  if(m>=0){b=bi(memory[m].bitmap);mono=b<0||BITMAP(b).bpp==1;}
  else if(!dc_get(hdc))return 0;
  if(!w||!h){w=h=1;mono=1;}
@@ -815,7 +822,7 @@ u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
  int i,j;u16 stride,x,y;u32 bytes;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
  if(opt_trace)wlog("bitmap: CreateBitmap %ux%u planes=%u bpp=%u bits=%04x:%04x\n",w,h,planes,bpp,seg,off);
  planes=(u8)planes; bpp=(u8)bpp;
- if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||w>4096||h>4096)return 0;
+ if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||ddb_oversize(w,h))return 0;
  stride=((w*bpp+15)/16)*2;bytes=(u32)stride*h;
  if((seg||off)&&((u32)off+bytes>65536UL||((u32)seg<<4)+off+bytes>0x100000UL))return 0;
  if(bpp==4){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}
