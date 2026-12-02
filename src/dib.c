@@ -124,6 +124,96 @@ int dib_rle4_decode(const struct dib_info *d,dib_reader read,void *ctx,
     }
     return 0;
 }
+
+/* Compact file-backed rows only use streams with explicit EOL on every
+ * row; all other valid RLE4 variants can still use dib_rle4_decode. */
+struct rle4_window {
+    dib_reader read;
+    void *ctx;
+    u16 next, first, count, limit;
+    u8 data[128];
+};
+
+static int rle4_byte(struct rle4_window *r)
+{
+    if (r->next >= r->limit) return -1;
+    if (!r->count || r->next - r->first >= r->count) {
+        r->first = r->next;
+        r->count = r->limit - r->next;
+        if (r->count > sizeof(r->data)) r->count = sizeof(r->data);
+        if (!r->read(r->ctx, r->next, r->data, r->count)) {
+            r->count = 0;
+            return -1;
+        }
+    }
+    return r->data[r->next++ - r->first];
+}
+
+static int rle4_row(const struct dib_info *d, struct rle4_window *r, u8 *out)
+{
+    u16 x = 0, i, n;
+    int run, data, pair, index;
+    for (;;) {
+        run = rle4_byte(r);
+        if (run < 0) return 0;
+        data = rle4_byte(r);
+        if (data < 0) return 0;
+        if (!run && !data) return 1;
+        if (!run && data < 3) return 0;
+        n = run ? (u16)run : (u16)data;
+        if (n > d->width - x) return 0;
+        pair = data;
+        for (i = 0; i < n; ++i, ++x) {
+            if (!run && !(i & 1)) {
+                pair = rle4_byte(r);
+                if (pair < 0) return 0;
+            }
+            index = i & 1 ? pair & 15 : pair >> 4;
+            if ((u16)index >= d->colors) return 0;
+            if (out) {
+                if (x & 1) out[x >> 1] |= (u8)index;
+                else out[x >> 1] = (u8)(index << 4);
+            }
+        }
+        if (!run && (((n + 1) >> 1) & 1) && rle4_byte(r) < 0) return 0;
+    }
+}
+
+static int rle4_rows_valid(const struct dib_info *d)
+{
+    return d && d->bpp == 4 && d->width && d->width <= 640 &&
+           d->height && d->colors && d->colors <= 16 &&
+           d->stride == row_stride(d->width, 4) &&
+           d->pixels < d->length && d->length <= 65535UL;
+}
+
+int dib_rle4_index_rows(const struct dib_info *d, dib_reader read, void *ctx,
+                        u16 *rows, u16 count)
+{
+    u16 y;
+    struct rle4_window r;
+    if (!rle4_rows_valid(d) || !read || !rows || count <= d->height) return 0;
+    r.read = read; r.ctx = ctx; r.count = 0;
+    r.next = (u16)d->pixels; r.limit = (u16)d->length;
+    for (y = 0; y < d->height; ++y) {
+        rows[y] = r.next;
+        if (!rle4_row(d, &r, 0)) return 0;
+    }
+    rows[d->height] = r.next;
+    return rle4_byte(&r) == 0 && rle4_byte(&r) == 1;
+}
+
+int dib_rle4_read_row(const struct dib_info *d, dib_reader read, void *ctx,
+                     u16 start, u16 end, u8 *out, u16 count)
+{
+    struct rle4_window r;
+    if (!rle4_rows_valid(d) || !read || !out || count < d->stride ||
+        start < d->pixels || end < start || end > d->length) return 0;
+    r.read = read; r.ctx = ctx; r.count = 0; r.next = start; r.limit = end;
+    memset(out, 0, (u16)d->stride);
+    return rle4_row(d, &r, out) && r.next == end;
+}
+
 #endif
 
 int dib_read_memory(void *ctx,u32 off,void *dst,u16 count)

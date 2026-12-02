@@ -265,20 +265,21 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
         struct ne_seg *sp = &m->seg[i];
         if ((e = rd_at(m, m->ne_off + m->segtab_off + 8u * i, s, 8, "segment table")))
             return e;
-        sp->fileoff = g16(s); sp->size = g16(s + 2); sp->flags = g16(s + 4); sp->minalloc = g16(s + 6);
+        sp->fileoff = g16(s); sp->file_size = g16(s + 2); sp->size = sp->file_size;
+        sp->flags = g16(s + 4); sp->minalloc = g16(s + 6);
         if (sp->flags & NES_ITERATED) {
             wlog("w16: %s: segment %u uses iterated (compressed) data, not supported\n", path, i + 1);
             return W16_EUNSUPP;
         }
-        if ((sp->fileoff && sp->size == 0) || sp->minalloc == 0) {
+        if ((sp->fileoff && sp->file_size == 0) || sp->minalloc == 0) {
             wlog("w16: %s: segment %u is 64 KB; not supported by this layer\n", path, i + 1);
             return W16_EUNSUPP;
         }
         if (sp->fileoff) {
             u32 start = (u32)sp->fileoff << m->align;
-            if (start > m->filesize || sp->size > m->filesize - start) {
+            if (start > m->filesize || sp->file_size > m->filesize - start) {
                 wlog("w16: %s: segment %u data (%u bytes at %lu) runs past the end of the file\n", path, i + 1,
-                     sp->size, (unsigned long)start);
+                     sp->file_size, (unsigned long)start);
                 return W16_EIO;
             }
         } else if (sp->flags & NES_RELOC) {
@@ -528,7 +529,7 @@ static int each_reloc(struct ne_module *m, int segi, reloc_cb cb, void *ctx)
 
     if (!(sp->flags & NES_RELOC))
         return 0;
-    pos = ((u32)sp->fileoff << m->align) + sp->size;
+    pos = ((u32)sp->fileoff << m->align) + sp->file_size;
     if ((e = rd_at(m, pos, cnt, 2, "relocation count")))
         return e;
     n = g16(cnt);
@@ -800,8 +801,8 @@ static int load_segment_data(struct ne_module *m, int i)
     if (sp->paras >= 0x1000) { fzero(sp->sel, 0, 0x8000); fzero(sp->sel, 0x8000, 0x8000); }
     if (!sp->fileoff)
         return 0;
-    while (done < sp->size) {
-        n = (u16)(sp->size - done) > 1024u ? 1024u : (u16)(sp->size - done);
+    while (done < sp->file_size) {
+        n = (u16)(sp->file_size - done) > 1024u ? 1024u : (u16)(sp->file_size - done);
         if ((e = rd_at(m, pos + done, buf, n, "segment data")))
             return e;
         fcopy_out(sp->sel, done, buf, n);
@@ -865,7 +866,7 @@ int ne_load(struct ne_module *m)
         if ((e = load_segment_data(m, i)))
             return e;
         vlog("w16: segment %u: %s %5u bytes in file, %5u allocated at %04x:0000%s\n", i + 1,
-              (sp->flags & NES_DATA) ? "data" : "code", sp->size, sp->paras << 4, sp->sel,
+              (sp->flags & NES_DATA) ? "data" : "code", sp->file_size, sp->paras << 4, sp->sel,
               (sp->flags & NES_RELOC) ? ", has relocations" : "");
     }
     m->dgroup = m->seg[m->autodata - 1].sel;

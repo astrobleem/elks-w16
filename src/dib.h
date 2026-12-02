@@ -16,6 +16,14 @@ int dib_rle4_open(struct dib_info *d,dib_reader read,void *ctx,u32 length);
 /* Use only after dib_rle4_open. Skipped pixels are not emitted. */
 int dib_rle4_decode(const struct dib_info *d,dib_reader read,void *ctx,
                     dib_rle4_pixel pixel,void *out);
+/* Optional file-backed subset; row offsets are in file order (bottom-up). Allocate one
+ * additional word for the final end marker. Failure leaves no usable index. */
+int dib_rle4_index_rows(const struct dib_info *d, dib_reader read, void *ctx,
+                        u16 *rows, u16 count);
+/* Decode exactly [start,end), including EOL, to DWORD-aligned 4bpp bytes.
+ * Failure may leave a partial row; caller must not use it on failure. */
+int dib_rle4_read_row(const struct dib_info *d, dib_reader read, void *ctx,
+                     u16 start, u16 end, u8 *out, u16 count);
 #endif
 /* Icon/cursor DIBs store twice the visible height; XOR data precedes a
  * monochrome AND plane. No hotspot prefix is included in this view. */

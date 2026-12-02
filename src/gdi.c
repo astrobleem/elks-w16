@@ -116,6 +116,9 @@ static u8 nocache, servertext;   /* W16_NOCACHE, W16_SERVERTEXT: before/after me
 #define GS(d) (&gcs[((d)->hdc - HDC_BASE) >> 1])
 
 static u8 srv_exclend;                  /* the server implements GR_MODE_EXCLUDEENDPOINT */
+#ifdef GR_MODE_HAVE_PALETTE16
+static u8 srv_palette16;               /* queried once; palette values stay live */
+#endif
 
 static void gs_mode(struct gcstate *g, int mode)
 {
@@ -192,6 +195,9 @@ int gdi_init(void)
         GrSetGCMode(gdi_gc, GR_MODE_COPY | GR_MODE_EXCLUDEENDPOINT);
         GrGetGCInfo(gdi_gc, &gi);
         srv_exclend = (gi.mode & GR_MODE_HAVE_EXCLUDEENDPOINT) != 0;
+#ifdef GR_MODE_HAVE_PALETTE16
+        srv_palette16 = gi.gcid == gdi_gc && (gi.mode & GR_MODE_HAVE_PALETTE16);
+#endif
         GrSetGCMode(gdi_gc, GR_MODE_COPY);
         vlog("w16: Nano-X server %s line end points itself\n", srv_exclend ? "leaves out" : "draws");
     }
@@ -1416,6 +1422,11 @@ u32 g_SetPixel(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(8));i16 x=(i16)AW(6),y=(i16)AW(4);u32 c=AL(0),best=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;GR_SCREEN_INFO si;
+ GR_PALENTRY *entries;
+ int count;
+#ifdef GR_MODE_HAVE_PALETTE16
+ GR_PALETTE16 compact;
+#endif
  long dr,dg,db,dist,closest=0x7fffffffL;int i,w,h;
  if(!d)return bitmap_setpixel(AW(8),x,y,c);
  if(x<0||y<0||(c&0xff000000UL))return 0xffffffffUL;
@@ -1424,10 +1435,20 @@ u32 g_SetPixel(u16 ss,u16 ap)
 #if W16_RM_CLIP
  if(!dc_clip_point(d,x,y))return 0xffffffffUL;
 #endif
- memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0xffffffffUL;
- for(i=0;i<p->count;i++){
-  dr=(long)(c&255)-p->palette[i].r;dg=(long)((c>>8)&255)-p->palette[i].g;db=(long)((c>>16)&255)-p->palette[i].b;
-  dist=dr*dr+dg*dg+db*db;if(dist<closest){closest=dist;best=(u32)p->palette[i].r|((u32)p->palette[i].g<<8)|((u32)p->palette[i].b<<16);}
+#ifdef GR_MODE_HAVE_PALETTE16
+ if(srv_palette16){
+  GrGetSystemPalette16(&compact);
+  count=compact.count;entries=compact.palette;
+ }else
+#endif
+ {
+  memset(p,0,sizeof(*p));GrGetSystemPalette(p);
+  count=p->count;entries=p->palette;
+ }
+ if(count<1||count>16)return 0xffffffffUL;
+ for(i=0;i<count;i++){
+  dr=(long)(c&255)-entries[i].r;dg=(long)((c>>8)&255)-entries[i].g;db=(long)((c>>16)&255)-entries[i].b;
+  dist=dr*dr+dg*dg+db*db;if(dist<closest){closest=dist;best=(u32)entries[i].r|((u32)entries[i].g<<8)|((u32)entries[i].b<<16);}
  }
  gs_mode(GS(d),GR_MODE_COPY);gs_fg(GS(d),rgb_to_gr(best));GrPoint(d->wid,d->gc,x,y);return best;
 }
@@ -1459,6 +1480,9 @@ u32 g_GetPixel(u16 ss, u16 ap)
     why=2;
     if (x<0 || y<0 || (d->w && (x>=d->w->cw || y>=d->w->ch)))
         goto failed;
+#if W16_RM_CLIP
+    if(d->paint&&d->clip&&dc_clip_paint_outside(d,x,y))goto failed;
+#endif
     memset(&gi,0,sizeof(gi));GrGetGCInfo(d->gc,&gi);
     why=3;
     if (gi.gcid!=d->gc || !(gi.mode & 0x1000)) goto failed;
@@ -1470,6 +1494,16 @@ u32 g_GetPixel(u16 ss, u16 ap)
     GrReadArea(d->wid,x,y,1,1,&pixel);
     why=4;
     if (pixel>=16) goto failed;
+#ifdef GR_MODE_HAVE_PALETTE16
+    if(srv_palette16){
+        GR_PALETTE16 compact;
+        GrGetSystemPalette16(&compact);
+        why=5;
+        if(pixel>=compact.count||compact.count<1||compact.count>16)goto failed;
+        return (u32)compact.palette[pixel].r | ((u32)compact.palette[pixel].g<<8) |
+               ((u32)compact.palette[pixel].b<<16);
+    }
+#endif
     memset(p,0,sizeof(*p));GrGetSystemPalette(p);
     why=5;
     if (pixel>=p->count || p->count<1 || p->count>16) goto failed;
