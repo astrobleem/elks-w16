@@ -31,7 +31,8 @@ typedef unsigned GR_WINDOW_ID, GR_COLOR;
 #define wlog(...) ((void)0)
 #define vlog(...) ((void)0)
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
+pre+=re.search(r'^#if W16_PM_TRIPEAKS\n.*?^#endif\n',h,re.M|re.S)[0]
 for name in ('wclass','wnd'):
     pre+=re.search(r'struct '+name+r' \{.*?\n\};',h,re.S)[0]+'\n'
 pre+='''struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS];
