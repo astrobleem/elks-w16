@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
-"""Native NE layout: keep bitmap.o and user.o intact as a third code group."""
+"""Native NE layout: isolate most bitmap.o and user.o code in the third bank."""
 import sys
 from pathlib import Path
 s=Path(sys.argv[1]).read_text();needle='\n\t.data 0x30000'
 if s.count(needle)!=1:raise SystemExit('unsupported medium linker layout')
 head,tail=s.split(needle)
 head=head.replace('*(', '*(EXCLUDE_FILE (*bitmap.o *user.o) ')
-# Keep formatting and ANSI helpers in the roomier second bank, so the
+# Keep formatting and ANSI helpers in the roomier second bank along with DIB decoding, so the
 # graphics profiles can keep both the bitmap and USER dialog code enabled.
 partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
 near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
-                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o) ')
+                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o) ')
+# Pick only cold file/transfer calls; packed BitBlt and its local buffers
+# stay in the third bank. The compiler selected far calls between sections.
+cold = ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject')
+for marker,suffix in (('IA-16 segment start markers.', '!'),
+                      ('Actual segment contents.', '$'),
+                      ('IA-16 segment end markers.', '&')):
+    comment='/* '+marker+' */'
+    if far.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
+    far=far.replace(comment, comment+'\n'+''.join(
+        '        *bitmap.o(".fartext.s.%s.*%s")\n' % (name,suffix) for name in cold),1)
 head=near+partition+far
 print(head+'''
  .bitmap 0x30000 : {
