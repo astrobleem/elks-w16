@@ -4,7 +4,7 @@
 
 **Win16 applications on 8086/8088 ELKS: native CGA, experimental VGA, and target-specific Tandy/PCjr graphics.**
 
-Run selected Windows programs on an 8086-class ELKS guest without running Windows. Choose the display build that matches the machine.
+Run selected Windows programs on an 8086-class ELKS guest without running Windows. Choose the display build that matches the machine. This is a development tree, not a preview release.
 
 <a href="docs/screenshots/paintbrush-elks-logo-qemu-vga.png"><img src="docs/screenshots/paintbrush-elks-logo-qemu-vga.png" width="640" alt="Windows 3.0 Paintbrush on ELKS with a dark-blue ELKS logo drawn on its white canvas"></a>
 
@@ -50,6 +50,7 @@ The supported programs and display configurations are listed below. This is not 
 | :--- | :--- | :--- |
 | **HELLO16** | Drawing, colours, text, mouse and keyboard input | [Source included](test/hello16) |
 | **DLGTEST** | Modal dialogs, resources, buttons, menus and string tables | [Source included](test/dlgtest) |
+| **W16 Browse** | Choose a directory, open a bitmap and check its file signature; Escape returns to ELKS | [Keyboard smoke app](test/picker) · [Graphical bitmap picker example](test/browse) |
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
@@ -90,16 +91,24 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 **Real-mode Tandy:** The optional compact TetraVex runtime completed a 3×3 game by mouse on an emulated 8088 with 56 KiB of conventional RAM held back. It saved a named high score, showed it in both lists, and exited cleanly. [Solved board](docs/screenshots/wep-tetravex-compact-tandy-solved.png) · [Score table](docs/screenshots/wep-tetravex-compact-tandy-scores.png) · [Build settings and limits](docs/build.md#compact-tetravex-build-for-constrained-real-mode-guests).
 
+### Tested machines and kernels
+
+- **Physical CompuADD 386, VGA:** in the COMPUFC1 real-mode test build the first A♥ move was possible at 2:40 elapsed; the resignation message appeared at 4:40. This is a functional FreeCell result, not a general display or performance certification. On a **physical Tandy 1000 EX**, the open DLGTEST sample returned to a usable shell with Escape.
+- **Real-mode ELKS, QEMU:** HELLO16 accepted keyboard input, and Browse navigated into a folder, opened `colors.bmp`, and returned to a usable shell on both CGA and VGA. Earlier **emulated 4.77 MHz 8088 XT** (544 KiB, VGA) and **86Box Tandy HX** runs also exercised Browse, not just startup.
+- **Protected-mode ELKS, QEMU 486:** a matching experimental kernel and VGA server ran those same two open applications and returned to the prompt. This does not verify protected-mode operation on the physical CompuADD, PCjr, or arbitrary Win16 programs.
+
+`src/w16` takes the name of a Windows executable. The optional [CGA text launcher](packaging/ept/w16) is a separate wrapper for choosing an EXE; the two picker examples above are Windows programs, not part of the native runtime.
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
 | KERNEL | 77 / 192 | 40.1% |
-| USER | 165 / 387 | 42.6% |
+| USER | 166 / 387 | 42.9% |
 | GDI | 78 / 235 | 33.2% |
-| Total | 320 / 814 | 39.3% |
+| Total | 321 / 814 | 39.4% |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile raises GDI to 85 / 235 (36.2%) and the total to 327 / 814 (40.2%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 85 / 235 (36.2%) and the total to 328 / 814 (40.3%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
@@ -109,7 +118,7 @@ This is a static comparison with the named exports in Windows 3.0’s `KRNL286.E
 | **Experimental VGA** | 640×480, 16 colours | Paintbrush and Solitaire in QEMU; converted Minesweeper in QEMU and DOSBox-X 8086 mode |
 | **Tandy / expanded PCjr** | 320×200, 16 colours | Tandy in 86Box and MartyPC; expanded PCjr in DOSBox-X |
 
-A result on one display is not a claim about the others. Physical Tandy coverage is limited to the open dialog test; VGA and full Program Manager hardware behavior remain unverified. See the [technical guide](docs/technical.md#patch-internals-and-emulator-measurements) for the test configurations.
+A result on one display is not a claim about the others. For physical hardware, see the CompuADD FreeCell and Tandy DLGTEST results above. Neither establishes that full Program Manager works on hardware. See the [technical guide](docs/technical.md#patch-internals-and-emulator-measurements) for the test configurations.
 
 
 <table>
@@ -213,10 +222,10 @@ The implementation includes local memory and resource handling, timers, accelera
 
 ## Know the limits
 
-- **Real mode, 8086/8088 code only.** Protected-mode-only and 80286-flagged executables, 64 KB segments and general-purpose DLL loading are unsupported. The Paintbrush example uses an explicitly bound companion DLL.
+- **The Windows executable and the ELKS kernel have separate requirements.** W16 targets real-mode-compatible 8086/8088 Windows software. Running W16 on a supported protected-mode ELKS kernel does not add Windows protected-mode APIs or support for protected-mode-only Windows executables. Full 64 KiB segments and arbitrary Windows DLL loading remain unsupported. The Paintbrush example explicitly binds its companion DLL.
 - **A small Win16 API subset.** Many applications require APIs that are not implemented. By default, unsupported imports are reported before the application starts.
 - **Basic UI and graphics.** Bitmap transfers, indexed image formats, editable text and file-dialog lists cover the exercised cases, not the full Windows APIs. Modeless dialogs and full window management remain unsupported. The system menu implements Close only.
-- **Conventional memory matters.** The entire application must fit; memory is not discarded or moved. Only one Win16 program can run at a time.
+- **Conventional memory matters.** The entire application must fit; memory is not discarded or moved. The default is one Win16 task. The opt-in `-T` isolated child-launch path was exercised on real-mode ELKS; it is not general Windows multitasking.
 - **Emulation is not hardware validation.** In particular, the DOSBox-X PCjr runs use a fast fixed-cycle configuration and do not establish real-PCjr performance.
 
 The full [limitations list](docs/technical.md#what-is-not-yet) is the best place to check before trying another program. `tools/w16census.py` can inspect an NE executable's imports, resources and memory needs.
