@@ -1,0 +1,97 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Standalone W16 launcher. Do not replace the stock Nano-X server.
+if [ -r /tmp/nxsock ] || [ -w /tmp/nxsock ]; then
+    echo "W16: close the existing Nano-X session first." >&2
+    exit 1
+fi
+if [ ! -x /lib/w16/w16 ] || [ ! -x /lib/w16/nano-x ]; then
+    echo "W16: the matching CGA runtime and Nano-X server are required." >&2
+    exit 1
+fi
+if [ "$#" = 0 ]; then
+    page=0
+    while :; do
+        echo
+        echo "W16: choose a Windows program"
+        directory=`pwd`
+        if expr "x$directory" : '^[ -~]*$' >/dev/null; then
+            echo "$directory"
+        else
+            echo "(directory name not printable)"
+        fi
+        set --
+        skip=$page
+        skipped=
+        more=no
+        for item in *; do
+            # Don't print terminal control characters from filenames.
+            expr "./$item" : '^[ -~]*$' >/dev/null || continue
+            if [ -d "./$item" ]; then
+                kind=/
+            else
+                case "$item" in
+                    *.[Ee][Xx][Ee]) [ -f "./$item" ] || continue ;;
+                    *) continue ;;
+                esac
+                kind=
+            fi
+            if [ "$skip" != 0 ]; then
+                skipped=$skipped.
+                if [ "$skipped" = ........ ]; then
+                    skipped=
+                    skip=`expr "$skip" - 1`
+                fi
+                continue
+            fi
+            if [ "$#" = 8 ]; then
+                more=yes
+                break
+            fi
+            set -- "$@" "./$item"
+            echo "  $#) $item$kind"
+        done
+        if [ "$#" = 0 ]; then
+            echo "  No directories or Windows .EXE files on this page."
+        fi
+        echo "  U) Parent   D) Demo   Q) Quit"
+        [ "$page" != 0 ] && echo "  P) Previous page"
+        [ "$more" = yes ] && echo "  N) Next page"
+        echo "Type a choice and press Enter:"
+        read choice || exit 0
+        case "$choice" in
+            q|Q) exit 0 ;;
+            d|D) set -- /lib/w16/dlgtest.exe; break ;;
+            u|U) if cd ..; then page=0; fi ;;
+            p|P) if [ "$page" != 0 ]; then page=`expr "$page" - 1`; fi ;;
+            n|N) if [ "$more" = yes ]; then page=`expr "$page" + 1`; fi ;;
+            [1-8])
+                if [ "$choice" -le "$#" ]; then
+                    while [ "$choice" != 1 ]; do
+                        shift
+                        choice=`expr "$choice" - 1`
+                    done
+                    if [ -d "$1" ]; then
+                        if cd "$1"; then page=0; fi
+                    elif [ -f "$1" ]; then
+                        set -- "$1"
+                        break
+                    else
+                        echo "W16: that entry is no longer available." >&2
+                    fi
+                else
+                    echo "W16: no entry with that number." >&2
+                fi ;;
+            *) echo "W16: choose an item, or type Q to quit." >&2 ;;
+        esac
+    done
+fi
+# A Nano-X session may have started while the picker was open.
+if [ -r /tmp/nxsock ] || [ -w /tmp/nxsock ]; then
+    echo "W16: close the existing Nano-X session first." >&2
+    exit 1
+fi
+NXSERVER=/lib/w16/nano-x
+NXPERSIST=0
+export NXSERVER NXPERSIST
+exec /lib/w16/w16 "$@"
