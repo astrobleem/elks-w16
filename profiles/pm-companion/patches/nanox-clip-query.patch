@@ -1,0 +1,246 @@
+--- a/src/include/nano-X.h
++++ b/src/include/nano-X.h
+@@ -99,6 +99,8 @@
+ 
+ #define GR_MODE_DRAWMASK	0x00FF
+ #define GR_MODE_HAVE_SCREEN_REGION 0x0800 /* server implements real GC regions */
++/* Reserved capability outside the supported MWROP enum (never set on a GC). */
++#define GR_MODE_HAVE_CLIP_QUERY 0x0080
+ #define GR_MODE_HAVE_SCREEN_OR 0x8000 /* VGA screen device implements indexed OR */
+ #define GR_MODE_EXCLUDECHILDREN	0x0100		/* exclude children on clip*/
+ #define GR_MODE_EXCLUDEENDPOINT	0x0200		/* GrLine leaves out its end point (Windows LineTo)*/
+@@ -1144,6 +1146,14 @@
+ #define INIT_PER_THREAD_DATA()
+ #endif
+ 
++/* Intersect an exclusive client-coordinate rectangle with the drawable's
++ * current visible GC clip. Return MWREGION_* and its exact intersection box. */
++int GrQueryClip(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD l, GR_COORD t,
++                GR_COORD r, GR_COORD b, GR_RECT *bounds);
++
++/* Native raw keyboard snapshot: bit 15 down, bit 0 pressed since *seen. */
++int GrQueryShift(GR_GC_ID gc, uint32_t *seen);
++
+ /* Packed 4bpp rows, high nibble first; odd row's low nibble is zero. */
+ typedef void (*GR_CAPTURE_CALLBACK)(void *ctx, unsigned int row,
+                                   const unsigned char *packed, unsigned int len);
+--- a/src/nanox/client.c
++++ b/src/nanox/client.c
+@@ -5015,3 +5015,48 @@
+     return ok;
+ }
+ #endif
++
++#if ELKS && DYNAMICREGIONS
++int GrQueryClip(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD l, GR_COORD t,
++                GR_COORD r, GR_COORD b, GR_RECT *bounds)
++{
++    nxQueryClipReq *req;
++    nxQueryClipReply reply;
++    GR_GC_INFO gi;
++    if(!bounds)return MWREGION_ERROR;
++    memset(bounds,0,sizeof(*bounds));
++    memset(&gi,0,sizeof(gi));GrGetGCInfo(gc,&gi);
++    if(gi.gcid!=gc || !(gi.mode&GR_MODE_HAVE_CLIP_QUERY))return MWREGION_ERROR;
++    LOCK(&nxGlobalLock);
++    req=AllocReq(QueryClip);
++    req->drawid=id;req->gcid=gc;req->l=l;req->t=t;req->r=r;req->b=b;
++    if(TypedReadBlock(&reply,sizeof(reply),GrNumQueryClip)==-1)reply.kind=MWREGION_ERROR;
++    UNLOCK(&nxGlobalLock);
++    if(reply.kind<MWREGION_NULL || reply.kind>MWREGION_COMPLEX)return MWREGION_ERROR;
++    if(reply.kind!=MWREGION_NULL){
++        bounds->x=reply.l;bounds->y=reply.t;
++        bounds->width=reply.r-reply.l;bounds->height=reply.b-reply.t;
++    }
++    return reply.kind;
++}
++#endif
++
++#if ELKS && DYNAMICREGIONS
++int GrQueryShift(GR_GC_ID gc, uint32_t *seen)
++{
++    nxQueryShiftReply reply;
++    GR_GC_INFO gi;
++    int result;
++    if(!seen)return 0;
++    memset(&gi,0,sizeof(gi));GrGetGCInfo(gc,&gi);
++    if(gi.gcid!=gc || !(gi.mode&GR_MODE_HAVE_CLIP_QUERY))return 0;
++    LOCK(&nxGlobalLock);
++    (void)AllocReq(QueryShift);
++    if(TypedReadBlock(&reply,sizeof(reply),GrNumQueryShift)==-1)reply.valid=0;
++    UNLOCK(&nxGlobalLock);
++    if(!reply.valid)return 0;
++    result=(reply.down?0x8000u:0)|(*seen!=reply.serial);
++    *seen=reply.serial;
++    return result;
++}
++#endif
+--- a/src/nanox/nxproto.h
++++ b/src/nanox/nxproto.h
+@@ -1404,4 +1404,23 @@
+  IDTYPE drawid, gcid;
+  INT16 x,y,width,height;
+ } nxCapturePixelsReq;
+-#define GrTotalNumCalls         127
++#define GrNumQueryClip 127
++typedef struct {
++ BYTE8 reqType, hilength;
++ UINT16 length;
++ IDTYPE drawid, gcid;
++ INT16 l,t,r,b;
++} nxQueryClipReq;
++typedef struct {
++ INT16 kind,l,t,r,b;
++} nxQueryClipReply;
++#define GrNumQueryShift 128
++typedef struct {
++ BYTE8 reqType, hilength;
++ UINT16 length;
++} nxQueryShiftReq;
++typedef struct {
++ UINT32 serial;
++ UINT16 valid, down;
++} nxQueryShiftReply;
++#define GrTotalNumCalls         129
+--- a/src/nanox/serv.h
++++ b/src/nanox/serv.h
+@@ -430,6 +430,9 @@
+ void		GsError(GR_ERROR code, GR_ID id);
+ GR_BOOL		GsCheckMouseEvent(void);
+ GR_BOOL		GsCheckKeyboardEvent(void);
++#if ELKS && DYNAMICREGIONS && defined(ELKS_RAWKBD)
++extern uint32_t GsShiftSerial;
++#endif
+ int		GsReadKeyboard(char *buf, int *modifiers);
+ int		GsOpenKeyboard(void);
+ void		GsGetButtonInfo(int *buttons);
+--- a/src/nanox/srvevent.c
++++ b/src/nanox/srvevent.c
+@@ -143,6 +143,10 @@
+  * This function doesn't block, but is only called when Poll() returns TRUE
+  * or GsSelect shows some data waiting to be read on the keyboard file descriptor.
+  */
++#if ELKS && DYNAMICREGIONS && defined(ELKS_RAWKBD)
++uint32_t GsShiftSerial;
++static GR_BOOL shiftHeld;
++#endif
+ GR_BOOL GsCheckKeyboardEvent(void)
+ {
+ 	MWKEY	 	mwkey;		/* latest character */
+@@ -165,6 +169,10 @@
+ 		return FALSE;				/* read failed or no new data*/
+ 	}
+ 
++#if ELKS && DYNAMICREGIONS && defined(ELKS_RAWKBD)
++    if((modifiers&MWKMOD_SHIFT) && !shiftHeld)GsShiftSerial++;
++    shiftHeld=(modifiers&MWKMOD_SHIFT)!=0;
++#endif
+ 	/* handle special keys*/
+ 	switch (mwkey)
+ 	{
+--- a/src/nanox/srvfunc.c
++++ b/src/nanox/srvfunc.c
+@@ -954,7 +954,7 @@
+ 	gcip->gcid = gc;
+ 	gcip->mode = gcp->mode;
+ #if ELKS && DYNAMICREGIONS
+-	gcip->mode |= GR_MODE_HAVE_SCREEN_REGION;
++	gcip->mode |= GR_MODE_HAVE_SCREEN_REGION | GR_MODE_HAVE_CLIP_QUERY;
+ #if defined(USE_VGA_XOR_CURSOR)
+ 	gcip->mode |= GR_MODE_HAVE_SCREEN_OR;
+ #endif
+@@ -2340,7 +2340,7 @@
+ 
+ 	SERVER_LOCK();
+ 
+-	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS|GR_MODE_HAVE_SCREEN_REGION|GR_MODE_HAVE_SCREEN_OR); /* query-only capability is never drawing state */
++	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS|GR_MODE_HAVE_SCREEN_REGION|GR_MODE_HAVE_SCREEN_OR|GR_MODE_HAVE_CLIP_QUERY); /* query-only capability is never drawing state */
+ 	if (mode & GR_MODE_EXCLUDEENDPOINT)
+ 		mode |= GR_MODE_HAVE_EXCLUDEENDPOINT;	/* tell clients the flag is understood */
+ 	gcp = GsFindGC(gc);
+--- a/src/nanox/srvnet.c
++++ b/src/nanox/srvnet.c
+@@ -887,6 +887,74 @@
+ 	GsWrite(current_fd, &retbase, sizeof(retbase));
+ }
+ 
++static void GrQueryShiftWrapper(void *r)
++{
++    nxQueryShiftReply reply = {0,0,0};
++#if ELKS && DYNAMICREGIONS && defined(ELKS_RAWKBD)
++    nxQueryShiftReq *req=r;
++    MWKEYMOD mods=0;
++    int left;
++    if(!req->hilength && GetReqLen(req)==sizeof(*req) &&
++       focuswp && focuswp->owner==curclient){
++        /* Bring the physical driver state up to date without consuming any
++         * messages from the Win16 task. Keyboard events are still queued. */
++        for(left=32;left>0&&GsCheckKeyboardEvent();left--);
++        if(focuswp && focuswp->owner==curclient){
++            GdGetModifierInfo(NULL,&mods);
++            reply.serial=GsShiftSerial;
++            reply.valid=1;
++            reply.down=(mods&MWKMOD_SHIFT)!=0;
++        }
++    }
++#endif
++    if(GsWriteType(current_fd,GrNumQueryShift)>=0)
++        GsWrite(current_fd,&reply,sizeof(reply));
++}
++
++/* Intersect native disjoint clip bands, not merely their bounding rectangle. */
++static void GrQueryClipWrapper(void *r)
++{
++    nxQueryClipReply reply = {MWREGION_ERROR,0,0,0,0};
++#if ELKS && DYNAMICREGIONS
++    nxQueryClipReq *req=r;
++    GR_WINDOW *wp;
++    GR_GC *gc;
++    GR_DRAWABLE *dp;
++    long l,t,rr,b,x,y,x2,y2,area=0;
++    int i;
++    if(req->hilength || GetReqLen(req)!=sizeof(*req))goto out;
++    wp=GsFindWindow(req->drawid);gc=GsFindGC(req->gcid);
++    if(!wp || !gc || gc->owner!=curclient ||
++       (wp!=rootwp && wp->owner!=curclient) || !wp->output ||
++       (wp->props&GR_WM_PROPS_BUFFERED))goto out;
++    reply.kind=MWREGION_NULL;
++    if(!wp->realized || req->l>=req->r || req->t>=req->b)goto out;
++    if(GsPrepareDrawing(req->drawid,req->gcid,&dp)!=GR_DRAW_TYPE_WINDOW || !clipregion){
++        reply.kind=MWREGION_ERROR;goto out;
++    }
++    l=(long)wp->x+req->l;t=(long)wp->y+req->t;
++    rr=(long)wp->x+req->r;b=(long)wp->y+req->b;
++    for(i=0;i<clipregion->numRects;i++){
++        MWRECT *p=&clipregion->rects[i];
++        x=MWMAX(l,p->left);y=MWMAX(t,p->top);
++        x2=MWMIN(rr,p->right);y2=MWMIN(b,p->bottom);
++        if(x>=x2 || y>=y2)continue;
++        x-=wp->x;x2-=wp->x;y-=wp->y;y2-=wp->y;
++        if(!area){reply.l=x;reply.t=y;reply.r=x2;reply.b=y2;}
++        else {
++            reply.l=MWMIN(reply.l,x);reply.t=MWMIN(reply.t,y);
++            reply.r=MWMAX(reply.r,x2);reply.b=MWMAX(reply.b,y2);
++        }
++        area+=(x2-x)*(y2-y);
++    }
++    if(area)reply.kind=area==((long)reply.r-reply.l)*((long)reply.b-reply.t)
++        ? MWREGION_SIMPLE : MWREGION_COMPLEX;
++out:
++#endif
++    if(GsWriteType(current_fd,GrNumQueryClip)>=0)
++        GsWrite(current_fd,&reply,sizeof(reply));
++}
++
+ /* FIXME: fails with size > 64k if sizeof(int) == 2*/
+ static void
+ GrReadAreaWrapper(void *r)
+@@ -1857,6 +1925,8 @@
+ 	/* 124 */ {GrCopyFontWrapper, "GrCopyFont"},
+ 	/* 125 */ {GrDrawImagePartToFitWrapper, "GrDrawImagePartToFit"},
+     /* 126 */ {GrCapturePixelsWrapper, "GrCapturePixels"},
++    /* 127 */ {GrQueryClipWrapper, "GrQueryClip"},
++    /* 128 */ {GrQueryShiftWrapper, "GrQueryShift"},
+ };
+ 
+ void

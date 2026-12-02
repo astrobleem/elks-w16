@@ -1,0 +1,36 @@
+--- a/src/include/nano-X.h
++++ b/src/include/nano-X.h
+@@ -100,4 +100,6 @@
+ #define GR_MODE_DRAWMASK	0x00FF
++#define GR_MODE_HAVE_SCREEN_REGION 0x0800 /* server implements real GC regions */
++#define GR_MODE_HAVE_SCREEN_OR 0x8000 /* VGA screen device implements indexed OR */
+ #define GR_MODE_EXCLUDECHILDREN	0x0100		/* exclude children on clip*/
+ #define GR_MODE_EXCLUDEENDPOINT	0x0200		/* GrLine leaves out its end point (Windows LineTo)*/
+ #define GR_MODE_HAVE_SCREENAND 0x2000 /* screen driver performs indexed AND */
+--- a/src/nanox/srvfunc.c
++++ b/src/nanox/srvfunc.c
+@@ -954,5 +954,11 @@
+ 	gcip->gcid = gc;
+ 	gcip->mode = gcp->mode;
++#if ELKS && DYNAMICREGIONS
++	gcip->mode |= GR_MODE_HAVE_SCREEN_REGION;
++#if defined(USE_VGA_XOR_CURSOR)
++	gcip->mode |= GR_MODE_HAVE_SCREEN_OR;
++#endif
++#endif
+ #if ELKS && defined(USE_VGA_XOR_CURSOR)
+ 	gcip->mode |= GR_MODE_HAVE_SCREENAND;
+ #endif
+@@ -1429,4 +1435,6 @@
+ 	ret_val = GdGetRegionBox(regionp->rgn, &rc);
++	/* Some engine operations label every nonempty result complex. */
++	if (ret_val == MWREGION_COMPLEX && regionp->rgn->numRects == 1) ret_val = MWREGION_SIMPLE;
+ 	/* convert MW rect to Nano-X rect*/
+ 	rect->x = rc.left;
+ 	rect->y = rc.top;
+@@ -2335,4 +2343,4 @@
+-	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS); /* query-only capability is never drawing state */
++	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS|GR_MODE_HAVE_SCREEN_REGION|GR_MODE_HAVE_SCREEN_OR); /* query-only capability is never drawing state */
+ 	if (mode & GR_MODE_EXCLUDEENDPOINT)
+ 		mode |= GR_MODE_HAVE_EXCLUDEENDPOINT;	/* tell clients the flag is understood */
+ 	gcp = GsFindGC(gc);
