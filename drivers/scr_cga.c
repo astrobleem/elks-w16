@@ -150,19 +150,75 @@ PSUBDRIVER memplan4[4]={&packed};
 static int graphics_active;
 #if ELKS
 static int console_fd=-1;
-static unsigned short text_save_seg;
+/* All text pages share 16 KiB with graphics (including unused padding).
+ * Save each word exactly. A run is stored as two words, count then value;
+ * retry with a raw copy when the page contents do not compress. */
+#define CGA_TEXT_WORDS 8192
+#define CGA_TEXT_PARAS (CGA_TEXT_WORDS/8)
+#ifndef CGA_BIOS_PAGE
+#define CGA_BIOS_PAGE() GETBYTE_FP(MK_FP(0x0040,0x0062))
+#endif
+#ifndef CGA_TEXT_BUFFER
+#define CGA_TEXT_BUFFER(seg) ((unsigned short __far *)MK_FP((seg),0))
+#endif
+static unsigned short text_save_seg, text_run_words;
 static unsigned char saved_text_mode, saved_text_page;
 
-/* ELKS's graphics lock does not always save video memory. CGA modes
- * overwrite all four 80-column text pages, not just the visible page. */
-static void copy_text_pages(int restore)
+static unsigned int pack_text(const volatile unsigned short __far *src,
+                             unsigned short __far *dst, unsigned int cap)
 {
-    volatile unsigned short __far *vram=(volatile unsigned short __far *)CGA_BASE;
-    unsigned short __far *saved=(unsigned short __far *)MK_FP(text_save_seg,0);
-    unsigned int i;
-    for(i=0;i<8192;i++) {
-        if(restore)vram[i]=saved[i];
-        else saved[i]=vram[i];
+    unsigned int in=0,out=0,n;
+    unsigned short cell;
+    while(in<CGA_TEXT_WORDS){
+        cell=src[in]; n=1;
+        while(in+n<CGA_TEXT_WORDS && src[in+n]==cell)++n;
+        if(out+2>cap)return 0;
+        if(dst){dst[out]=n;dst[out+1]=cell;}
+        in+=n;out+=2;
+    }
+    return out;
+}
+
+static int save_text_pages(void)
+{
+    const volatile unsigned short __far *hw=(const volatile unsigned short __far *)CGA_BASE;
+    unsigned short __far *saved;
+    unsigned int i,paras;
+    /* Count first, without allocating a second framebuffer or using the
+     * stack. Only choose runs that save at least one paragraph. */
+    i=pack_text(hw,NULL,CGA_TEXT_WORDS-8);
+    if(i){
+        paras=(i+7)/8;
+        if(_fmemalloc(paras,&text_save_seg)<0){text_save_seg=0;return 0;}
+        saved=CGA_TEXT_BUFFER(text_save_seg);
+        text_run_words=pack_text(hw,saved,paras*8);
+        if(text_run_words)return 1;
+        /* If anything changed between the two reads, never overrun the
+         * compact buffer. Try a one-pass raw snapshot instead. */
+        _fmemfree(text_save_seg);
+        text_save_seg=0;
+    }
+    if(_fmemalloc(CGA_TEXT_PARAS,&text_save_seg)<0){text_save_seg=0;return 0;}
+    saved=CGA_TEXT_BUFFER(text_save_seg);
+    for(i=0;i<CGA_TEXT_WORDS;i++)saved[i]=hw[i];
+    text_run_words=0;
+    return 1;
+}
+
+static void restore_text_pages(void)
+{
+    volatile unsigned short __far *hw=(volatile unsigned short __far *)CGA_BASE;
+    const unsigned short __far *saved=CGA_TEXT_BUFFER(text_save_seg);
+    unsigned int i,out=0,n;
+    unsigned short cell;
+    if(!text_run_words){
+        for(i=0;i<CGA_TEXT_WORDS;i++)hw[i]=saved[i];
+        return;
+    }
+    for(i=0;i<text_run_words;i+=2){
+        n=saved[i]; cell=saved[i+1];
+        if(!n||n>CGA_TEXT_WORDS-out)return;
+        while(n--)hw[out++]=cell;
     }
 }
 
@@ -200,13 +256,15 @@ static PSD open_screen(PSD p)
     set_subdriver(p,&packed);
 #if ELKS
     saved_text_mode=CGA_BIOS_MODE();
-    saved_text_page=GETBYTE_FP(MK_FP(0x0040,0x0062));
-    /* Leave RAM available to the application unless the operator opts in. */
+    saved_text_page=CGA_BIOS_PAGE();
+    /* The default keeps all conventional RAM available for the guest. */
     save_text=getenv("CGA_SAVETEXT");
     if(save_text && save_text[0]=='1' && save_text[1]=='\0' &&
-       saved_text_mode<=3 && _fmemalloc(1024,&text_save_seg)>=0)
-        copy_text_pages(0);
-    else text_save_seg=0;
+       saved_text_mode<=3 && !save_text_pages()){
+        close_screen(p);
+        EPRINTF("CGA: could not reserve memory to preserve console text\n");
+        return NULL;
+    }
 #endif
     graphics_active=1;
 #if CGA_COLOR
@@ -227,9 +285,9 @@ static void close_screen(PSD p){
 #if ELKS
         int10(saved_text_mode<=3?saved_text_mode:3,0);
         if(text_save_seg){
-            copy_text_pages(1);
+            restore_text_pages();
             _fmemfree(text_save_seg);
-            text_save_seg=0;
+            text_save_seg=text_run_words=0;
             int10(0x0500|saved_text_page,0);
         }
 #else

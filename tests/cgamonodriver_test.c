@@ -2,22 +2,41 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
-static volatile unsigned char vram[16384];
+static _Alignas(unsigned short) volatile unsigned char vram[16384];
 #define CGA_BASE vram
-static unsigned char current_mode=3;
+static unsigned char current_mode=3, current_page;
 #define CGA_BIOS_MODE() current_mode
+#define CGA_BIOS_PAGE() current_page
+static unsigned short *test_text_buffer(unsigned short seg);
+#define CGA_TEXT_BUFFER(seg) test_text_buffer(seg)
+static int __dprintf(const char *format,...){(void)format;return 0;}
 #include "../drivers/scr_cga.c"
 int gr_mode;
 MWPIXELVAL gr_background;
 MWCOREFONT gen_fonts[NUMBER_FONTS];
-static int bios_ax[32],bios_bx[32],bios_calls;
-static int fail_open,fail_acquire,fail_bios,acquires,releases,closes;
-static const char *console_override;static char opened_path[80];
-char *cga_test_getenv(const char *name){assert(!strcmp(name,"CONSOLE"));return (char*)console_override;}
+static int bios_ax[64],bios_bx[64],bios_calls;
+static int fail_open,fail_acquire,fail_bios,acquires,releases,closes,fail_alloc;
+static unsigned short text_backup[CGA_TEXT_WORDS];
+static unsigned allocated;
+static unsigned short *test_text_buffer(unsigned short seg)
+{assert(seg==8&&allocated);return text_backup;}
+int _fmemalloc(unsigned paras,unsigned short *s)
+{assert(!allocated&&paras>0&&paras<=CGA_TEXT_PARAS);if(fail_alloc)return -1;allocated=paras;*s=8;return 0;}
+void _fmemfree(unsigned short s){assert(s==8&&allocated);allocated=0;}
+static int backup_enabled=1; static const char *console_override;static char opened_path[80];
+char *cga_test_getenv(const char *name){if(!strcmp(name,"CGA_SAVETEXT"))return backup_enabled?"1":NULL;assert(!strcmp(name,"CONSOLE"));return (char*)console_override;}
 int cga_test_open(const char *path,int flags,...){assert(flags==(O_WRONLY|O_NONBLOCK));strcpy(opened_path,path);return fail_open?-1:7;}
 int cga_test_close(int fd){assert(fd==7);closes++;return 0;}
 int cga_test_ioctl(int fd,unsigned long request,...){assert(fd==7);if(request==DCGET_GRAPH){acquires++;return fail_acquire?-1:0;}assert(request==DCREL_GRAPH);assert(current_mode==3);releases++;return 0;}
-FARADDR int10(int ax,int bx){assert(bios_calls<32);bios_ax[bios_calls]=ax;bios_bx[bios_calls++]=bx;if(ax==3||((ax==4||ax==6)&&!fail_bios))current_mode=ax;return 0;}
+FARADDR int10(int ax,int bx)
+{
+ assert(bios_calls<64);bios_ax[bios_calls]=ax;bios_bx[bios_calls++]=bx;
+ if(ax==3||((ax==4||ax==6)&&!fail_bios)){
+  current_mode=ax;current_page=0;memset((void*)vram,0,sizeof(vram));
+ }
+ if((ax&0xff00)==0x0500)current_page=ax&0xff;
+ return 0;
+}
 PSD gen_allocatememgc(PSD p){(void)p;return 0;}
 MWBOOL gen_mapmemgc(PSD p,MWCOORD w,MWCOORD h,int planes,int bpp,
  MWIMGDATFMT format,unsigned int pitch,int size,void *addr)
@@ -37,7 +56,7 @@ int main(void)
  SCREENDEVICE m;MWSCREENINFO si;
  fail_open=1;assert(!scrdev.Open(&scrdev));assert(!bios_calls&&!acquires&&!closes);fail_open=0;
  fail_acquire=1;assert(!scrdev.Open(&scrdev));assert(!bios_calls&&acquires==1&&!releases&&closes==1);fail_acquire=0;
- fail_bios=1;assert(!scrdev.Open(&scrdev));assert(bios_calls==2&&acquires==2&&releases==1&&closes==2&&current_mode==3);fail_bios=0;
+ fail_bios=1;assert(!scrdev.Open(&scrdev));assert(bios_calls==3&&acquires==2&&releases==1&&closes==2&&current_mode==3&&!allocated);fail_bios=0;
  bios_calls=acquires=releases=closes=0;
  assert(scrdev.Open(&scrdev)==&scrdev);assert(acquires==1&&!releases&&!strcmp(opened_path,"/dev/tty1"));
  {int old=bios_calls;assert(!scrdev.Open(&scrdev));assert(bios_calls==old&&acquires==1);}
@@ -89,9 +108,32 @@ int main(void)
  m=scrdev;m.flags=PSF_MEMORY;m.addr=memory;m.pitch=4;m.xres=m.xvirtres=4*CGA_PPB;m.yres=m.yvirtres=4;
  pixel(&m,9,2,1);assert(memory[8+9/CGA_PPB]==(1u<<((CGA_PPB-1-(9&(CGA_PPB-1)))*CGA_BPP)));blit(&scrdev,30,20,4*CGA_PPB,4,&m,0,0,MWROP_COPY);
  assert(readpixel(&scrdev,39,22)==1&&readpixel(&scrdev,38,22)==0);
- scrdev.Close(&scrdev);assert(bios_ax[bios_calls-1]==3&&releases==1&&closes==1);
+ scrdev.Close(&scrdev);
+ assert(bios_ax[bios_calls-2]==3&&bios_ax[bios_calls-1]==0x0500&&releases==1&&closes==1&&!allocated);
  {int old=bios_calls;scrdev.Close(&scrdev);assert(bios_calls==old&&releases==1&&closes==1);}
  console_override="/dev/tty2";assert(scrdev.Open(&scrdev));assert(!strcmp(opened_path,"/dev/tty2"));scrdev.Close(&scrdev);assert(releases==2&&closes==2);
- puts("CGA packed host model: real driver types, banks, packed fills, ROPs, overlap, memory copy and BIOS sequence passed");
+ /* Exercise every text page and its padding, including an active
+  * nonzero page. Compare all words after BIOS clobbers video memory. */
+ {
+  static unsigned short expected[CGA_TEXT_WORDS];
+  unsigned i,pattern;
+  for(pattern=0;pattern<2;pattern++){
+   for(i=0;i<CGA_TEXT_WORDS;i++)expected[i]=pattern?(i^0xce00u):(i%263?0x0720:i+0x2000u);
+   memcpy((void*)vram,expected,sizeof(vram));current_page=2;
+   assert(scrdev.Open(&scrdev));
+   assert(pattern?allocated==CGA_TEXT_PARAS:allocated<CGA_TEXT_PARAS/4);
+   memset((void*)vram,0xcd,sizeof(vram));scrdev.Close(&scrdev);
+   assert(!allocated&&current_page==2&&!memcmp((const void*)vram,expected,sizeof(vram)));
+  }
+  x=bios_calls;fail_alloc=1;
+  assert(!scrdev.Open(&scrdev));
+  assert(bios_calls==x&&current_page==2&&!allocated&&!memcmp((const void*)vram,expected,sizeof(vram)));
+  assert(acquires==releases&&closes==releases);
+  /* Default: a memory-starved machine can still enter graphics. */
+  backup_enabled=0;
+  assert(scrdev.Open(&scrdev)&&!allocated);
+  scrdev.Close(&scrdev);assert(!allocated&&acquires==releases&&closes==releases);
+ }
+ puts("CGA host model: pixels, ROPs, and lossless compact/raw console handoff passed");
  return 0;
 }
