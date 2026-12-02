@@ -86,7 +86,8 @@ b = bytearray(good); n = b[ne + impn + mo]; nm = b[ne + impn + mo + 1: ne + impn
 b[ne + impn + mo + n] = ord('X'); case('badmod.exe', b, 13, 'which this layer does not provide')
 s, rec = first_import('USER', 420)
 case('badord.exe', patched(rec[0] + 6, '<H', 999), 13, 'unsupported import USER.999')
-case('tickcount.exe', patched(rec[0] + 6, '<H', 13), 13, 'USER.13 (GetTickCount)')
+# USER.13 is now implemented as the legacy time query alias.
+case('tickcount.exe', patched(rec[0] + 6, '<H', 13), 0, 'result 0')
 case('osfix.exe', patched(rec[0] + 1, '<B', 3), 15, 'OS fixup')
 # relocation range and chain errors
 case('reloob.exe', patched(rec[0] + 2, '<H', 0xFFF0), 15, 'outside the segment data')

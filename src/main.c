@@ -347,7 +347,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
         /* Match check-only teardown: do not return through the ELKS CRT. */
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
-    if (!e && !checkonly) { graphics_open = 1; w16_pm_graphics(1); }
+    if (!e && !checkonly) { graphics_open = 1; w16_graphics_active(1); }
 #ifdef W16_STARTUP_TRACE
     wlog("w16: GrOpen completed\n");
 #endif
@@ -382,9 +382,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if (!e && w16_pm && !checkonly) e = ne_pm_seal(&m);
     if (!e) e = task_setup(&m,path,argc,argv);
     if (e) {
-        wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
         ne_free(&m); ne_free(&dll); free_aux();
-        if (graphics_open) { GrClose(); w16_pm_graphics(0); }
+        if (graphics_open) { GrClose(); w16_graphics_active(0); }
+        wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
         w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
         launch_reply(launch_error(e));session_shutdown();launch_finish();exit(e);
@@ -403,7 +403,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if (user_init()) {
         ne_free(&m); ne_free(&dll); free_aux();
         GrClose();
-        w16_pm_graphics(0);
+        w16_graphics_active(0);
         w16_thunk_done();
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
@@ -464,7 +464,7 @@ finished:
     if (w16_pm) w16_pm_dos21(0);
     else int21_router_leave();
     user_shutdown();
-    w16_pm_graphics(0);
+    w16_graphics_active(0);
     kernel_shutdown();
     session_shutdown();
     {

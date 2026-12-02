@@ -75,7 +75,7 @@ extern u8 w16_scratch[W16_SCRATCH];
 #ifndef W16_HOST
 extern int w16_pm;
 void w16_pm_init(void);
-void w16_pm_graphics(int active);
+void w16_graphics_active(int active);
 int w16_pm_seal(u16 seg);
 int w16_pm_dos21(u16 stack);
 #endif

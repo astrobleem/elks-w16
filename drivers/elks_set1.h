@@ -24,6 +24,15 @@ static MWKEY elks_key(unsigned char code,int extended)
   default:return 0; /* E0 fake shifts are not physical modifiers */
   }
  }
+#if ELKS_TANDY_KBD
+ /* The integral EX/HX keyboard reuses IBM punctuation scan codes for
+  * the cursor cluster (Tandy 1000 HX Technical Reference, pp. 415-416).
+  * Restrict this to native, unprefixed codes in the explicit layout. */
+ switch(code){
+ case 0x29:return MWKEY_UP;case 0x2b:return MWKEY_LEFT;
+ case 0x4a:return MWKEY_DOWN;case 0x4e:return MWKEY_RIGHT;
+ }
+#endif
  if(code<59){
   switch(code){case 0x1d:return MWKEY_LCTRL;case 0x2a:return MWKEY_LSHIFT;
   case 0x36:return MWKEY_RSHIFT;case 0x38:return MWKEY_LALT;case 0x3a:return MWKEY_CAPSLOCK;}

@@ -17,7 +17,8 @@ pre='''#include "w16.h"
 typedef unsigned GR_WINDOW_ID;
 #define MWKMOD_SHIFT 1
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith(('#define WM_','#define MAXWIN','#define HWND_BASE','#define CTL_')))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith(('#define WM_','#define HWND_BASE','#define CTL_')))+'\n'
+pre+=re.search(r'^#if W16_PM_TRIPEAKS\n.*?^#endif\n',h,re.M|re.S)[0]
 pre+=re.search(r'struct wnd \{.*?\n\};',h,re.S)[0]+'\n'
 pre+='''struct wnd wins[MAXWIN];static unsigned key_mods,paints,notifications;
 u8 host_mem[0x110000];

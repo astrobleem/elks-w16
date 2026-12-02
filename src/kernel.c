@@ -697,7 +697,6 @@ void kernel_shutdown(void)
             if (pm_thunks[i]) { seg_free(pm_thunks[i]); pm_thunks[i] = 0; }
     }
 #endif
-
     int i, n = 0;
     files_shutdown();
     clipboard_shutdown();

@@ -95,6 +95,8 @@ static void GrDestroyWindow(int p){assert(!"unexpected native destruction");}
 static int GrNewGC(void){assert(!"unexpected GC allocation");return 0;}
 static void GrDestroyGC(int g){assert(!"unexpected GC destruction");}
 static void GrSetGCMode(int g,int m){requests++;mode=m&~0x2000;}
+/* Default build: the real macro adds clipping only in PM FreeCell mode. */
+#define DC_DRAW_MODE(d,m) GrSetGCMode((d)->gc,(m))
 static void GrSetGCForeground(int g,int c){requests++;foreground=c;}
 static void GrSetGCBackground(int g,int c){requests++;background=c;}
 static void GrSetGCUseBackground(int g,int v){requests++;usebackground=v;}
@@ -945,6 +947,8 @@ int main(int argc,char**argv){
  b=compatible(9,1,481);assert(b&&bitmap_delete(b)==1);
  assert(!compatible(9,4097,1)&&!compatible(9,1,4097));
  assert(!compatible(9,4096,4096));
+ b=compatible(9,4096,1);assert(b);assert(bitmap_delete(b)==1);
+ b=compatible(9,1,4096);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(9,640,52);assert(b);assert(bitmap_delete(b)==1);
  b=compatible(d,640,205);assert(b);assert(bitmap_delete(b)==1);
  clean();

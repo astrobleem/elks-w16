@@ -26,7 +26,8 @@ int opt_strict_dos, opt_metrics, opt_quit_s;
 char opt_dump[40];
 u32 w16_t0;
 struct ne_module *w16_mod;
-static int connected;
+static int connected, pm_routed, pm_graphics;
+int w16_pm;
 static struct ne_seg segment;
 static void event(const char *s) { puts(s); fflush(stdout); }
 static int fail(const char *s) {
@@ -40,6 +41,24 @@ void e9puts(const char *s) { (void)s; }
 u32 now_ms(void) { return 0; }
 int w16_cpu_is_nec(void) { return 0; }
 void w16_nanox_regparm_abi(void) {}
+void w16_pm_init(void) { w16_pm = getenv("TEST_PM") != NULL; }
+void w16_graphics_active(int active) {
+    if (!w16_pm) return;
+    assert(active == connected);
+    pm_graphics = active;
+    event(active ? "pm_graphics_on" : "pm_graphics_off");
+}
+int w16_pm_dos21(u16 stack) {
+    assert(w16_pm && pm_graphics);
+    if (stack) {
+        if (stage("pm_route")) return 1;
+        pm_routed = 1;
+    } else {
+        event("pm_unroute");
+        pm_routed = 0;
+    }
+    return 0;
+}
 int w16_thunk_init(void) { return stage("thunk_init"); }
 void w16_thunk_done(void) { event("thunk_done"); }
 int GrOpen(void) {
@@ -51,16 +70,8 @@ int GrOpen(void) {
 void GrClose(void) {
     assert(connected); event("close"); connected = 0;
 }
-int w16_pm;
-void w16_pm_init(void) { w16_pm = getenv("PM") != 0; }
-void w16_pm_graphics(int graphics) { (void)graphics; }
-int ne_pm_seal(struct ne_module *m) {
-    assert(m->loaded && connected);
-    return stage(m->library ? "seal_dll" : "seal_exe");
-}
-int w16_pm_dos21(u16 stack) { (void)stack; return 0; }
 static void module_init(struct ne_module *m) {
-    memset(m, 0, sizeof(*m)); m->cs = 1; m->seg = &segment;
+    memset(m, 0, sizeof(*m)); m->cs = 1; m->dgroup = 0x300; m->seg = &segment;
     m->nmod = 1; strcpy(m->modname[0], "PBRUSH");
 }
 int ne_open(struct ne_module *m, const char *p) {
@@ -78,6 +89,10 @@ int ne_check_imports(struct ne_module *m) {
 int ne_load(struct ne_module *m) {
     assert(connected || getenv("CHECK_ONLY"));
     m->loaded = 1; return stage(m->library ? "dll_load" : "exe_load");
+}
+int ne_pm_seal(struct ne_module *m) {
+    assert(w16_pm && pm_graphics && m->loaded);
+    return stage(m->library ? "seal_dll" : "seal_exe");
 }
 int ne_bind_library(struct ne_module *m, u16 i, struct ne_module *d) {
     (void)m; (void)i; (void)d; return stage("bind");
@@ -107,7 +122,8 @@ void session_shutdown(void) {}
 void launch_poll(void) { assert(0); }
 void int21_router_leave(void) { assert(router_attached); router_left = 1; }
 int int21_router_close(void) {
-    assert(!connected && (w16_pm || (router_attached && router_left)));
+    if (w16_pm) { assert(!pm_routed && !pm_graphics); return 0; }
+    assert(router_attached && router_left && !connected);
     router_attached = 0; return 0;
 }
 void dos_init(void) { event("dos_init"); }
@@ -116,7 +132,7 @@ u32 w16_getvect(u16 v) { (void)v; return 0; }
 void w16_setvect(u16 v, u16 o, u16 s) { (void)v; (void)o; (void)s; }
 void w16_int21(void) {}
 u16 w16_init16(const u16 *r) { (void)r; event("dll_init"); return fail("dll_init") ? 7 : 1; }
-u16 w16_start16(const u16 *r) { (void)r; event("run"); return 0; }
+u16 w16_start16(const u16 *r) { (void)r; assert(!w16_pm || pm_routed); event("run"); return 0; }
 /* A host main return also exits successfully, so record explicit libc exit
  * separately. This checks the selected teardown path, not ELKS CRT execution. */
 static void test_exit(int status) __attribute__((noreturn));
@@ -134,20 +150,25 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
                     '-fno-pie', '-no-pie', str(c), '-o', str(exe)], check=True)
 
-    def run(failure='', check=False, dll=True, pm=False):
+    def run(failure='', check=False, dll=True, pm=False, tasks=False):
         args = [str(exe)] + (['-n'] if check else [])
+        if tasks:
+            args += ['-T']
         if dll:
             args += ['-l', 'PBRUSH=pbrush.dll']
         args += ['pbrush.exe']
         env = {**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0', 'FAIL_STAGE': failure}
-        env.pop('PM', None)
-        if pm: env['PM'] = '1'
         env.pop('CHECK_ONLY', None)
+        env.pop('TEST_PM', None)
+        if pm:
+            env['TEST_PM'] = '1'
         if check:
             env['CHECK_ONLY'] = '1'
         result = subprocess.run(args, env=env, text=True, capture_output=True)
         events = result.stdout.splitlines()
-        expected = 1 if failure in ('connect', 'thunk_init', 'user_init') else 7 if failure else 0
+        pm_refused = pm and not check and tasks
+        expected = (1 if pm_refused or failure in ('connect', 'thunk_init', 'user_init', 'pm_route')
+                    else 7 if failure else 0)
         assert result.returncode == expected, (failure, check, result.returncode, events, result.stderr)
         return events
 
@@ -172,7 +193,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for failure in ('seal_dll', 'seal_exe'):
         events = run(failure, pm=True)
         assert 'dll_init' not in events and 'run' not in events
-        assert events[-3:] == ['close', 'thunk_done', 'libc_exit:7']
+        assert events[-4:] == ['close', 'pm_graphics_off', 'thunk_done', 'libc_exit:7']
     assert not set(run(check=True, pm=True)) & {'seal_dll', 'seal_exe', 'run'}
 
     assert run('thunk_init') == ['thunk_init', 'libc_exit:1']
@@ -197,4 +218,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'run' not in events and events.count('close') == 1
     assert events[-2:] == ['thunk_done', 'libc_exit:7']
 
-print('ELKS startup connection ordering, check-only isolation and failure cleanup checks passed')
+    for dll in (False, True):
+        assert run(dll=dll, tasks=True, pm=True) == ['libc_exit:1']
+    events = run(dll=True, check=True, pm=True)
+    assert not any(x.startswith('pm_') for x in events)
+    assert events[-2:] == ['thunk_done', 'libc_exit:0']
+    events = run(dll=False, pm=True)
+    milestones = ['connect', 'pm_graphics_on', 'exe_load', 'seal_exe', 'pm_route',
+                  'run', 'pm_unroute', 'close', 'pm_graphics_off', 'libc_exit:0']
+    assert [e for e in events if e in milestones] == milestones
+    events = run('seal_exe', dll=False, pm=True)
+    assert not set(events) & {'pm_route', 'run', 'pm_unroute'}
+    assert events[-4:] == ['close', 'pm_graphics_off', 'thunk_done', 'libc_exit:7']
+    events = run('pm_route', dll=False, pm=True)
+    assert 'run' not in events and 'pm_unroute' in events and 'pm_graphics_off' in events
+
+print('ELKS real/protected startup ordering, check-only isolation and failure cleanup checks passed')

@@ -19,7 +19,8 @@ typedef unsigned GR_WINDOW_ID;
 #define CLASS_MDICLIENT (-2)
 #define WS_MINIMIZE 0x20000000UL
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith(('#define WM_','#define MAXCLASS','#define MAXWIN','#define HWND_BASE','#define CTL_')))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith(('#define WM_','#define MAXCLASS','#define HWND_BASE','#define CTL_')))+'\n'
+pre+=re.search(r'^#if W16_PM_TRIPEAKS\n.*?^#endif\n',h,re.M|re.S)[0]
 pre+=re.search(r'struct wnd \{.*?\n\};',h,re.S)[0]+'\n'
 pre+='''struct wnd wins[MAXWIN];static unsigned key_mods,paints,notifications;
 u8 host_mem[0x110000];
