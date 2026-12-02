@@ -1,0 +1,249 @@
+From 49f30e6bdd54e59fee5c6fef824a521ea8a4773f Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 12:48:38 -0600
+Subject: [PATCH] Keep Win16 code selectors separate from writable loader
+ segments
+
+---
+ src/gdi.c    |  3 +++
+ src/kernel.c | 12 +++++++++---
+ src/main.c   |  9 ++++-----
+ src/mem.c    | 36 ++++++++++++++++++++++++++++++++++++
+ src/ne.c     | 11 ++++++++---
+ src/w16.h    |  7 +++++--
+ 6 files changed, 65 insertions(+), 13 deletions(-)
+
+diff --git a/src/gdi.c b/src/gdi.c
+index 6c664ea..4b1e730 100755
+--- a/src/gdi.c
++++ b/src/gdi.c
+@@ -9,6 +9,9 @@
+ #include <unistd.h>
+ #include <sys/ioctl.h>
+ #include <linuxmt/mem.h>
++#ifndef MEM_GETTANDY
++#define MEM_GETTANDY 14        /* not defined by stock ELKS headers */
++#endif
+ #ifndef MEM_GETPCJR
+ #define MEM_GETPCJR 15          /* expanded-PCjr kernels (pcjr-video-v0.9.2); the Tandy headers lack it */
+ #endif
+diff --git a/src/kernel.c b/src/kernel.c
+index f4b78ee..a95b9d6 100755
+--- a/src/kernel.c
++++ b/src/kernel.c
+@@ -221,6 +221,12 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
+             wlog("w16: MakeProcInstance: no memory for thunks\n");
+             return 0;
+         }
++        if (seg_code_alias(m->thunkseg,&m->thunkcode)) {
++            seg_free(m->thunkseg);
++            m->thunkseg=0;
++            wlog("w16: MakeProcInstance: cannot map thunks for execution\n");
++            return 0;
++        }
+         m->total_bytes += NTHUNK * 8;
+         memset(thunk_used, 0, sizeof(thunk_used));
+     }
+@@ -237,8 +243,8 @@ u32 k_MakeProcInstance(u16 ss, u16 ap)
+     wr8(m->thunkseg, t + 3, 0xEA);              /* jmp far seg:off */
+     wr16(m->thunkseg, t + 4, off);
+     wr16(m->thunkseg, t + 6, seg);
+-    vlog("w16: MakeProcInstance(%04x:%04x, %04x) -> %04x:%04x\n", seg, off, hinst, m->thunkseg, t);
+-    return ((u32)m->thunkseg << 16) | t;
++    vlog("w16: MakeProcInstance(%04x:%04x, %04x) -> %04x:%04x\n", seg, off, hinst, m->thunkcode, t);
++    return ((u32)m->thunkcode << 16) | t;
+ }
+ 
+ /* FreeProcInstance(lpProc) */
+@@ -246,7 +252,7 @@ u32 k_FreeProcInstance(u16 ss, u16 ap)
+ {
+     struct ne_module *m = w16_mod;
+     u16 off = AW(0), seg = AW(2);
+-    if (m->thunkseg && seg == m->thunkseg && !(off & 7) && off / 8 < NTHUNK)
++    if (m->thunkseg && seg == m->thunkcode && !(off & 7) && off / 8 < NTHUNK)
+         thunk_used[off / 8] = 0;
+     return 0;
+ }
+diff --git a/src/main.c b/src/main.c
+index 78dc0d7..136b906 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -278,7 +278,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
+         extern int W16_CDECL w16_cpu_is_nec(void);
+         vlog("w16: CPU %s\n", w16_cpu_is_nec() ? "NEC V20/V30 (AAD ignores its base operand)" : "Intel 8086/8088 class");
+     }
+-    if (w16_thunk_init()) {
++    if (!checkonly && w16_thunk_init()) {
+         wlog("w16: another w16 process shares this program's code segment; run one Win16 program at a time\n");
+         launch_reply(8);session_shutdown();launch_finish();exit(1);
+     }
+@@ -324,7 +324,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
+         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
+         ne_free(&m); ne_free(&dll);
+         if (graphics_open) GrClose();
+-        w16_thunk_done();
++        if (!checkonly) w16_thunk_done();
+         /* Never unwind through the ELKS medium-model CRT on rejection. */
+         launch_reply(launch_error(e));session_shutdown();launch_finish();exit(e);
+     }
+@@ -332,7 +332,6 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
+          path, m.nseg, (unsigned long)m.total_bytes, m.nreloc, m.nimport, m.dgroup, m.dgroup_size);
+     if (checkonly) {
+         ne_free(&m); ne_free(&dll);
+-        w16_thunk_done();
+         wlog("w16: check only (-n): all segments freed\n");
+         /* Use explicit libc teardown, as on the run path. Returning from
+          * this check-only path has crashed in ELKS medium-model guests. */
+@@ -348,7 +347,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
+     dos_init();
+ 
+     /* a Windows task starts with DS = SS = its data segment, BX = stack, CX = heap, DI = hInstance, ES = PSP */
+-    regs[0] = m.ip;                          regs[1] = m.seg[m.cs - 1].sel;
++    regs[0] = m.ip;                          regs[1] = m.seg[m.cs - 1].code_sel;
+     regs[2] = m.dgroup;                      regs[3] = m.init_sp;
+     regs[4] = m.dgroup;                      regs[5] = m.psp;
+     regs[6] = 0;                             regs[7] = m.stack;
+@@ -369,7 +368,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
+     if(dllpath) {
+         u16 dr[13];
+         memcpy(dr,regs,sizeof(dr));
+-        dr[0]=dll.ip; dr[1]=dll.seg[dll.cs-1].sel;
++        dr[0]=dll.ip; dr[1]=dll.seg[dll.cs-1].code_sel;
+         dr[4]=dll.dgroup; dr[6]=0; dr[7]=0;
+         dr[8]=dll.heap; dr[9]=0; dr[10]=0; dr[11]=dll.dgroup; dr[12]=0;
+         vlog("w16: initializing %s at %04x:%04x DS=%04x heap=%u\n",
+diff --git a/src/mem.c b/src/mem.c
+index 32ea442..8511dbe 100755
+--- a/src/mem.c
++++ b/src/mem.c
+@@ -48,6 +48,8 @@ int seg_alloc(u16 paras, u16 *seg)
+     return 0;
+ }
+ 
++int seg_code_alias(u16 seg, u16 *code) { *code = seg; return 0; }
++
+ void seg_free(u16 seg)
+ {
+     int i;
+@@ -82,6 +84,13 @@ void e9puts(const char *s) { (void)s; }
+ #else
+ /* ---------------------------------------------------------------- ELKS */
+ #include <malloc.h>
++#include <fcntl.h>
++#include <sys/ioctl.h>
++#include <linuxmt/mem.h>
++#include <arch/segment.h>
++#ifndef MEM_GETEXEC
++#define MEM_GETEXEC 17
++#endif
+ void W16_CDECL w16_farcpy(u16 dseg, u16 doff, u16 sseg, u16 soff, u16 n);
+ void W16_CDECL w16_farset(u16 seg, u16 off, u16 val, u16 n);
+ u16  W16_CDECL w16_get_ds(void);
+@@ -92,6 +101,33 @@ int seg_alloc(u16 paras, u16 *seg)
+     return _fmemalloc(paras, seg) ? -1 : 0;
+ }
+ 
++/* ELKS PM gives fmemalloc writable data descriptors. Use a code view
++ * only for guest IPs and code fixup targets; keep writes on the original. */
++int seg_code_alias(u16 seg, u16 *code)
++{
++    static int pm;
++    u16 kernel_ds, alias=seg;
++    int fd;
++    if (pm < 0) {
++        *code=seg;
++        return 0;
++    }
++    fd=open("/dev/kmem",O_RDONLY);
++    if (!pm) {
++        if (fd<0 || ioctl(fd,MEM_GETDS,&kernel_ds) || kernel_ds!=SEL_KDATA)
++            pm=-1;
++        else
++            pm=1;
++    }
++    if (pm>0 && (fd<0 || ioctl(fd,MEM_GETEXEC,&alias))) {
++        if (fd>=0) close(fd);
++        return -1;
++    }
++    if (fd>=0) close(fd);
++    *code=alias;
++    return 0;
++}
++
+ void seg_free(u16 seg)
+ {
+     _fmemfree(seg);
+diff --git a/src/ne.c b/src/ne.c
+index da5f22b..0e3e382 100755
+--- a/src/ne.c
++++ b/src/ne.c
+@@ -608,7 +608,7 @@ static int library_target(struct ne_module *m,struct reloc *r,u16 *seg,u16 *off)
+         if(rd_pstr(m,m->ne_off+m->impn_off+r->t2,name,32,"imported entry name")<0 ||
+            ne_export(dll,name,0,&s,&o)) return -1;
+     }
+-    *seg=dll->seg[s-1].sel; *off=o;
++    *seg=dll->seg[s-1].code_sel; *off=o;
+     return 1;
+ }
+ 
+@@ -718,11 +718,11 @@ static int apply_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
+             u16 s, o;
+             if (ne_entry(m, r->t2, &s, &o))
+                 return W16_ERELOC;
+-            tseg = m->seg[s - 1].sel; toff = o;
++            tseg = m->seg[s - 1].code_sel; toff = o;
+         } else {
+             if (r->t1 < 1 || r->t1 > m->nseg)
+                 return W16_ERELOC;
+-            tseg = m->seg[r->t1 - 1].sel; toff = r->t2;
++            tseg = m->seg[r->t1 - 1].code_sel; toff = r->t2;
+         }
+     } else if (t == RT_IMPORDINAL || t == RT_IMPNAME) {
+         int idx, bound=library_target(m,r,&tseg,&toff);
+@@ -861,6 +861,11 @@ int ne_load(struct ne_module *m)
+             sp->paras = 0;
+             return W16_ENOMEM;
+         }
++        sp->code_sel = sp->sel;
++        if (!(sp->flags & NES_DATA) && seg_code_alias(sp->sel,&sp->code_sel)) {
++            wlog("w16: %s: cannot map segment %u for execution\n",m->path,i+1);
++            return W16_ENOMEM;
++        }
+         m->total_bytes += (u32)sp->paras << 4;
+         if ((e = load_segment_data(m, i)))
+             return e;
+diff --git a/src/w16.h b/src/w16.h
+index b12d018..07c82bf 100755
+--- a/src/w16.h
++++ b/src/w16.h
+@@ -73,6 +73,7 @@ extern u8 w16_scratch[W16_SCRATCH];
+ 
+ /* segment allocation: whole paragraphs, owned by this process */
+ int  seg_alloc(u16 paras, u16 *seg);
++int  seg_code_alias(u16 seg, u16 *code);
+ void seg_free(u16 seg);
+ 
+ /* DOS directory helpers: outputs need 124 bytes, except label needs 128. */
+@@ -130,7 +131,8 @@ struct ne_seg {
+     u16 size;           /* bytes in file (0 = 64K, rejected) */
+     u16 flags;
+     u16 minalloc;       /* bytes to allocate (0 = 64K, rejected) */
+-    u16 sel;            /* real-mode segment once loaded */
++    u16 sel;            /* writable backing segment once loaded */
++    u16 code_sel;       /* executable view of code; equals sel in real mode */
+     u16 paras;          /* allocated paragraphs */
+ };
+ 
+@@ -156,7 +158,8 @@ struct ne_module {
+     u8  *rsrc;                  /* copy of the resource table, or 0 */
+     u16  rsrc_len;
+     char name[9];               /* module name from the resident-name table */
+-    u16  thunkseg;              /* MakeProcInstance thunks (runtime) */
++    u16  thunkseg;              /* writable MakeProcInstance thunk backing */
++    u16  thunkcode;             /* executable view of the thunks */
+     /* runtime */
+     u16  dgroup;                /* automatic data segment = hInstance */
+     u16  dgroup_size;           /* bytes, including stack and local heap */
+-- 
+2.56.1
+

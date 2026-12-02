@@ -1,0 +1,192 @@
+From 8a0be15af0507026e547d6536e3ecf663a7892a7 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 12:44:02 -0600
+Subject: [PATCH] Expose a code selector for process-owned far memory in
+ protected mode
+
+---
+ elks/arch/i86/drivers/char/mem.c  | 11 +++++++
+ elks/arch/i86/mm/malloc.c         | 28 ++++++++++++++++
+ elks/include/linuxmt/mem.h        |  1 +
+ elks/include/linuxmt/mm.h         |  8 ++++-
+ elkscmd/test/other/test_pmalias.c | 55 +++++++++++++++++++++++++++++++
+ 5 files changed, 102 insertions(+), 1 deletion(-)
+ create mode 100644 elkscmd/test/other/test_pmalias.c
+
+diff --git a/elks/arch/i86/drivers/char/mem.c b/elks/arch/i86/drivers/char/mem.c
+index 43bf8e14..3787ecea 100644
+--- a/elks/arch/i86/drivers/char/mem.c
++++ b/elks/arch/i86/drivers/char/mem.c
+@@ -164,6 +164,17 @@ static int kmem_ioctl(struct inode *inode, struct file *file, int cmd, char *arg
+     case MEM_GETSEGALL:
+         retword = (unsigned)&_seg_all;
+         break;
++#ifdef CONFIG_286_PMODE
++    case MEM_GETEXEC: {
++        int rc;
++        if (verify_area(VERIFY_WRITE, arg, sizeof(retword)))
++            return -EFAULT;
++        rc = seg_exec_alias(current->pid, get_user(arg), &retword);
++        if (rc)
++            return rc;
++        break;
++    }
++#endif
+     case MEM_GETDMSG:
+         retword = dmesg_seg;
+         break;
+diff --git a/elks/arch/i86/mm/malloc.c b/elks/arch/i86/mm/malloc.c
+index 98ff5043..eb196d3d 100644
+--- a/elks/arch/i86/mm/malloc.c
++++ b/elks/arch/i86/mm/malloc.c
+@@ -32,6 +32,29 @@ static byte_t seg_pm_access(word_t type)
+     return ((type & SEG_FLAG_TYPE) == SEG_FLAG_CSEG) ? DESC_KCODE : DESC_KDATA;
+ }
+ 
++/* Give a process a readable code selector for its own fmemalloc
++ * allocation. The existing writable selector and the alias share one
++ * allocation and are both released when the backing segment is freed. */
++int seg_exec_alias(pid_t pid, seg_t base, seg_t *alias)
++{
++    list_s *n;
++    for (n = _seg_all.next; n != &_seg_all; n = n->next) {
++        segment_s *seg = structof(n, segment_s, all);
++        if (seg->base != base || seg->pid != pid ||
++            seg->flags != (SEG_FLAG_USED | SEG_FLAG_FDAT))
++            continue;
++        if (seg->size > 0x1000)
++            return -EINVAL;
++        if (!seg->exec_alias)
++            seg->exec_alias = desc_alloc(seg->addr << 4, seg->size << 4, DESC_KCODE);
++        if (!seg->exec_alias)
++            return -ENOMEM;
++        *alias = seg->exec_alias;
++        return 0;
++    }
++    return -EACCES;
++}
++
+ /* allocate selector for passed segment_s structure, 0 = GDT full or limit exceeded */
+ static int seg_pm_attach(segment_s *seg, word_t type)
+ {
+@@ -46,12 +69,17 @@ static int seg_pm_attach(segment_s *seg, word_t type)
+         return 0;
+     }
+ 
++    seg->exec_alias = 0;
+     seg->base = desc_alloc(seg->addr << 4, limit, seg_pm_access(type));
+     return seg->base;
+ }
+ 
+ static void seg_pm_detach(segment_s *seg)
+ {
++    if (seg->exec_alias) {
++        desc_free(seg->exec_alias);
++        seg->exec_alias = 0;
++    }
+     if (seg->base) {
+         desc_free(seg->base);
+         seg->base = 0;
+diff --git a/elks/include/linuxmt/mem.h b/elks/include/linuxmt/mem.h
+index 2491f51e..18d8f8f1 100644
+--- a/elks/include/linuxmt/mem.h
++++ b/elks/include/linuxmt/mem.h
+@@ -13,6 +13,7 @@
+ #define MEM_GETJIFFADDR 11
+ #define MEM_GETSEGALL   12
+ #define MEM_GETDMSG     13
++#define MEM_GETEXEC     17      /* in/out: FDAT selector -> executable alias */
+ 
+ struct mem_usage {              /* all in Kbytes */
+     unsigned int main_free;
+diff --git a/elks/include/linuxmt/mm.h b/elks/include/linuxmt/mm.h
+index 03dadb60..85c05ff1 100644
+--- a/elks/include/linuxmt/mm.h
++++ b/elks/include/linuxmt/mm.h
+@@ -22,8 +22,11 @@ struct segment {
+ 	byte_t    ref_count;
+ 	word_t    pid;
+ 	selext_t  addr;             /* mem paragraph address in PM (=0 in real mode kernel) */
+-    /* following variable sized member must be last, or requires meminfo re-compilation */
++    /* Preserve offsets through size for older meminfo builds. */
+ 	SELEXT_T  size;             /* 16- or 32-bit size in paragraphs */
++#ifdef CONFIG_286_PMODE
++    seg_t     exec_alias;       /* optional code view of process-owned FDAT */
++#endif
+ };
+ 
+ typedef struct segment segment_s;
+@@ -78,6 +81,9 @@ segment_s * seg_get (segment_s *);
+ void seg_put (segment_s *);
+ segment_s * seg_dup (segment_s *);
+ void seg_free_pid(pid_t pid);
++#ifdef CONFIG_286_PMODE
++int seg_exec_alias(pid_t pid, seg_t base, seg_t *alias);
++#endif
+ 
+ extern list_s _seg_all;
+ 
+diff --git a/elkscmd/test/other/test_pmalias.c b/elkscmd/test/other/test_pmalias.c
+new file mode 100644
+index 00000000..8149bdf4
+--- /dev/null
++++ b/elkscmd/test/other/test_pmalias.c
+@@ -0,0 +1,55 @@
++#include <errno.h>
++#include <fcntl.h>
++#include <malloc.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <linuxmt/mem.h>
++
++static int out,mem;
++static void say(const char *p){write(out,p,strlen(p));}
++static void check(int ok,const char *reason){
++ if(!ok){say("PM ALIAS FAIL: ");say(reason);say("\n");exit(1);}
++}
++int main(void){
++ unsigned short data,x,a,v;
++ unsigned int loop;
++ unsigned char __far *p;
++ unsigned long call;
++ pid_t child;
++ int status;
++ out=open("/dev/ttyS0",O_WRONLY|O_NOCTTY);
++ if(out<0) return 2;
++ mem=open("/dev/kmem",O_RDONLY);
++ check(mem>=0,"open kmem");
++ for(loop=0;loop<300;loop++){
++  check(!_fmemalloc(1,&data),"allocate writable segment");
++  p=(unsigned char __far *)((unsigned long)data<<16);
++  p[0]=0xb8;p[1]=0x78;p[2]=0x56;p[3]=0xcb;
++  a=x=data;
++  check(!ioctl(mem,MEM_GETEXEC,&x)&&x&&x!=data,"create code alias");
++  check(!ioctl(mem,MEM_GETEXEC,&a)&&a==x,"repeat alias");
++  call=(unsigned long)x<<16;
++  __asm__ volatile("lcall *%1":"=a"(v):"m"(call):"memory","cc");
++  check(v==0x5678,"execute through alias");
++  p[1]=0x34;
++  __asm__ volatile("lcall *%1":"=a"(v):"m"(call):"memory","cc");
++  check(v==0x5634,"shared backing bytes");
++  if(!loop){
++   child=fork(); check(child!=(pid_t)-1,"fork");
++   if(!child){
++    a=data;
++    _exit((ioctl(mem,MEM_GETEXEC,&a)<0&&errno==EACCES)?0:1);
++   }
++   check(wait(&status)==child&&!status,"reject other process's allocation");
++  }
++  check(!_fmemfree(data),"free backing segment");
++  a=data;
++  check(ioctl(mem,MEM_GETEXEC,&a)<0&&errno==EACCES,"released segment ownership");
++ }
++ say("PM ALIAS PASS\n");
++ return 0;
++}
+-- 
+2.56.1
+

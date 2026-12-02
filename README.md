@@ -229,6 +229,8 @@ make MWDIR="$PWD/build/pm-vga" W16_PM_WEP=1 W16_PM_SCREEN_REGION=1 \
 
 Run only with an ELKS protected-mode kernel that implements W16 code sealing and INT 21h routing. The full profile was cross-built; HELLO16 and Browse ran in QEMU on the matching protected-mode guest with its original direct-VGA server. The newly compiled region/clip-query server was not part of that guest run. This is not a protected-mode hardware or full Entertainment Pack pass. The normal root build does not need this profile.
 
+The [separate selector experiment](profiles/pm-selectors) pairs a W16 patch with an ELKS kernel patch for `MEM_GETEXEC` (a distinct executable selector for writable data). Its W16 changes target commit `0ed2600`, not the companion profile. They are not enabled by either build above and should not be applied to those sources as a drop-in upgrade.
+
 ## How it fits together
 
 1. **Load the NE file.** Validate its segments and imports, allocate real-mode memory, and apply relocations.
