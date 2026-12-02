@@ -9,6 +9,9 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <linuxmt/mem.h>
+#ifndef MEM_GETTANDY
+#define MEM_GETTANDY 14        /* not defined by stock ELKS headers */
+#endif
 #ifndef MEM_GETPCJR
 #define MEM_GETPCJR 15          /* expanded-PCjr kernels (pcjr-video-v0.9.2); the Tandy headers lack it */
 #endif

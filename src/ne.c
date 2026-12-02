@@ -879,6 +879,19 @@ int ne_load(struct ne_module *m)
     return W16_OK;
 }
 
+#ifndef W16_HOST
+int ne_pm_seal(struct ne_module *m)
+{
+    int i;
+    for (i = 0; i < m->nseg; ++i)
+        if (!(m->seg[i].flags & NES_DATA) && w16_pm_seal(m->seg[i].sel)) {
+            wlog("w16: kernel could not make Win16 code executable\n");
+            return W16_EUNSUPP;
+        }
+    return 0;
+}
+#endif
+
 void ne_free(struct ne_module *m)
 {
     int i;

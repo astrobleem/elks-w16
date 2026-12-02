@@ -72,6 +72,13 @@ void res_name(u16 off, u16 seg, char *name, u16 *id);     /* resource name or or
 extern u8 w16_scratch[W16_SCRATCH];
 
 /* segment allocation: whole paragraphs, owned by this process */
+#ifndef W16_HOST
+extern int w16_pm;
+void w16_pm_init(void);
+void w16_graphics_active(int active);
+int w16_pm_seal(u16 seg);
+int w16_pm_dos21(u16 stack);
+#endif
 int  seg_alloc(u16 paras, u16 *seg);
 void seg_free(u16 seg);
 
@@ -187,6 +194,9 @@ int  ne_bind_library(struct ne_module *m, u16 import_index, struct ne_module *dl
 int  ne_export(struct ne_module *m, const char *name, u16 ordinal, u16 *seg, u16 *off);
 int  ne_check_imports(struct ne_module *m);            /* every import provided? */
 int  ne_load(struct ne_module *m);                     /* allocate, read, relocate */
+#ifndef W16_HOST
+int ne_pm_seal(struct ne_module *m);
+#endif
 void ne_free(struct ne_module *m);
 int  ne_entry(struct ne_module *m, u16 ord, u16 *seg, u16 *off);
 const char *ne_errstr(int e);

@@ -183,7 +183,7 @@ u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)
 static int allocate_bitmap(u16 w,u16 h,u16 bpp)
 {
  int i;u16 stride=((w*bpp+15)/16)*2;
- if(!w||!h||w>640||h>DDB_HEIGHT_LIMIT||(bpp!=1&&bpp!=4))return -1;
+ if(!w||!h||w>4096||h>4096||(bpp!=1&&bpp!=4))return -1;
  i=bitmap_slot();if(i<0)return -1;
 #if W16_RM_RESOURCE_BITMAPS
  if(bpp==4&&!(BITMAP(i).palette=calloc(16,sizeof(struct dib_rgb)))){release_bitmap(i);return -1;}
@@ -774,12 +774,12 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 {
  u16 hdc=AW(4);int w=(i16)AW(2),h=(i16)AW(0),m=di(hdc),i,b,j,mono=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(w<0||h<0||w>640||h>DDB_HEIGHT_LIMIT)return 0;
+ if(w<0||h<0||w>4096||h>4096)return 0;
  if(m>=0){b=bi(memory[m].bitmap);mono=b<0||BITMAP(b).bpp==1;}
  else if(!dc_get(hdc))return 0;
  if(!w||!h){w=h=1;mono=1;}
- if(!mono){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}
- i=allocate_bitmap(w,h,mono?1:4);if(i<0)return 0;
+ if(!mono){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(opt_trace)wlog("bitmap: palette count %d\n",p->count);if(p->count<1||p->count>16)return 0;}
+ i=allocate_bitmap(w,h,mono?1:4);if(i<0){wlog("bitmap: allocation failed\n");return 0;}
  if(!mono)for(j=0;j<16;j++){
   BITMAP(i).palette[j].r=p->palette[j].r;BITMAP(i).palette[j].g=p->palette[j].g;BITMAP(i).palette[j].b=p->palette[j].b;
  }
@@ -791,7 +791,9 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
 {
  int i,j;u16 stride,x,y;u32 bytes;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||w>640||h>480)return 0;
+ if(opt_trace)wlog("bitmap: CreateBitmap %ux%u planes=%u bpp=%u bits=%04x:%04x\n",w,h,planes,bpp,seg,off);
+ planes=(u8)planes; bpp=(u8)bpp;
+ if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||w>4096||h>4096)return 0;
  stride=((w*bpp+15)/16)*2;bytes=(u32)stride*h;
  if((seg||off)&&((u32)off+bytes>65536UL||((u32)seg<<4)+off+bytes>0x100000UL))return 0;
  if(bpp==4){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}

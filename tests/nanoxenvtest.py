@@ -20,7 +20,15 @@ def conditional(text, marker):
             return text[text.index(marker):end]
         start += len(line)
     raise AssertionError('unterminated conditional')
-block = conditional(source, '#if UNIX && AUTO_START_SERVER')
+# Exercise the actual ELKS launch code after the final optional patch, not
+# a copy of the vfork and argv logic.
+with tempfile.TemporaryDirectory(prefix='nxstart-source-') as tmp:
+    fragment = Path(tmp) / 'fragment.c'
+    fragment.write_text(source + '\n')
+    subprocess.run(['patch', '--fuzz=0', '--batch', '--forward', str(fragment)],
+                   input=(root / 'patches/nanox-autostart-vfork.patch').read_text(),
+                   text=True, stdout=subprocess.DEVNULL, check=True)
+    block = conditional(fragment.read_text(), '#if UNIX && AUTO_START_SERVER')
 helper = conditional(source, '#if ELKS && AUTO_START_SERVER')
 pre = r'''
 #include <assert.h>
@@ -49,13 +57,12 @@ static int access(const char *p,int mode) {
     if(mode==F_OK) {assert(!strcmp(p,GR_NAMED_SOCKET));return exists?0:-1;}
     assert(mode==X_OK);strcpy(path,p);return denied?-1:0;
 }
-static int fork(void) {++forks;return forkret;}
-static int execl(const char *p,const char *arg,...) {
-    const char *a;va_list ap;
-    ++execs;assert(!strcmp(p,path)&&!strcmp(arg,p));
-    va_start(ap,arg);a=va_arg(ap,const char*);
-    if(a){strcpy(option,a);assert(va_arg(ap,const char*)==NULL);}
-    va_end(ap);
+static int vfork(void) {++forks;return forkret;}
+static int execv(const char *p,char *const args[]) {
+    ++execs;assert(!strcmp(p,path)&&!strcmp(args[0],p));
+    if(args[1]){strcpy(option,args[1]);assert(args[2]==NULL);}
+    /* The shared-stack child does not alter the parent's descriptors. */
+    assert(closed==0);
     if(!execfail)longjmp(done,1);
     return -1;
 }
@@ -124,7 +131,7 @@ int main(void) {
     readret=1;assert(run(NULL,NULL,0,0,17,0)==0);nxWaitAutoServer(1);assert(waits==1&&closed==3);
     readret=-1;assert(run(NULL,NULL,0,0,17,0)==0);nxWaitAutoServer(1);assert(waits==1&&closed==3);
     {int jump=setjmp(done);if(!jump)nxHandoffTimeout(SIGALRM);assert(jump==3);}
-    puts("Nano-X owned-server EOF handoff/reuse/persistence/fork/failure/timeout checks passed");
+    puts("Nano-X owned-server EOF handoff/reuse/persistence/vfork/failure/timeout checks passed");
     puts("Nano-X autostart: 18 default/path/persistence/reuse/failure scenarios passed");
     return 0;
 }

@@ -160,7 +160,7 @@ u32 u_wsprintf(u16 ss, u16 ap)
     char c;
     for (;;) {
         char tmp[12], *p;
-        int left = 0, zero = 0, width = 0, islong = 0, len, neg;
+        int left = 0, zero = 0, width = 0, prec = -1, islong = 0, len, neg;
         u32 v;
         c = (char)rd8(fseg, foff++);
         if (!c)
@@ -173,6 +173,13 @@ u32 u_wsprintf(u16 ss, u16 ap)
         if (c == '-') { left = 1; c = (char)rd8(fseg, foff++); }
         if (c == '0') { zero = 1; c = (char)rd8(fseg, foff++); }
         while (c >= '0' && c <= '9') { width = width * 10 + c - '0'; c = (char)rd8(fseg, foff++); }
+        if (c == '.') {
+            prec = 0; c = (char)rd8(fseg, foff++);
+            while (c >= '0' && c <= '9') {
+                if (prec < 1023) { prec = prec * 10 + c - '0'; if (prec > 1023) prec = 1023; }
+                c = (char)rd8(fseg, foff++);
+            }
+        }
         if (c == 'l' || c == 'L') { islong = 1; c = (char)rd8(fseg, foff++); }
         p = tmp + sizeof(tmp) - 1; *p = 0; neg = 0;
         switch (c) {
@@ -185,6 +192,19 @@ u32 u_wsprintf(u16 ss, u16 ap)
                 *--p = dgt < 10 ? '0' + dgt : (c == 'x' ? 'a' : 'A') + dgt - 10;
                 v /= (c == 'x' || c == 'X') ? 16 : 10;
             } while (v);
+            if (prec >= 0) {
+                int digits, zeros, pad;
+                if (prec == 0 && *p == '0') ++p;
+                digits = strlen(p);
+                zeros = prec > digits ? prec - digits : 0;
+                pad = width - digits - zeros - neg;
+                while (!left && pad-- > 0 && n < 1023) wr8(oseg,ooff+n++,' ');
+                if (neg && n < 1023) wr8(oseg,ooff+n++,'-');
+                while (zeros-- > 0 && n < 1023) wr8(oseg,ooff+n++,'0');
+                while (*p && n < 1023) wr8(oseg,ooff+n++,*p++);
+                while (left && pad-- > 0 && n < 1023) wr8(oseg,ooff+n++,' ');
+                continue;
+            }
             if (neg) *--p = '-';
             break;
         case 'c':
@@ -194,7 +214,7 @@ u32 u_wsprintf(u16 ss, u16 ap)
             u16 so = rd16(ss, va), sg = rd16(ss, va + 2), k;
             va += 4;
             len = 0;
-            while (rd8(sg, so + len) && len < 512) len++;
+            while (len < 512 && (prec < 0 || len < prec) && rd8(sg, so + len)) len++;
             for (k = 0; !left && (int)k + len < width; k++) if (n < 1023) wr8(oseg, ooff + n++, ' ');
             for (k = 0; k < len; k++) if (n < 1023) wr8(oseg, ooff + n++, rd8(sg, so + k));
             for (k = 0; left && (int)k + len < width; k++) if (n < 1023) wr8(oseg, ooff + n++, ' ');

@@ -12,9 +12,13 @@ set -eu
 TOPDIR=$(cd "$TOPDIR" && pwd)
 MWDIR=$(cd "$MWDIR" && pwd)
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-case "${NANOX_DISPLAY:-vga}" in
-    vga) SCREEN_TANDY=n; LABEL="VGA 640x480"; DEFAULT_OUT="$ROOT/build/nanox-vga";;
-    tandy) SCREEN_TANDY=y; LABEL="Tandy 320x200"; DEFAULT_OUT="$ROOT/build/nanox-tandy";;
+# NANOX_TARGET is the compact Tandy pilot's name for the same selector.
+if test -n "${NANOX_TARGET:-}" && test -n "${NANOX_DISPLAY:-}" && test "$NANOX_TARGET" != "$NANOX_DISPLAY"; then
+    printf 'NANOX_TARGET and NANOX_DISPLAY select different outputs\n' >&2; exit 2
+fi
+case "${NANOX_TARGET:-${NANOX_DISPLAY:-vga}}" in
+    vga) DEFAULT_HEAP=0x8000; SCREEN_TANDY=n; LABEL="VGA 640x480"; DEFAULT_OUT="$ROOT/build/nanox-vga";;
+    tandy) DEFAULT_HEAP=0x2000; SCREEN_TANDY=y; LABEL="Tandy 320x200"; DEFAULT_OUT="$ROOT/build/nanox-tandy";;
     *) printf 'NANOX_DISPLAY must be vga or tandy\n' >&2; exit 1;;
 esac
 OUT=${VGA_OUT:-$DEFAULT_OUT}
@@ -24,7 +28,7 @@ export TOPDIR
 export PATH="${CROSSDIR:-$TOPDIR/cross}/bin:$TOPDIR/elks/tools/bin:$PATH"
 CC=${CC:-ia16-elf-gcc}
 AR=${AR:-ia16-elf-ar}
-NANOX_HEAP=${NANOX_HEAP:-0x8000}
+NANOX_HEAP=${NANOX_HEAP:-$DEFAULT_HEAP}
 NANOX_REGIONS=${NANOX_REGIONS:-0}
 case "$NANOX_REGIONS" in
     0|1) ;;

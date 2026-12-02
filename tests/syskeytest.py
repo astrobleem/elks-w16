@@ -31,7 +31,7 @@ static u16 args[2];static u8 ram[256];
 #define AW(n) args[(n)/2]
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==1&&(unsigned)o+n<=sizeof(ram));return ram+o;}
 static struct wnd nodes[3];static int menus,systems,closes,intercept,callbacks;static u16 lastchar;
-int opt_verbose;
+int opt_verbose, opt_debugport;
 void wlog(const char *f,...){(void)f;}
 struct wnd *win_get(u16 h){return h>=1&&h<=3?nodes+h-1:0;}
 static struct wnd *win_by_nx(unsigned h,int *client){*client=1;return win_get(h);}

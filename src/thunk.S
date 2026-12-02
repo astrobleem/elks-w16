@@ -235,6 +235,28 @@ w16_getvect:
 	pop	%bp
 	lret
 
+// Pre-286 CPUs keep FLAGS[15:12] set. Only later CPUs can execute SMSW.
+    .global w16_is_pm
+w16_is_pm:
+    pushf
+    pop %dx
+    mov %dx,%ax
+    and $0x0fff,%ax
+    push %ax
+    popf
+    pushf
+    pop %ax
+    push %dx
+    popf
+    and $0xf000,%ax
+    cmp $0xf000,%ax
+    je 1f
+    .byte 0x0f,0x01,0xe0       // smsw ax (guarded on 8088)
+    and $1,%ax
+    lret
+1:  xor %ax,%ax
+    lret
+
 // int w16_cpu_is_nec(void): AAD with base 16 gives 0x11 on Intel 8086/8088; the NEC V20/V30 always
 // uses base 10 and gives 0x0B. Safe on both (no invalid opcodes).
 	.global w16_cpu_is_nec
