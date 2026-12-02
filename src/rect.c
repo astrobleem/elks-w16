@@ -84,3 +84,23 @@ u32 u_UnionRect(u16 ss,u16 ap)
     put(ds,doff,a);
     return !empty(a);
 }
+
+/* SetRect(lpRect, left, top, right, bottom) / OffsetRect(lpRect, x, y) / InflateRect(lpRect, x, y) */
+u32 u_SetRect(u16 ss, u16 ap)
+{
+    u16 off = AW(8), seg = AW(10);
+    wr16(seg, off, AW(6)); wr16(seg, off + 2, AW(4)); wr16(seg, off + 4, AW(2)); wr16(seg, off + 6, AW(0));
+    return 0;
+}
+
+static void adjust_rect(u16 ss, u16 ap, int inflate)
+{
+    u16 off = AW(4), seg = AW(6), dx = AW(2), dy = AW(0);
+    wr16(seg, off, (u16)(rd16(seg, off) + (inflate ? -dx : dx)));
+    wr16(seg, off + 2, (u16)(rd16(seg, off + 2) + (inflate ? -dy : dy)));
+    wr16(seg, off + 4, (u16)(rd16(seg, off + 4) + dx));
+    wr16(seg, off + 6, (u16)(rd16(seg, off + 6) + dy));
+}
+
+u32 u_OffsetRect(u16 ss, u16 ap)  { adjust_rect(ss, ap, 0); return 0; }
+u32 u_InflateRect(u16 ss, u16 ap) { adjust_rect(ss, ap, 1); return 0; }

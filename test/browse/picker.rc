@@ -1,0 +1,17 @@
+#include <windows.h>
+#include "picker.h"
+
+/* Layout adapted from TStart's compact Browse dialog:
+   current directory, file type, rows, selected name, and Open/Cancel. */
+PICKER DIALOG 44, 23, 158, 116
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Browse for a Bitmap"
+FONT 8, "Helv"
+BEGIN
+    LTEXT         "", PATHBOX, 8, 5, 142, 10, WS_BORDER
+    LTEXT         "File type: Windows bitmap (*.BMP)", -1, 8, 17, 142, 9
+    LISTBOX       FILELIST, 8, 30, 142, 47, WS_BORDER | WS_VSCROLL | WS_TABSTOP | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT
+    LTEXT         "", SELECTED, 8, 81, 142, 11, WS_BORDER
+    DEFPUSHBUTTON "&Open", IDOK, 8, 98, 58, 14
+    PUSHBUTTON    "&Cancel", IDCANCEL, 92, 98, 58, 14
+END

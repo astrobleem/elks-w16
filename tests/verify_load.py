@@ -5,7 +5,7 @@ Rebuilds each segment image from the NE file in Python (data, zero fill, relocat
 bindings from the api_table order in src/api.c, Windows prologue patching) and compares it byte for
 byte with the segments w16host dumped.
 Usage: verify_load.py PROGRAM.EXE DUMPDIR SRC/api.c"""
-import re, struct, sys
+import re, struct, sys, subprocess
 from pathlib import Path
 
 exe, dump, apic = Path(sys.argv[1]).read_bytes(), Path(sys.argv[2]), Path(sys.argv[3]).read_text()
@@ -25,6 +25,12 @@ table = []
 apic = apic.replace(' W16_RO_FAR', '')
 apic = re.sub(r'W16_RO_STRING\(("[^"]*")\)', r'\1', apic)
 body = apic[apic.index('const struct api api_table[]'):apic.index('const int api_count')]
+# The host checker is built with the default API profile. Conditional
+# entries are not thunk slots in that binary: count only what the C compiler
+# actually sees, then keep relocation interpretation independent below.
+body = subprocess.run(["cc", "-E", "-P", "-x", "c", "-DW16_RM_CLIP=0", "-"],
+                      input=body, text=True, capture_output=True,
+                      check=True).stdout
 for m in re.finditer(r'\{\s*([KUGPSLB]),\s*(\d+),\s*"(\w+)",\s*(\d+),\s*([\w|]+)\s*,\s*([^,}]+?)(?:,\s*(0x[0-9A-Fa-f]+|\d+))?\s*\}', body):
     table.append(dict(mod={'K': 'KERNEL', 'U': 'USER', 'G': 'GDI', 'P': 'PBRUSH', 'S': 'SOUND', 'L': 'SHELL', 'B': 'KEYBOARD'}[m[1]], ord=int(m[2]), name=m[3], flags=m[5],
                       value=int(m[7], 0) if m[7] else 0))
