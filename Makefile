@@ -28,6 +28,7 @@ test: test-input host samples
 	python3 tests/filestest.py
 	python3 tests/image_setup_test.py
 	python3 tests/dibtest.py
+	python3 tests/rle4rows.py
 	python3 tests/registeredtest.py
 	python3 tests/carettest.py
 	python3 tests/focustest.py
