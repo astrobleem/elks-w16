@@ -12,6 +12,7 @@
 #include <stddef.h>
 #endif
 #if ELKS
+#include <malloc.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -149,12 +150,28 @@ PSUBDRIVER memplan4[4]={&packed};
 static int graphics_active;
 #if ELKS
 static int console_fd=-1;
+static unsigned short text_save_seg;
+static unsigned char saved_text_mode, saved_text_page;
+
+/* ELKS's graphics lock does not always save video memory. CGA modes
+ * overwrite all four 80-column text pages, not just the visible page. */
+static void copy_text_pages(int restore)
+{
+    volatile unsigned short __far *vram=(volatile unsigned short __far *)CGA_BASE;
+    unsigned short __far *saved=(unsigned short __far *)MK_FP(text_save_seg,0);
+    unsigned int i;
+    for(i=0;i<8192;i++) {
+        if(restore)vram[i]=saved[i];
+        else saved[i]=vram[i];
+    }
+}
+
 #endif
 static void close_screen(PSD p);
 static PSD open_screen(PSD p)
 {
 #if ELKS
-    const char *console;
+    const char *console,*save_text;
     if(console_fd>=0)return NULL;
     /* The console owns text pages and keyboard routing. Match the other
      * ELKS screen drivers; stderr may be redirected to a file. */
@@ -181,6 +198,16 @@ static PSD open_screen(PSD p)
     EPRINTF("CGA-PAN allocated %lu bytes; virtual=%dx%d physical=%dx200\n",(unsigned long)p->pitch*CGA_VHEIGHT,CGA_VWIDTH,CGA_VHEIGHT,CGA_WIDTH);
 #endif
     set_subdriver(p,&packed);
+#if ELKS
+    saved_text_mode=CGA_BIOS_MODE();
+    saved_text_page=GETBYTE_FP(MK_FP(0x0040,0x0062));
+    /* Leave RAM available to the application unless the operator opts in. */
+    save_text=getenv("CGA_SAVETEXT");
+    if(save_text && save_text[0]=='1' && save_text[1]=='\0' &&
+       saved_text_mode<=3 && _fmemalloc(1024,&text_save_seg)>=0)
+        copy_text_pages(0);
+    else text_save_seg=0;
+#endif
     graphics_active=1;
 #if CGA_COLOR
     int10(4,0);
@@ -196,8 +223,20 @@ static PSD open_screen(PSD p)
 }
 static void close_screen(PSD p){
     (void)p;
-    /* ELKS restores saved text pages on release, after BIOS mode 3. */
-    if(graphics_active){int10(3,0);graphics_active=0;}
+    if(graphics_active){
+#if ELKS
+        int10(saved_text_mode<=3?saved_text_mode:3,0);
+        if(text_save_seg){
+            copy_text_pages(1);
+            _fmemfree(text_save_seg);
+            text_save_seg=0;
+            int10(0x0500|saved_text_page,0);
+        }
+#else
+        int10(3,0);
+#endif
+        graphics_active=0;
+    }
 #if CGA_PAN
     if(shadow_seg){_fmemfree(shadow_seg);shadow_seg=0;shadow=0;}
 #endif

@@ -121,7 +121,7 @@ make TOPDIR="$TOPDIR" MWDIR="$CGA_OUT"
 export NANOX_SERVER="$CGA_OUT/nano-x"
 ```
 
-The default mode is 640×200 monochrome. Set `CGA_MODE=color` on the helper command for 320×200 four colours; keep its output directory and matching W16 client separate. In the real-mode QEMU test, redirecting diagnostics (for example, `w16 app.exe 2>/tmp/w16.log`) avoided a startup stall with diagnostics going to the graphics console. The 320×200 [capture](gallery.md#messagebox-on-320200-cga) shows the complete message and buttons; it is not a hardware test. Panning is opt-in, requires a shadow framebuffer and has additional conventional-memory and performance costs. Do not enable it for a first test.
+The default mode is 640×200 monochrome. Set `CGA_MODE=color` on the helper command for 320×200 four colours; keep its output directory and matching W16 client separate. In the real-mode QEMU test, redirecting diagnostics (for example, `w16 app.exe 2>/tmp/w16.log`) avoided a startup stall with diagnostics going to the graphics console. The 320×200 [capture](gallery.md#messagebox-on-320200-cga) shows the complete message and buttons; it is not a hardware test. Panning is opt-in, requires a shadow framebuffer and has additional conventional-memory and performance costs. Do not enable it for a first test. Set `CGA_SAVETEXT=1` in the server environment to preserve all four CGA text pages and restore the previous text mode/page on exit. This costs 16 KiB of conventional memory for the duration of the graphics session; if the allocation fails the server still runs without the backup. Leave it unset on memory-tight 640 KiB boots.
 
 The default build produces **`src/w16`**, a native ELKS NE executable with three code groups, private task data, a shared read-only bank and lazy UI storage. `src/w16-ro.ne` is the same build artifact under its internal name. The old two-code-group a.out runtime exceeds its segment limits and is no longer a supported target. The kernel needs `CONFIG_EXEC_OS2=y` and `CONFIG_EXEC_MMODEL=y`; this is distinct from the Windows NE program supplied as input to W16.
 
@@ -314,6 +314,8 @@ RLE4 support decodes the color graphic. Standard dialogs on 640×480 or
 larger use an 8×16 VGA dialog base so controls sized in pixels do not clip.
 [About capture](screenshots/wep-taipei-real-mode-vga-about.png).
 
+
+For a fresh VGA login with a PS/2 mouse, copy [this short launcher](../scripts/taipei-rm-vga.sh) alongside your `tp.exe` and `aboutwep.dll`. Source it with `. ./taipei-rm-vga.sh` so a second shell does not consume conventional memory.
 
 ### FreeCell on real-mode VGA
 
