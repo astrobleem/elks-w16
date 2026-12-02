@@ -106,9 +106,9 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 | KERNEL | 77 / 192 | 40.1% |
 | USER | 166 / 387 | 42.9% |
 | GDI | 78 / 235 | 33.2% |
-| Total | 321 / 814 | 39.4% |
+| **Total (default)** | **321 / 814** | **39.4%** |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 85 / 235 (36.2%) and the total to 328 / 814 (40.3%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 85 / 235 (36.2%) and the total to 328 / 814 (40.3%). The full opt-in PM companion configuration below binds the same 328 ordinals; enabling only `W16_PM_WEP=1` binds 307 / 814 (37.7%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 
@@ -211,6 +211,23 @@ w16 -u -l PBRUSH=pbrush.dll pbrush.exe
 `-l` binds the companion DLL explicitly. `-u` permits startup with unresolved imports; calling one stops the program rather than pretending the operation succeeded.
 
 `-p` intentionally keeps Nano-X running after the application closes. For an owned nonpersistent server, W16 waits for server exit before returning the console, with a bounded timeout. `-T` enables the tested isolated Win16 child-task path; 640 KiB co-launches remain sensitive to boot processes and application memory needs. See the [build guide](docs/build.md) for keyboard and display limits.
+
+### Protected-mode companion build (opt-in)
+
+The default loader and the optional Entertainment Pack companion profile have different code/dispatch budgets. The latter adds explicit companion and auxiliary DLL initialization, and build-time options for screen regions and clipping. To build it, start with the toolchain and patched Microwindows checkout from the [build guide](docs/build.md); on your build host:
+
+```sh
+# TOPDIR = built ELKS; MWDIR = the baseline-patched Microwindows source.
+python3 scripts/prepare-pm-companion.py build/pm-companion
+cd build/pm-companion
+VGA_OUT="$PWD/build/pm-vga" NANOX_REGIONS=1 NANOX_CLIP_QUERY=1 \
+    sh scripts/build-nanox-vga.sh
+make MWDIR="$PWD/build/pm-vga" W16_PM_WEP=1 W16_PM_SCREEN_REGION=1 \
+    W16_PM_INDIRECT_BRUSH=1 W16_PM_CLIP_QUERY=1 W16_PM_TETRAVEX_USER=1 \
+    W16_PM_CARDS=1 W16_PM_FREECELL=1 W16_PM_TRIPEAKS=1
+```
+
+Run only with an ELKS protected-mode kernel that implements W16 code sealing and INT 21h routing. The full profile was cross-built; HELLO16 and Browse ran in QEMU on the matching protected-mode guest with its original direct-VGA server. The newly compiled region/clip-query server was not part of that guest run. This is not a protected-mode hardware or full Entertainment Pack pass. The normal root build does not need this profile.
 
 ## How it fits together
 
