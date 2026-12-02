@@ -3,7 +3,9 @@
 import pathlib,tempfile,subprocess,os
 root=pathlib.Path(__file__).resolve().parents[1]
 s=(root/'src/kernel.c').read_text()
-s=s[s.index('/* ---------------------------------------------------------------- local heap */'):s.index('/* ---------------------------------------------------------------- resources */')]
+# task_callback_instance is in the same block and shares the actual thunk table.
+thunks=s[s.index('#define NTHUNK '):s.index('static u8 thunk_used[NTHUNK];')+len('static u8 thunk_used[NTHUNK];')]
+s=thunks+'\n'+s[s.index('/* ---------------------------------------------------------------- local heap */'):s.index('/* ---------------------------------------------------------------- resources */')]
 test=r'''
 #include <assert.h>
 #include <stdio.h>

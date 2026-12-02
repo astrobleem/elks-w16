@@ -25,7 +25,7 @@ int opt_verbose, opt_trace, opt_debugport, opt_missing, opt_ready;
 int opt_strict_dos, opt_metrics, opt_quit_s;
 char opt_dump[40];
 u32 w16_t0;
-struct ne_module *w16_mod;
+struct ne_module *w16_mod, *w16_aux;
 static int connected, pm_routed, pm_graphics;
 int w16_pm;
 static struct ne_seg segment;
@@ -101,7 +101,9 @@ int task_setup(struct ne_module *m, const char *p, int n, char **a) {
     (void)m; (void)p; (void)n; (void)a; return stage("task");
 }
 void ne_free(struct ne_module *m) {
-    event(m->library ? "free_dll" : "free_exe"); m->loaded = 0;
+    /* The real loader accepts cleanup of initialized or unopened slots. */
+    if (m->fd == -1 && !m->loaded) return;
+    event(m->library ? "free_dll" : "free_exe"); m->loaded = 0; m->fd = -1;
 }
 const char *ne_errstr(int e) { (void)e; return "injected"; }
 int user_init(void) { event("user_init"); assert(GrOpen() >= 0); return fail("user_init"); }
@@ -150,12 +152,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
                     '-fno-pie', '-no-pie', str(c), '-o', str(exe)], check=True)
 
-    def run(failure='', check=False, dll=True, pm=False, tasks=False):
+    def run(failure='', check=False, dll=True, pm=False, tasks=False, aux=False):
         args = [str(exe)] + (['-n'] if check else [])
         if tasks:
             args += ['-T']
         if dll:
             args += ['-l', 'PBRUSH=pbrush.dll']
+        if aux:
+            args += ['-L', 'extra.dll']
         args += ['pbrush.exe']
         env = {**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0', 'FAIL_STAGE': failure}
         env.pop('CHECK_ONLY', None)
@@ -166,7 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
             env['CHECK_ONLY'] = '1'
         result = subprocess.run(args, env=env, text=True, capture_output=True)
         events = result.stdout.splitlines()
-        pm_refused = pm and not check and (tasks or dll)
+        pm_refused = pm and not check and (tasks or dll or aux)
         expected = (1 if pm_refused or failure in ('connect', 'thunk_init', 'user_init', 'pm_route')
                     else 7 if failure else 0)
         assert result.returncode == expected, (failure, check, result.returncode, events, result.stderr)
@@ -211,6 +215,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     for dll, tasks in ((True, False), (False, True)):
         assert run(dll=dll, tasks=tasks, pm=True) == ['libc_exit:1']
+    assert run(dll=False, aux=True, pm=True) == ['libc_exit:1']
     events = run(dll=True, check=True, pm=True)
     assert not any(x.startswith('pm_') for x in events)
     assert events[-2:] == ['thunk_done', 'libc_exit:0']
