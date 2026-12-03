@@ -62,7 +62,9 @@ int main(int argc, char **argv)
     if (pid == 0) {
         close(fd[0]);
         if (fd[1] != STDOUT_FILENO) {
-            if (dup2(fd[1], STDOUT_FILENO) < 0)
+            /* ELKS dup2 is F_DUPFD: the target must already be free. */
+            close(STDOUT_FILENO);
+            if (dup2(fd[1], STDOUT_FILENO) != STDOUT_FILENO)
                 _exit(126);
             close(fd[1]);
         }
