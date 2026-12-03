@@ -1,4 +1,4 @@
-.PHONY: all host samples test test-input clean
+.PHONY: all host samples browse-helper test test-input clean
 
 all:
 	$(MAKE) -C src all
@@ -10,6 +10,11 @@ samples:
 	sh test/hello16/build.sh
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
+
+browse-helper:
+	mkdir -p build
+	ia16-elf-gcc -march=i8086 -mtune=i8086 -mcmodel=small -melks-libc -Os \
+	    -maout-heap=1024 -maout-stack=1024 packaging/ept/browse.c -o build/w16-browse
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -48,6 +53,7 @@ test: test-input host samples
 	python3 tests/windowtexttest.py
 	python3 tests/editcontroltest.py
 	python3 tests/filelisttest.py
+	python3 tests/browsehelpertest.py
 	python3 tests/textlayouttest.py
 	python3 tests/statictexttest.py
 	python3 tests/rasterfonttest.py

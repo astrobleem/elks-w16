@@ -99,6 +99,16 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 
 `src/w16` takes the name of a Windows executable. The optional [CGA text launcher](packaging/ept/w16) is a separate wrapper for choosing an EXE; the two picker examples above are Windows programs, not part of the native runtime.
 
+For graphical **Run → Browse**, build the optional `make browse-helper`
+target and pass `build/w16-browse` as the last argument to
+`packaging/ept/stage-cga.sh`. Install a matching Nano-X `nxselect` client
+(`/bin/nxselect` by default, or set `NXSELECT` to its absolute path).
+Run `w16 --browse` from the console or use that command in an existing
+compatible Nano-X desktop. A picker that supports `--ext exe` shows only
+executables and directories; the launcher also checks the selected path
+before handing it to W16. Cancel does not start W16. Plain `w16` still uses
+the text chooser. The bitmap example is separate.
+
 ### Win16 API binding coverage
 
 | Module | Bindings / named exports | Coverage |

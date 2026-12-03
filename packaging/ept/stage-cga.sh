@@ -1,8 +1,8 @@
 #!/bin/sh
 # Host-side staging for a candidate EPT package, from a matched CGA build.
 set -eu
-if [ "$#" != 6 ]; then
-    echo 'usage: stage-cga.sh NEW_DIR W16 NANO-X DLGTEST.EXE W16-LICENSE NANO-X-LICENSE' >&2
+if [ "$#" != 6 ] && [ "$#" != 7 ]; then
+    echo 'usage: stage-cga.sh NEW_DIR W16 NANO-X DLGTEST.EXE W16-LICENSE NANO-X-LICENSE [W16-BROWSE]' >&2
     exit 2
 fi
 stage=$1
@@ -19,3 +19,7 @@ install -m 755 "$2" "$stage/lib/w16/nano-x"
 install -m 644 "$3" "$stage/lib/w16/dlgtest.exe"
 install -m 644 "$4" "$stage/lib/w16/license-w16.txt"
 install -m 644 "$5" "$stage/lib/w16/license-nanox.txt"
+
+if [ "$#" = 6 ]; then
+    install -m 755 "$6" "$stage/lib/w16/w16-browse"
+fi

@@ -1,6 +1,28 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # Standalone W16 launcher. Do not replace the stock Nano-X server.
+# Explicit graphical Run -> Browse, also usable from a running NX desktop.
+if [ "$1" = --browse ]; then
+    if [ "$#" != 1 ]; then
+        echo "Usage: w16 --browse" >&2
+        exit 2
+    fi
+    picker=${NXSELECT:-/bin/nxselect}
+    if [ ! -x /lib/w16/w16-browse ] || [ ! -x "$picker" ] || [ ! -x /lib/w16/w16 ]; then
+        echo "W16 Browse: install the graphical picker, or run w16 for the text chooser." >&2
+        exit 1
+    fi
+    if [ ! -r "${NXDISPLAY:-/tmp/nxsock}" ] && [ ! -w "${NXDISPLAY:-/tmp/nxsock}" ]; then
+        if [ ! -x /lib/w16/nano-x ]; then
+            echo "W16 Browse: the matching Nano-X server is required." >&2
+            exit 1
+        fi
+        NXSERVER=/lib/w16/nano-x
+        NXPERSIST=0
+        export NXSERVER NXPERSIST
+    fi
+    exec /lib/w16/w16-browse /lib/w16/w16 "$picker"
+fi
 if [ -r /tmp/nxsock ] || [ -w /tmp/nxsock ]; then
     echo "W16: close the existing Nano-X session first." >&2
     exit 1
