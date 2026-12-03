@@ -103,7 +103,10 @@ For graphical **Run → Browse**, build the optional `make browse-helper`
 target and pass `build/w16-browse` as the last argument to
 `packaging/ept/stage-cga.sh`. Install a matching Nano-X `nxselect` client
 (`/bin/nxselect` by default, or set `NXSELECT` to its absolute path).
-Run `w16 --browse` from the console or use that command in an existing
+To pair the picker with W16's socket and server, set `NXSELECT_MWDIR` to
+the selector checkout and run `sh packaging/ept/build-nxselect.sh cga` (or
+`vga` for the private VGA preview). Run `w16 --browse` from the console
+or use that command in an existing
 compatible Nano-X desktop. A picker that supports `--ext exe` shows only
 executables and directories; the launcher also checks the selected path
 before handing it to W16. Cancel does not start W16. Plain `w16` still uses
