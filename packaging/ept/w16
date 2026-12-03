@@ -20,6 +20,7 @@ if [ "$1" = --browse ]; then
         NXSERVER=/lib/w16/nano-x
         NXPERSIST=0
         export NXSERVER NXPERSIST
+        exec /lib/w16/w16-browse /lib/w16/w16 "$picker" "$NXSERVER" "${NXDISPLAY:-/tmp/nxsock}"
     fi
     exec /lib/w16/w16-browse /lib/w16/w16 "$picker"
 fi

@@ -43,7 +43,7 @@ int main(int argc, char **argv)
             fputs("W16 Browse: install a matching Nano-X nxselect client.\n", stderr);
             return 1;
         }
-        execl(ROOT "/w16-browse", ROOT "/w16-browse", RUNTIME, picker, (char *)0);
+        execl(ROOT "/w16-browse", ROOT "/w16-browse", RUNTIME, picker, SERVER, SOCKET, (char *)0);
         perror("W16 Browse");
         return 1;
     }

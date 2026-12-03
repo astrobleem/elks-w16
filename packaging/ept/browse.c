@@ -2,6 +2,7 @@
 /* Run the external Nano-X picker before loading any Win16 segments. */
 #include <errno.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -44,16 +45,56 @@ static int is_exe(const char *path)
         (path[n-1] == 'e' || path[n-1] == 'E');
 }
 
-int main(int argc, char **argv)
+static int wait_for(int pid, int *status)
 {
-    int fd[2], pid, done, status, valid;
+    int done;
+    do {
+        done = waitpid(pid, status, 0);
+    } while (done < 0 && errno == EINTR);
+    return done == pid;
+}
+
+static int owned_server;
+static void interrupted(int sig)
+{
+    if (owned_server > 0)
+        kill(owned_server, SIGTERM);
+    _exit(128 + sig);
+}
+
+static int start_server(const char *server, const char *socket)
+{
+    int i, status;
+
+    if (access(socket, F_OK) == 0)
+        return 0;
+    signal(SIGINT, interrupted);
+    signal(SIGTERM, interrupted);
+    owned_server = fork();
+    if (owned_server == 0) {
+        execl(server, server, "-p", (char *)0);
+        _exit(127);
+    }
+    if (owned_server < 0)
+        return 0;
+    for (i = 0; i < 8; ++i) {
+        if (waitpid(owned_server, &status, WNOHANG) == owned_server) {
+            owned_server = 0;
+            return 0;
+        }
+        if (access(socket, F_OK) == 0)
+            return 1;
+        sleep(1);
+    }
+    return 0;
+}
+
+static int choose_and_run(char **argv)
+{
+    int fd[2], pid, status, valid;
     char path[128];
     struct stat st;
 
-    if (argc != 3 || argv[1][0] != '/' || argv[2][0] != '/') {
-        fputs("usage: w16-browse /path/to/w16 /path/to/nxselect\n", stderr);
-        return 2;
-    }
     if (pipe(fd)) {
         perror("W16 Browse: pipe");
         return 1;
@@ -79,10 +120,8 @@ int main(int argc, char **argv)
     }
     valid = read_path(fd[0], path, sizeof(path));
     close(fd[0]);
-    do {
-        done = waitpid(pid, &status, 0);
-    } while (done < 0 && errno == EINTR);
-    if (done != pid || !WIFEXITED(status) || WEXITSTATUS(status) || !valid) {
+    if (!wait_for(pid, &status) || !WIFEXITED(status) ||
+        WEXITSTATUS(status) || !valid) {
         fputs("W16 Browse: the file picker did not return a selection.\n", stderr);
         return 1;
     }
@@ -94,7 +133,41 @@ int main(int argc, char **argv)
         return 1;
     }
     /* Selection is one argument, not a shell command. W16 verifies the NE. */
-    execl(argv[1], argv[1], path, (char *)0);
+    if (!owned_server) {
+        execl(argv[1], argv[1], path, (char *)0);
+    } else {
+        pid = fork();
+        if (pid == 0) {
+            execl(argv[1], argv[1], path, (char *)0);
+            perror("W16 Browse: start w16");
+            _exit(127);
+        }
+        if (pid > 0 && wait_for(pid, &status))
+            return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+    }
     perror("W16 Browse: start w16");
     return 1;
+}
+
+int main(int argc, char **argv)
+{
+    int rc, status;
+
+    if ((argc != 3 && argc != 5) || argv[1][0] != '/' ||
+        argv[2][0] != '/' || (argc == 5 && (argv[3][0] != '/' || argv[4][0] != '/'))) {
+        fputs("usage: w16-browse /w16 /nxselect [/nano-x /socket]\n", stderr);
+        return 2;
+    }
+    if (argc == 5 && !start_server(argv[3], argv[4])) {
+        fputs("W16 Browse: could not start the matching Nano-X server.\n", stderr);
+        rc = 1;
+    } else {
+        rc = choose_and_run(argv);
+    }
+    /* Reap only the server we started. A live desktop belongs to its caller. */
+    if (owned_server > 0) {
+        kill(owned_server, SIGTERM);
+        wait_for(owned_server, &status);
+    }
+    return rc;
 }

@@ -8,7 +8,7 @@ root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="w16-browse-") as work:
     work = Path(work)
     launcher, picker, runtime = (work / n for n in ("browse", "nxselect", "w16"))
-    subprocess.run([os.getenv("CC", "cc"), "-std=c89", "-Wall", "-Wextra",
+    subprocess.run([os.getenv("CC", "cc"), "-std=c89", "-D_POSIX_C_SOURCE=200809L", "-Wall", "-Wextra",
                     "-Werror", str(root / "packaging/ept/browse.c"), "-o",
                     str(launcher)], check=True)
     picker.write_text("""#!/bin/sh
@@ -61,4 +61,26 @@ exit 53
     proc = subprocess.run([launcher, runtime, work / "missing-picker"],
                           capture_output=True, timeout=5)
     assert proc.returncode == 1 and not result.exists()
-    print("14 W16 Browse launcher checks passed")
+    server, socket = work / "nano-x", work / "nxsock"
+    server.write_text("""#!/bin/sh
+[ "$#" = 1 ] && [ "$1" = -p ] || exit 20
+trap 'rm -f "$SERVED"; exit 0' TERM
+: > "$SERVED"
+while :; do sleep 1; done
+""")
+    server.chmod(0o755)
+    for payload, status in ((b"[]\n", 0), (allowed_bytes + b"\n", 53)):
+        reply.write_bytes(payload)
+        proc = subprocess.run([launcher, runtime, picker, server, socket],
+                              env=dict(env, PICKER_EXIT="0", SERVED=str(socket)),
+                              capture_output=True, timeout=8)
+        assert proc.returncode == status, proc
+        assert not socket.exists()
+        if status == 53:
+            assert result.read_bytes() == allowed_bytes
+            result.unlink()
+    socket.touch()
+    proc = subprocess.run([launcher, runtime, picker, server, socket],
+                          capture_output=True, timeout=5)
+    assert proc.returncode == 1 and socket.exists()
+    print("17 W16 Browse launcher checks passed")
