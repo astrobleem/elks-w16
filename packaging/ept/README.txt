@@ -12,6 +12,9 @@ Try the open Bitmap Browser and included sample:
 Run it from your own directory to browse that directory instead.
 
 Run your own compatible Windows 3.0 real-mode app with w16vga path.exe.
+With a matching nxselect client, w16vga --browse opens a graphical EXE
+picker. The helper defaults to /bin/nxselect; NXSELECT can set an absolute
+path to a client built for this package's Nano-X server.
 Microsoft applications, DLLs and system files are not included.
 
 Boot real-mode ELKS. This preview refuses to run under a protected-mode
