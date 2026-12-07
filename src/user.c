@@ -942,6 +942,9 @@ static void translate_event(GR_EVENT *ev)
     case GR_EVENT_TYPE_BUTTON_UP: {
         int down = ev->type == GR_EVENT_TYPE_BUTTON_DOWN;
         w = win_by_nx(ev->button.wid, &isclient);
+        if(down && (ev->button.changebuttons&MWBUTTON_L) && w && w->ctl==CTL_SCROLL && !(w->style&WS_DISABLED) && !blocked(w)){
+            u16 hwnd=w->hwnd; set_focus(w); w=win_get(hwnd);
+        }
         if((ev->button.changebuttons & MWBUTTON_L) && (!w || !blocked(w)) &&
            scrollbar_input(w,down?1:2,ev->button.rootx,ev->button.rooty))break;
         if (capture_hwnd && (!w || !w->ctl)) {  /* SetCapture: button events go to that window */
@@ -1058,14 +1061,16 @@ u32 u_PostQuitMessage(u16 ss, u16 ap)
     return 0;
 }
 
-/* Standard non-client scrollbars. SB_CTL must not alias a window axis. */
-static struct wnd *scroll_window(u16 hwnd,u16 bar)
+/* SB_CTL uses its own slot and starts with an empty range. */
+static struct wnd *scroll_window(u16 hwnd,u16 *bar)
 {
     struct wnd *w=win_get(hwnd);
-    if(!w || bar>1) return 0;
-    if(!(w->scroll_init & (1u<<bar))) {
-        w->scroll_min[bar]=0;w->scroll_max[bar]=100;w->scroll_pos[bar]=0;
-        w->scroll_init|=1u<<bar;
+    if(!w)return 0;
+    if(w->ctl==CTL_SCROLL){if(*bar!=2)return 0;*bar=0;return w;}
+    if(*bar>1)return 0;
+    if(!(w->scroll_init & (1u<<*bar))) {
+        w->scroll_min[*bar]=0;w->scroll_max[*bar]=100;w->scroll_pos[*bar]=0;
+        w->scroll_init|=1u<<*bar;
     }
     return w;
 }
@@ -1081,7 +1086,7 @@ u32 u_SetScrollRange(u16 ss,u16 ap)
     if(ap>0xfff6) return 0;
     bar=AW(6);min=(i16)AW(4);max=(i16)AW(2);
     if(min>max || (long)max-(long)min>32767L) return 0;
-    w=scroll_window(AW(8),bar);if(!w)return 0;
+    w=scroll_window(AW(8),&bar);if(!w)return 0;
     w->scroll_min[bar]=min;w->scroll_max[bar]=max;
     if(w->scroll_pos[bar]<min)w->scroll_pos[bar]=min;
     if(w->scroll_pos[bar]>max)w->scroll_pos[bar]=max;
@@ -1091,7 +1096,7 @@ u32 u_SetScrollPos(u16 ss,u16 ap)
 {
     struct wnd *w;u16 bar; i16 pos,old;
     if(ap>0xfff8)return 0;
-    bar=AW(4);w=scroll_window(AW(6),bar);if(!w)return 0;
+    bar=AW(4);w=scroll_window(AW(6),&bar);if(!w)return 0;
     pos=(i16)AW(2);old=w->scroll_pos[bar];
     if(pos<w->scroll_min[bar])pos=w->scroll_min[bar];
     if(pos>w->scroll_max[bar])pos=w->scroll_max[bar];
@@ -1099,9 +1104,9 @@ u32 u_SetScrollPos(u16 ss,u16 ap)
 }
 u32 u_GetScrollPos(u16 ss,u16 ap)
 {
-    struct wnd *w;
+    struct wnd *w;u16 bar;
     if(ap>0xfffc)return 0;
-    w=scroll_window(AW(2),AW(0));return w?(u16)w->scroll_pos[AW(0)]:0;
+    bar=AW(0);w=scroll_window(AW(2),&bar);return w?(u16)w->scroll_pos[bar]:0;
 }
 static int scroll_word(u16 seg,u16 off)
 {
@@ -1113,7 +1118,7 @@ u32 u_GetScrollRange(u16 ss,u16 ap)
     if(ap>0xfff4)return 0;
     hi=AW(0);hs=AW(2);lo=AW(4);ls=AW(6);bar=AW(8);
     if(!scroll_word(ls,lo)||!scroll_word(hs,hi))return 0;
-    w=scroll_window(AW(10),bar);if(!w)return 0;
+    w=scroll_window(AW(10),&bar);if(!w)return 0;
     wr16(ls,lo,(u16)w->scroll_min[bar]);wr16(hs,hi,(u16)w->scroll_max[bar]);
     return 0; /* Win16 void Pascal */
 }
@@ -1286,6 +1291,7 @@ u32 u_GetClassName(u16 ss,u16 ap)
         else if(w->ctl==CTL_EDIT)name="Edit";
         else if(w->ctl==CTL_STATIC)name="Static";
         else if(w->ctl==CTL_LIST)name="ListBox";
+        else if(w->ctl==CTL_SCROLL)name="ScrollBar";
         else if(!w->ctl && w->cls==CLASS_MDICLIENT)name="MDIClient";
         else if(!w->ctl && w->cls>=0 && w->cls<MAXCLASS && classes[w->cls].used)
             name=classes[w->cls].name;
@@ -1575,13 +1581,13 @@ static int show_bars(struct wnd *w,u32 mask,u32 wanted)
  if(w->visible)GrClearArea(w->frame,0,0,w->w,w->h,1);
  return 1;
 }
-/* ShowScrollBar(hwnd, bar, show). SB_CTL needs a real scrollbar control,
- * which the current control backend does not yet provide. */
+/* ShowScrollBar accepts window axes or a standalone SB_CTL. */
 u32 u_ShowScrollBar(u16 ss,u16 ap)
 {
  struct wnd *w;u16 bar;u32 bits;
  if(ap>0xfffau)return 0;
  bar=AW(2);w=win_get(AW(4));
+ if(w&&w->ctl==CTL_SCROLL&&bar==2){if(!AW(0))scrollbar_forget(w->hwnd);show_window(w,AW(0)?8:0);return 1;}
  if(!w||w->ctl||(bar!=0&&bar!=1&&bar!=3))return 0;
  bits=bar==0?WS_HSCROLL:bar==1?WS_VSCROLL:WS_HSCROLL|WS_VSCROLL;
  return show_bars(w,bits,AW(0)?bits:0);
@@ -3104,6 +3110,7 @@ static void paint_control(struct wnd *w)
     int n = 0, x, y, k, kind = (int)(w->style & 0xF);
     const char *s, *drawtxt = txt;
 
+    if(w->ctl==CTL_SCROLL){scrollbar_draw(w);return;}
     if (w->ctl==CTL_BUTTON && kind==BS_OWNERDRAW) {
         owner_button_paint(w,focus_hwnd);
         return;
@@ -3341,6 +3348,7 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     u16 len=(u16)strlen(w->title),a,b,n,off=(u16)lp,seg=(u16)(lp>>16);
     if(w->multiedit)return editmulti_message(w,msg,wp,lp);
     if(w->ctl==CTL_LIST)return list_message(w,msg,wp,lp);
+    if(w->ctl==CTL_SCROLL && (msg==WM_KEYDOWN||msg==WM_KEYUP)){scrollbar_key(w,wp,msg==WM_KEYDOWN);return 0;}
     if(msg==0x000e) return len; /* WM_GETTEXTLENGTH */
     if(msg==0x000d){ /* WM_GETTEXT */
         if(!wp || (!off&&!seg) || (u32)off+wp>65536UL || ((u32)seg<<4)+off+wp>0x100000UL)return 0;
@@ -3972,6 +3980,7 @@ u32 u_GetSystemMetrics(u16 ss, u16 ap)
     switch (AW(0)) {
     case 0:  return scr_w;          /* SM_CXSCREEN */
     case 1:  return scr_h;          /* SM_CYSCREEN */
+    case 2: case 3: case 20: case 21: return SCROLLBAR_SIZE;
     case 4:  return CAPH;           /* SM_CYCAPTION */
     case 5: case 6: return 1;       /* SM_CXBORDER, SM_CYBORDER */
     case 7: case 8: return 3;       /* SM_CXDLGFRAME, SM_CYDLGFRAME */

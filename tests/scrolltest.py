@@ -31,7 +31,7 @@ typedef unsigned GR_WINDOW_ID, GR_COLOR;
 #define wlog(...) ((void)0)
 #define vlog(...) ((void)0)
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define CTL_') or l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
 for name in ('wclass','wnd'):
     pre+=re.search(r'struct '+name+r' \{.*?\n\};',h,re.S)[0]+'\n'
 pre+='''struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS];
@@ -88,6 +88,14 @@ int main(void){
  memset(&wins[0],0,sizeof(wins[0]));wins[0].used=1;wins[0].hwnd=h;
  assert(!pos(h,0,1));assert(wins[0].scroll_min[0]==0&&wins[0].scroll_max[0]==100);
  assert(!u_GetScrollPos(0x1000,0xfffd));assert(!u_SetScrollRange(0x1000,0xfff7));assert(!u_GetScrollRange(0x1000,0xfff5));
+ /* Standalone controls have a separate SB_CTL, initially 0..0. */
+ wins[2].used=1; wins[2].hwnd=h+8; wins[2].ctl=CTL_SCROLL;
+ assert(!pos(h+8,2,9));assert(wins[2].scroll_max[0]==0&&wins[2].scroll_pos[0]==0);
+ range(h+8,2,-6,19);assert(pos(h+8,2,25)==0&&wins[2].scroll_pos[0]==19);
+ range(h+8,0,0,100);assert(wins[2].scroll_max[0]==19);
+ assert(!pos(h+8,1,7));
+ wr16(0x1000,0,2);wr16(0x1000,2,h+8);assert(u_GetScrollPos(0x1000,0)==19);
+ range(h+8,2,7,7);assert(wins[2].scroll_pos[0]==7);
  /* ScrollWindow invalidates the real client, and moves children only for null rectangle. */
  wins[0].cw=100;wins[0].ch=80;
  wins[1].used=1;wins[1].hwnd=h+4;wins[1].parent=h;wins[1].x=10;wins[1].y=20;wins[1].frame=8;

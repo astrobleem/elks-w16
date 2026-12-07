@@ -110,6 +110,7 @@
 #define CTL_BUTTON  2
 #define CTL_EDIT    4
 #define CTL_LIST    5
+#define CTL_SCROLL  6
 #define CTL_OTHER   3           /* class not provided: drawn as a placeholder */
 
 struct wclass {
@@ -330,6 +331,7 @@ u16 bitmap_select(u16 dc,u16 h);
 #endif
 
 void scrollbar_draw(struct wnd *w);
+int scrollbar_key(struct wnd *w,u16 vk,int down);
 int scrollbar_input(struct wnd *w,int kind,int rx,int ry);
 void scrollbar_forget(u16 hwnd);
 
