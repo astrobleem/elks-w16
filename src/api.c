@@ -152,11 +152,12 @@ u32 g_UnrealizeObject(u16, u16);
 #define P MOD_PBRUSH
 #define S MOD_SOUND
 #define L MOD_SHELL
-u32 k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
+u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
 const struct api W16_RO_FAR api_table[] = {
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
+    { B,129,W16_RO_STRING("VkKeyScan"),2,0,H(k_VkKeyScan) },
     { B,131,W16_RO_STRING("MapVirtualKey"),4,0,H(k_MapVirtualKey) },
     { B,133,W16_RO_STRING("GetKeyNameText"),10,0,H(k_GetKeyNameText) },
     { U,36,W16_RO_STRING("GetWindowText"),8,0,H(u_GetWindowText) },

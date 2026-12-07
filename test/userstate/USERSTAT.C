@@ -484,6 +484,7 @@ static int keyboard_module_state(void)
 {
     HMODULE k=GetModuleHandle("KEYBOARD");
     UINT (FAR PASCAL *map)(UINT,UINT);
+    UINT (FAR PASCAL *scan)(UINT);
     int (FAR PASCAL *name)(LONG,LPSTR,int);
     char text[16];
     if(!k)return 105;
@@ -493,6 +494,11 @@ static int keyboard_module_state(void)
     if(map('A',0)!=0x1e||map(0x1e,1)!='A'||map('A',2)!='A'||map(0xffff,0))return 107;
     if(name(0x011c0000L,text,sizeof(text))<1||lstrcmp(text,"Num Enter"))return 108;
     if(name(0x000e0000L,text,5)!=4||lstrcmp(text,"Back"))return 109;
+    scan=(UINT(FAR PASCAL *)(UINT))GetProcAddress(k,(LPCSTR)129UL);
+    if(!scan||(FARPROC)scan!=GetProcAddress(k,"VkKeyScan"))return 119;
+    if(scan('a')!=0x41||scan('A')!=0x0141||scan('+')!=0x01bb||
+       scan(0x0a)!=0x020d||scan(0x0141)!=0x0141||scan(0xff)!=0xdf||
+       scan(0xe9)!=0xffff)return 120;
     return 0;
 }
 

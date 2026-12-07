@@ -101,6 +101,10 @@ int main(int argc,char **argv)
       named=k_GetProcAddress(args,0);
       wr16(args,0,131);wr16(args,2,0);ordinal=k_GetProcAddress(args,0);
       assert(named&&named==ordinal);
+      fcopy_out(args,32,"VkKeyScan",10);wr16(args,0,32);wr16(args,2,args);
+      named=k_GetProcAddress(args,0);
+      wr16(args,0,129);wr16(args,2,0);ordinal=k_GetProcAddress(args,0);
+      assert(named&&named==ordinal);
       wr16(args,0,999);assert(!k_GetProcAddress(args,0));
      }
      w16_aux=0;app.dependencies[0]=&dll;

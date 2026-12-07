@@ -151,6 +151,26 @@ static int is_keyboard_module(u16 seg,u16 off)
     return !rd8(seg,off+8);
 }
 #include "keynames.h"
+/* The Win16 driver ignores the high byte and uses a US enhanced layout. */
+u32 k_VkKeyScan(u16 ss,u16 ap)
+{
+    u8 c=(u8)AW(0);
+    if(c<32)return kbd_vk_ctrl[c];
+    if(c<48)return kbd_vk_low[c-32];
+    if(c<58)return c;
+    if(c<65)return kbd_vk_mid[c-58];
+    if(c<91)return 0x100|c;
+    if(c<97)return kbd_vk_upper[c-91];
+    if(c<123)return c-32;
+    if(c<128)return kbd_vk_tail[c-123];
+    switch(c){
+    case 0x80:return 0x0232;
+    case 0x9e:return 0x0236;
+    case 0x9f:return 0x02bd;
+    case 0xff:return 0x00df;
+    }
+    return 0xffff;
+}
 u32 k_MapVirtualKey(u16 ss,u16 ap)
 {
     u16 code=AW(2),mode=AW(0);
