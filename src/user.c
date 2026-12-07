@@ -1254,6 +1254,35 @@ static int window_name_matches(const char *name,u16 seg,u16 off)
     }
 }
 
+/* GetClassName(hwnd, buffer, capacity): preserve registration spelling
+ * and use the Windows 3.0 names for supported system classes. */
+u32 u_GetClassName(u16 ss,u16 ap)
+{
+    const char *name=0;
+    struct wnd *w;
+    u16 hwnd,off,seg,sz,len;
+    if(ap>0xfff8u || (i16)AW(0)<1)return 0;
+    sz=AW(0);off=AW(2);seg=AW(4);hwnd=AW(6);
+    if(hwnd==DESKTOP_HWND)name="#32769";
+    else if((w=win_get(hwnd))!=0){
+        if(w->isdialog)name="#32770";
+        else if(w->ctl==CTL_BUTTON)name="Button";
+        else if(w->ctl==CTL_EDIT)name="Edit";
+        else if(w->ctl==CTL_STATIC)name="Static";
+        else if(w->ctl==CTL_LIST)name="ListBox";
+        else if(!w->ctl && w->cls==CLASS_MDICLIENT)name="MDIClient";
+        else if(!w->ctl && w->cls>=0 && w->cls<MAXCLASS && classes[w->cls].used)
+            name=classes[w->cls].name;
+    }
+    if(!name)return 0;
+    len=(u16)strlen(name);
+    if(len>=sz)len=sz-1;
+    if(!valid_coords(seg,off,len+1))return 0;
+    fcopy_out(seg,off,name,len);
+    wr8(seg,off+len,0);
+    return len;
+}
+
 /* FindWindow searches this task's top-level windows, never child controls.
  * W16 has no cross-process Windows window manager. */
 u32 u_FindWindow(u16 ss,u16 ap)

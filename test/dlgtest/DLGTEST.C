@@ -116,12 +116,23 @@ static int test_dialog_map(HINSTANCE inst, DLGPROC proc)
 {
     HWND first, fit;
     RECT r, r2, client, small;
+    char name[10];
     DWORD units;
     int rc=0;
     units=GetDialogBaseUnits();
     if(!LOWORD(units)||!HIWORD(units))return 30;
     first=CreateDialog(inst,"ModelDlg",NULL,proc);
     if(!first)return 31;
+    if(GetClassName(first,name,sizeof(name))!=6 || lstrcmp(name,"#32770") ||
+       GetClassName(GetDesktopWindow(),name,sizeof(name))!=6 || lstrcmp(name,"#32769") ||
+       GetClassName(GetDlgItem(first,ID_EDIT),name,sizeof(name))!=4 || lstrcmp(name,"Edit")){
+        rc=37;goto done;
+    }
+    name[4]='X';
+    if(GetClassName(GetDlgItem(first,IDOK),name,4)!=3 || lstrcmp(name,"But") ||
+       name[4]!='X' || GetClassName(GetDlgItem(first,IDOK),name,1) || name[0]){
+        rc=38;goto done;
+    }
     SetRect(&r,0,-8,108,52);
     MapDialogRect(first,&r);
     GetClientRect(first,&client);

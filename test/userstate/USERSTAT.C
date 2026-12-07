@@ -40,6 +40,9 @@ LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 static int window_state(HWND parent, HWND child)
 {
+    char found[24];
+    if(GetClassName(child,found,sizeof(found))!=sizeof(classname)-1 ||
+       lstrcmp(found,classname))return 75;
     if (!IsChild(parent, child) || IsChild(child, parent) ||
         IsChild(parent, parent)) return 3;
     if (!IsWindowEnabled(child) || IsWindowEnabled(NULL)) return 4;

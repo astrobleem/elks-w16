@@ -78,6 +78,7 @@ u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16),
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
 u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
 u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
+u32 u_GetClassName(u16,u16);
 u32 u_GetMessagePos(u16,u16),u_GetMessageTime(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
@@ -288,6 +289,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  53, W16_RO_STRING("DestroyWindow"),     2, 0, H(u_DestroyWindow) },
     { U,  37, W16_RO_STRING("SetWindowText"),     6, 0, H(u_SetWindowText) },
     { U,  57, W16_RO_STRING("RegisterClass"),     4, 0, H(u_RegisterClass) },
+    { U,  58, W16_RO_STRING("GetClassName"),      8, 0, H(u_GetClassName) },
     { U,  69, W16_RO_STRING("SetCursor"),         2, 0, H(u_SetCursor) },
     { U, 16, W16_RO_STRING("ClipCursor"), 4, 0, H(u_ClipCursor) },
     { U, 17, W16_RO_STRING("GetCursorPos"), 4, 0, H(u_GetCursorPos) },
