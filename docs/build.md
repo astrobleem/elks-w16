@@ -253,7 +253,7 @@ w16 reversi.exe
 
 Clock's Settings menu switches display mode and opens About. Reversi supports mouse play, Game → Hint, Backspace, Skill selection and About. Other Help commands display a message because there is no Help viewer.
 
-On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. That test used `w16 -u -H 8192 notepad.exe C:\SAMPLE.TXT`. The `-u` switch is diagnostic: an attempted printer call stops the program. Keep Word Wrap off; this test does not establish printing, clipboard, undo, or operation on physical hardware.
+On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Clipboard, undo, and physical-hardware operation remain unverified.
 
 ## Host-side checks
 

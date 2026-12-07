@@ -1208,16 +1208,54 @@ u32 g_GetNearestColor(u16 ss, u16 ap)
 }
 
 /* ---------------------------------------------------------------- device contexts for the display */
-/* CreateDC(lpDriverName, lpDeviceName, lpOutput, lpInitData): the screen, for any driver name */
-u32 g_CreateDC(u16 ss, u16 ap)
+static int dc_guest_span(u16 seg,u16 off,u16 n)
 {
-    char drv[16];
-    if (AW(14))
-        fstrncpy_in(drv, AW(14), AW(12), sizeof(drv));
-    else
-        strcpy(drv, "(null)");
-    vlog("w16: CreateDC(\"%s\") -> the Nano-X screen\n", drv);
-    return dc_create(0, 0);
+    return (seg||off) && (u32)off+n<=0x10000UL &&
+           ((u32)seg<<4)+off+n<=0x100000UL;
+}
+
+/* Win3 loads a named driver, not any device as if it were the screen.
+ * This runtime has one DISPLAY driver and no printer driver or spooler. */
+u32 g_CreateDC(u16 ss,u16 ap)
+{
+    static const char display[]="DISPLAY";
+    u16 off,seg,i;
+    if(ap>0xfff0u)return 0;
+    off=AW(12);seg=AW(14);
+    if(!dc_guest_span(seg,off,sizeof(display)))return 0;
+    for(i=0;i<sizeof(display);i++){
+        u8 c=rd8(seg,off+i);
+        if(c>='a'&&c<='z')c-='a'-'A';
+        if(c!=(u8)display[i])return 0;
+    }
+    return dc_create(0,0);
+}
+
+/* Escape on the display driver: Win3 supports querying capabilities and
+ * reading its color table, not printer operations. A memory DC does not
+ * advertise the hardware escapes. Unsupported requests leave output alone. */
+u32 g_Escape(u16 ss,u16 ap)
+{
+    u16 fn,word,ino,ins,outo,outs;
+    GR_PALETTE *p=(GR_PALETTE *)w16_scratch;
+    GR_SCREEN_INFO si;
+    GR_PALENTRY *entry;
+    if(ap>0xfff2u || !dc_get(AW(12)))return 0;
+    fn=AW(10);
+    if(fn!=5 && fn!=8)return 0; /* GETCOLORTABLE, QUERYESCSUPPORT */
+    ino=AW(4);ins=AW(6);
+    if((i16)AW(8)<2 || !dc_guest_span(ins,ino,2))return 0;
+    word=rd16(ins,ino);
+    if(fn==8)return word==5 || word==8;
+    outo=AW(0);outs=AW(2);
+    if(!dc_guest_span(outs,outo,4) || word>=16)return 0;
+    memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
+    if(si.ncolors<=1 || word>=si.ncolors)return 0;
+    memset(p,0,sizeof(*p));GrGetSystemPalette(p);
+    if(p->count<1 || word>=p->count)return 0;
+    entry=&p->palette[word];
+    wr32(outs,outo,(u32)entry->r|((u32)entry->g<<8)|((u32)entry->b<<16));
+    return 1;
 }
 
 u32 g_DeleteDC(u16 ss, u16 ap)

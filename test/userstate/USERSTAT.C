@@ -372,6 +372,37 @@ done:
     return rc;
 }
 
+static int display_escape_state(void)
+{
+    HDC screen=CreateDC("display",NULL,NULL,NULL),memory;
+    unsigned code;
+    DWORD rgb=0x87654321UL;
+    int rc=0;
+    if(!screen)return 87;
+    if(CreateDC("NoSuchPrinter","NoSuchPrinter","LPT1",NULL) ||
+       CreateDC(NULL,NULL,NULL,NULL)){rc=88;goto release;}
+    memory=CreateCompatibleDC(screen);
+    if(!memory){rc=89;goto release;}
+    code=GETCOLORTABLE;
+    if(Escape(screen,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL)!=1 ||
+       Escape(memory,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL) ||
+       Escape(screen,QUERYESCSUPPORT,1,(LPCSTR)&code,NULL)){rc=90;goto dispose;}
+    code=STARTDOC;
+    if(Escape(screen,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL) ||
+       Escape(screen,STARTDOC,4,"Test",&rgb) || rgb!=0x87654321UL){rc=91;goto dispose;}
+    code=0xffff;
+    if(Escape(screen,GETCOLORTABLE,2,(LPCSTR)&code,&rgb) || rgb!=0x87654321UL){rc=92;goto dispose;}
+    code=0;
+    if(Escape(screen,GETCOLORTABLE,2,(LPCSTR)&code,&rgb)!=1 ||
+       (rgb&0xff000000UL) || Escape(memory,GETCOLORTABLE,2,(LPCSTR)&code,&rgb))
+        rc=93;
+dispose:
+    DeleteDC(memory);
+release:
+    DeleteDC(screen);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -401,6 +432,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='K') return raw_keyboard_state(instance);
     if (*line=='H') return reserved_heap();
     if (*line=='E') return multiline_state(instance);
+    if (*line=='P') return display_escape_state();
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;

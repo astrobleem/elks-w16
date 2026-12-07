@@ -69,7 +69,7 @@ u32 g_SetBitmapDimension(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
-u32 g_GetBkColor(u16,u16);
+u32 g_GetBkColor(u16,u16), g_Escape(u16,u16);
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
 u32 g_CreateBrushIndirect(u16,u16);
@@ -391,7 +391,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 30, W16_RO_STRING("SaveDC"), 2, 0, H(g_SaveDC) },
     { G,  36, W16_RO_STRING("Polygon"), 8, 0, H(g_Polygon) },
     { G,  37, W16_RO_STRING("Polyline"), 8, 0, H(g_Polyline) },
-    { G,  38, W16_RO_STRING("ESCAPE"), 0, API_MISSING, 0 },
+    { G,  38, W16_RO_STRING("Escape"), 14, 0, H(g_Escape) },
     { G, 39, W16_RO_STRING("RestoreDC"), 4, 0, H(g_RestoreDC) },
 #if !W16_RM_CLIP
     { G,  44, W16_RO_STRING("SELECTCLIPRGN"), 0, API_MISSING, 0 },
