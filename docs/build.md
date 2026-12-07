@@ -253,6 +253,8 @@ w16 reversi.exe
 
 Clock's Settings menu switches display mode and opens About. Reversi supports mouse play, Game → Hint, Backspace, Skill selection and About. Other Help commands display a message because there is no Help viewer.
 
+### Notepad and PIF Editor
+
 On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. On the 640 KiB VGA test image this required reducing the heap on a copy of the Nano-X server to 24 KiB (`chmem -h 24576 /path/to/nano-x`). Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Edit → Undo reversed a run of typing. Physical-hardware operation remains unverified.
 
 On an emulated 8088 with CGA, the unchanged Windows 3.0 PIF Editor opened its main form, opened File with Alt+F, saved a test PIF, and exited through Alt+F4. The saved PIF contained the entered program name and window title. Both fields reappeared after rebooting and reopening the file; its bytes did not change. Build with `W16_RM_LARGE_WINDOWS=1` and launch with `w16 -H 6144 pifedit.exe`. The main form has 34 controls; it does not fit the default profile. This does not verify its Advanced Options dialog, VGA within 640 KiB, or physical hardware.

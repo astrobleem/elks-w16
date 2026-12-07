@@ -59,6 +59,8 @@ The supported programs and display configurations are listed below. This is not 
 | **Windows 3.0 REVERSI** | Play against the computer, menus, hints, cursors, accelerators and About | Bring your own copy |
 | **Windows 3.0 Program Manager** | Groups and launch/close of Solitaire with `-T` on emulated 8088 CGA; full hardware support unverified | Bring your own EXE, configuration and group files |
 | **Windows 3.0 SOLITAIRE** | First deal and close on emulated CGA; basic moves and Options on experimental VGA | Bring your own copy |
+| **Windows 3.0 Notepad** | Open and save a text file, Find, Cut/Paste and grouped Undo on emulated 386 VGA; Word Wrap off, no printing | Bring your own copy; [build and memory settings](docs/build.md#notepad-and-pif-editor) |
+| **Windows 3.0 PIF Editor** | Save a PIF and reopen it after reboot on emulated 8088 CGA; Advanced Options and hardware unverified | Bring your own copy; [48-window build and launch settings](docs/build.md#notepad-and-pif-editor) |
 
 ### Windows Entertainment Pack
 
