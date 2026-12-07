@@ -145,7 +145,7 @@ struct ne_seg {
 struct local_move {
     struct local_move *next;
     u16 handle, off;
-    u8 locks;
+    u8 locks, attrs; /* discardability nibble, independent of lock count */
 };
 struct ne_module {
     u32 discard_notify; /* registered far callback; no task-driven discard/compaction yet */

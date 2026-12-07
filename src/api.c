@@ -85,6 +85,7 @@ u32 u_GetDlgCtrlID(u16,u16),u_GetNextDlgTabItem(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
+u32 k_LocalFlags(u16,u16);
 u32 k_LocalAlloc(u16, u16), k_LocalFree(u16, u16), k_LocalLock(u16, u16), k_LocalUnlock(u16, u16), k_LocalSize(u16, u16);
 u32 k_DirectResAlloc(u16,u16),k_GetHeapSpaces(u16,u16);
 u32 k_GlobalLock(u16, u16), k_GlobalUnlock(u16, u16), k_GetInstanceData(u16, u16), k_GetProfileInt(u16, u16);
@@ -221,6 +222,7 @@ const struct api W16_RO_FAR api_table[] = {
     { K,   8, W16_RO_STRING("LocalLock"),         2, 0, H(k_LocalLock) },
     { K,   9, W16_RO_STRING("LocalUnlock"),       2, 0, H(k_LocalUnlock) },
     { K,  10, W16_RO_STRING("LocalSize"),         2, 0, H(k_LocalSize) },
+    { K,  12, W16_RO_STRING("LocalFlags"),        2, 0, H(k_LocalFlags) },
     { K,  18, W16_RO_STRING("GlobalLock"),        2, 0, H(k_GlobalLock) },
     { K,  19, W16_RO_STRING("GlobalUnlock"),      2, 0, H(k_GlobalUnlock) },
     { K,  54, W16_RO_STRING("GetInstanceData"),   6, 0, H(k_GetInstanceData) },

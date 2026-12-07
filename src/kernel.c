@@ -573,6 +573,7 @@ u32 k_LocalAlloc(u16 ss, u16 ap)
     v->off=bytes?local_alloc_for(m,bytes,flags):0;
     if(bytes && !v->off){free(v);return 0;}
     v->handle=m->local_next=h;v->locks=0;
+    v->attrs=bytes?(flags>>8)&15:0;
     v->next=m->local_moves;m->local_moves=v;
     return h;
 }
@@ -677,6 +678,17 @@ u32 k_LocalUnlock(u16 ss,u16 ap)
 {
     struct local_move *v=lh_movable(local_caller(ss,ap),AW(0));
     return v && v->locks && --v->locks;
+}
+
+/* LocalFlags: low byte is the lock count; a discarded HLOCAL still
+ * reports its discardability, unlike a handle that has been freed. */
+u32 k_LocalFlags(u16 ss,u16 ap)
+{
+    struct ne_module *m=local_caller(ss,ap);
+    u16 h=AW(0);
+    struct local_move *v=lh_movable(m,h);
+    if(v)return (v->off?0:0x4000)|((u16)v->attrs<<8)|v->locks;
+    return (!h || lh_walk(m,h,0,0))?0:0xffff;
 }
 
 u16 local_size_for(struct ne_module *m,u16 h)

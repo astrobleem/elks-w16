@@ -75,13 +75,14 @@ int main(void)
     wr16(ss,36,h1);wr16(ss,24,app.dgroup);assert(!k_LocalReAlloc(ss,32));
     /* Move away from a live neighbor without replacing the HLOCAL. */
     wr16(ss,24,dll.dgroup);lheap_init(&dll);
-    wr16(ss,32,80);wr16(ss,34,2);h1=k_LocalAlloc(ss,32);
+    wr16(ss,32,80);wr16(ss,34,0xf02);h1=k_LocalAlloc(ss,32);
     wr16(ss,32,220);wr16(ss,34,0);h2=k_LocalAlloc(ss,32);
     assert(h1&&h2);
     wr16(ss,32,h1);off=k_LocalLock(ss,32);
     assert(off&&off!=h1&&k_LocalLock(ss,32)==off);
+    assert(k_LocalFlags(ss,32)==0xf02);
     for(i=0;i<80;i++)wr8(dll.dgroup,off+i,0xa5);
-    assert(k_LocalUnlock(ss,32)==1);
+    assert(k_LocalUnlock(ss,32)==1 && k_LocalFlags(ss,32)==0xf01);
     wr16(ss,32,2);wr16(ss,34,0);wr16(ss,36,h1);
     assert(!k_LocalReAlloc(ss,32)); /* a second lock remains */
     wr16(ss,34,108);assert(!k_LocalReAlloc(ss,32));
@@ -93,16 +94,18 @@ int main(void)
     for(i=80;i<108;i++)assert(!rd8(dll.dgroup,h3+i));
     assert(!k_LocalUnlock(ss,32));
     wr16(ss,32,2);wr16(ss,34,0);assert(k_LocalReAlloc(ss,32)==h1);
-    wr16(ss,32,h1);assert(!k_LocalLock(ss,32)&&!k_LocalSize(ss,32));
+    wr16(ss,32,h1);assert(!k_LocalLock(ss,32)&&!k_LocalSize(ss,32)&&k_LocalFlags(ss,32)==0x4f00);
     wr16(ss,32,0x42);wr16(ss,34,2000);assert(!k_LocalReAlloc(ss,32));
-    wr16(ss,32,h1);assert(!k_LocalLock(ss,32)&&!k_LocalSize(ss,32));
+    wr16(ss,32,h1);assert(!k_LocalLock(ss,32)&&!k_LocalSize(ss,32)&&k_LocalFlags(ss,32)==0x4f00);
     wr16(ss,32,0x42);wr16(ss,34,108);assert(k_LocalReAlloc(ss,32)==h1);
     wr16(ss,32,h1);h3=k_LocalLock(ss,32);assert(h3&&h3!=h2);
     for(i=0;i<108;i++)assert(!rd8(dll.dgroup,h3+i));
     assert(!k_LocalUnlock(ss,32)&&!k_LocalFree(ss,32));
-    assert(!k_LocalSize(ss,32)&&!k_LocalLock(ss,32));
+    assert(!k_LocalSize(ss,32)&&!k_LocalLock(ss,32)&&k_LocalFlags(ss,32)==0xffff);
     wr16(ss,32,0);wr16(ss,34,2);h3=k_LocalAlloc(ss,32);
-    assert(h3);
+    assert(h3);wr16(ss,32,h3);assert(k_LocalFlags(ss,32)==0x4000);
+    wr16(ss,32,h2);assert(!k_LocalFlags(ss,32));
+    wr16(ss,32,0);assert(!k_LocalFlags(ss,32));
     local_reset_for(&dll);assert(!dll.local_moves);
     seg_free(ss);seg_free(app.dgroup);seg_free(dll.dgroup);
     puts("Task and DLL local heap ownership, initialization, bounds and reuse passed");
