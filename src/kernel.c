@@ -136,10 +136,48 @@ static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
  }
  return 0;
 }
+#define BUILTIN_KEYBOARD 0xfff0u /* not a real-mode DGROUP */
+static int is_keyboard_module(u16 seg,u16 off)
+{
+    const char *p="KEYBOARD";
+    u16 i;
+    if(!(seg||off) || (u32)off+9>0x10000UL ||
+       ((u32)seg<<4)+off+9>0x100000UL)return 0;
+    for(i=0;i<8;i++){
+        u8 c=rd8(seg,off+i);
+        if(c>='a'&&c<='z')c-=32;
+        if(c!=(u8)p[i])return 0;
+    }
+    return !rd8(seg,off+8);
+}
+#include "keynames.h"
+u32 k_MapVirtualKey(u16 ss,u16 ap)
+{
+    u16 code=AW(2),mode=AW(0);
+    if(mode==0)return code<sizeof(kbd_to_scan)?kbd_to_scan[code]:0;
+    if(mode==1)return code<sizeof(kbd_from_scan)?kbd_from_scan[code]:0;
+    if(mode==2||mode==3)return code<sizeof(kbd_unshifted)?kbd_unshifted[code]:0;
+    return 0;
+}
+u32 k_GetKeyNameText(u16 ss,u16 ap)
+{
+    u16 n=0,max=AW(0),off=AW(2),seg=AW(4),key=AW(8),scan=key&0xff;
+    const char W16_RO_FAR *p=(key&0x100)?kbd_extended_names:kbd_names;
+    if((i16)max<=0 || !(seg||off) || (u32)off+max>0x10000UL ||
+       ((u32)seg<<4)+off+max>0x100000UL)return 0;
+    while(*p && (u8)*p!=scan){p++;while(*p)p++;p++;}
+    if(*p){p++;while(*p && n+1<max)wr8(seg,off+n++,*p++);}
+    wr8(seg,off+n,0);
+    return n;
+}
+
 u32 k_GetModuleHandle(u16 ss,u16 ap)
 {
- struct ne_module *m=ap<=0xfffcu?module_from_name(AW(2),AW(0),1):0;
- return m?m->dgroup:0;
+ struct ne_module *m;
+ if(ap>0xfffcu || !w16_mod || !w16_mod->loaded)return 0;
+ m=module_from_name(AW(2),AW(0),1);
+ if(m)return m->dgroup;
+ return is_keyboard_module(AW(2),AW(0))?BUILTIN_KEYBOARD:0;
 }
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
@@ -158,9 +196,13 @@ u32 k_FreeLibrary(u16 ss,u16 ap)
 }
 u32 k_GetProcAddress(u16 ss,u16 ap)
 {
- struct ne_module *m=ap<=0xfffau?task_instance_module(AW(4)):0;
- u16 off,seg,s,o,i;
+ struct ne_module *m;
+ u16 off,seg,s,o,i,h;
+ int builtin,idx;
  char name[64];
+ if(ap>0xfffau)return 0;
+ h=AW(4);builtin=h==BUILTIN_KEYBOARD;
+ m=builtin?w16_mod:task_instance_module(h);
  if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
  off=AW(0);seg=AW(2);
  if(seg) {
@@ -169,6 +211,10 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
    if(!(name[i]=(char)rd8(seg,off+i)))break;
   }
   if(!i||i==sizeof(name))return 0;
+ }
+ if(builtin){
+  idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
+  return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
  return ne_export(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)m->seg[s-1].sel<<16)|o;
 }

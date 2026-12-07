@@ -85,6 +85,8 @@ w16-medium.ld: ../scripts/w16-link-layout.sh
 	sh $< "$(CC)" > $@.tmp
 	mv $@.tmp $@
 
+kernel.o .ro/kernel.o: keynames.h
+
 %.o: %.c w16.h wapi.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 

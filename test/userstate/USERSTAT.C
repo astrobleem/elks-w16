@@ -450,6 +450,22 @@ done:
     return rc;
 }
 
+static int keyboard_module_state(void)
+{
+    HMODULE k=GetModuleHandle("KEYBOARD");
+    UINT (FAR PASCAL *map)(UINT,UINT);
+    int (FAR PASCAL *name)(LONG,LPSTR,int);
+    char text[16];
+    if(!k)return 105;
+    map=(UINT(FAR PASCAL *)(UINT,UINT))GetProcAddress(k,"MapVirtualKey");
+    name=(int(FAR PASCAL *)(LONG,LPSTR,int))GetProcAddress(k,(LPCSTR)133UL);
+    if(!map||!name||GetProcAddress(k,"NoSuchFunction"))return 106;
+    if(map('A',0)!=0x1e||map(0x1e,1)!='A'||map('A',2)!='A'||map(0xffff,0))return 107;
+    if(name(0x011c0000L,text,sizeof(text))<1||lstrcmp(text,"Num Enter"))return 108;
+    if(name(0x000e0000L,text,5)!=4||lstrcmp(text,"Back"))return 109;
+    return 0;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -481,6 +497,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='E') return multiline_state(instance);
     if (*line=='P') return display_escape_state();
     if (*line=='F') return dialog_control_state(instance);
+    if (*line=='Y') return keyboard_module_state();
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
