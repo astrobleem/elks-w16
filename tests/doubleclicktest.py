@@ -20,18 +20,20 @@ fixture = r'''
 #define WM_RBUTTONDOWN 0x0204
 #define WM_MBUTTONDOWN 0x0207
 static u16 key_mods;
+#define INPUT_MOUSE 2
+static void queue_input(int kind,u16 mods,u16 buttons){(void)kind;(void)mods;(void)buttons;}
 static struct {u16 style;} classes[MAXCLASS];
 typedef u16 GR_WINDOW_ID;
 struct wnd{u16 hwnd; int cls;GR_WINDOW_ID frame;};
 static u16 posted,flags;static u32 xy;
-static void post(u16 hwnd,u16 msg,u16 mk,u32 lp,int rx,int ry){
- (void)hwnd;(void)rx;(void)ry;posted=msg;flags=mk;xy=lp;
+static int post(u16 hwnd,u16 msg,u16 mk,u32 lp,int rx,int ry){
+ (void)hwnd;(void)rx;(void)ry;posted=msg;flags=mk;xy=lp;return 1;
 }
 '''
 checks = r'''
 static u32 btn(struct wnd *w,int d,u16 b,u32 t,int x,int y){
  if(d)click_seq++;
- post_button(w,d,b,d?b:0,-1,5,x,y,t);return posted;
+ post_button(w,d,b,d?b:0,-1,5,x,y,t,key_mods);return posted;
 }
 static u32 click(struct wnd *w,u16 b,u32 t,int x,int y){
  u32 result=btn(w,1,b,t,x,y);

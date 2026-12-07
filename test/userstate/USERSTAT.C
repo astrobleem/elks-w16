@@ -16,6 +16,11 @@ LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
     }
     if (check_click && m==WM_TIMER) { PostQuitMessage(22); return 0; }
     if (check_click && (m==WM_LBUTTONDOWN || m==WM_LBUTTONUP || m==WM_LBUTTONDBLCLK)) {
+        BYTE keys[256];
+        int down=m!=WM_LBUTTONUP;
+        GetKeyboardState(keys);
+        if (!!(keys[VK_LBUTTON]&0x80)!=down ||
+            !!(GetKeyState(VK_LBUTTON)&0x8000)!=down) { PostQuitMessage(24); return 0; }
         if (click_step>=4 || m!=click_messages[click_step]) PostQuitMessage(23);
         else if (++click_step==4) PostQuitMessage(0);
         return 0;
@@ -85,7 +90,11 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     HWND parent,child;
     int result;
     MSG msg;
+    BYTE keys[256];
     (void)previous; (void)show;
+    keys['A']=0xff;
+    GetKeyboardState(keys);
+    if (keys['A'] || GetKeyState('A')) return 25;
     check_click=*line!=0;  /* optional mouse injection/interactive integration path */
     wc.style=check_click?CS_DBLCLKS:0; wc.lpfnWndProc=state_proc; wc.cbClsExtra=0; wc.cbWndExtra=0;
     wc.hInstance=instance; wc.hIcon=NULL; wc.hCursor=NULL;

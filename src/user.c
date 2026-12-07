@@ -61,7 +61,7 @@ static void window_text_shutdown(void)
 
 
 #define QSIZE 24
-struct qmsg { u16 hwnd, msg, wp; u32 lp; i16 x, y; u32 time; u8 ch; };
+struct qmsg { u16 hwnd, msg, wp; u32 lp; i16 x, y; u32 time; u8 ch, input, buttons; u16 mods; };
 static struct qmsg queue[QSIZE];
 static int qhead, qcount;
 static int quit_pending;
@@ -73,7 +73,8 @@ static struct { u32 time; u8 ch; } keychars[8];
 static int kcnext;
 static u16 keyup_hwnd, keyup_vk, f10_default;
 static u32 keyup_lp;
-static int keyup_pending, saw_real_keyup;
+static int keyup_pending;
+static u16 keyup_mods;
 static int npaints;
 int font_h = 13;
 static int scr_w = 320, scr_h = 200;
@@ -85,7 +86,6 @@ static char readyfile[40] = "/tmp/w16.ready";
 static u16 activation_serial;
 static u16 capture_hwnd, focus_hwnd;    /* SetCapture / SetFocus */
 static u16 key_mods;                    /* MWKMOD_* of the latest key event (GetKeyState, accelerators) */
-static u16 mouse_buttons;               /* MWBUTTON_* of the latest mouse event */
 
 #define CAPH  (font_h + 1)
 
@@ -417,8 +417,48 @@ static int post(u16 hwnd, u16 msg, u16 wp, u32 lp, int x, int y)
     }
     m = &queue[(qhead + qcount++) % QSIZE];
     m->hwnd = hwnd; m->msg = msg; m->wp = wp; m->lp = lp; m->x = x; m->y = y; m->ch = 0;
-    m->time = ++msgclock;
+    m->time = ++msgclock; m->input = 0;
     return 1;
+}
+
+/* Queue-relative state is deliberately separate from the live Nano-X state. */
+#define INPUT_KEY 1
+#define INPUT_MOUSE 2
+static u8 queue_keys[256];
+
+static void queue_input(int kind,u16 mods,u16 buttons)
+{
+    struct qmsg *m=&queue[(qhead+qcount-1)%QSIZE];
+    m->input=kind;m->mods=mods;m->buttons=buttons;
+}
+
+static void queue_key_state(const struct qmsg *m)
+{
+    u16 mods;
+    if(!m->input)return;
+    mods=m->mods;
+    queue_keys[0x10]=(mods&MWKMOD_SHIFT)?0x80:0;
+    queue_keys[0x11]=(mods&MWKMOD_CTRL)?0x80:0;
+    queue_keys[0x12]=(mods&MWKMOD_ALT)?0x80:0;
+    queue_keys[0x14]=(queue_keys[0x14]&0x80)|!!(mods&MWKMOD_CAPS);
+    queue_keys[0x90]=(queue_keys[0x90]&0x80)|!!(mods&MWKMOD_NUM);
+    queue_keys[0x91]=(queue_keys[0x91]&0x80)|!!(mods&MWKMOD_SCR);
+    if(m->input==INPUT_KEY && m->wp<256 && (m->wp<0x10 || m->wp>0x12)){
+        int down=m->msg==WM_KEYDOWN || m->msg==WM_SYSKEYDOWN;
+        queue_keys[m->wp]=(queue_keys[m->wp]&1)|(down?0x80:0);
+    }else if(m->input==INPUT_MOUSE){
+        queue_keys[1]=(m->buttons&MWBUTTON_L)?0x80:0;
+        queue_keys[2]=(m->buttons&MWBUTTON_R)?0x80:0;
+        queue_keys[4]=(m->buttons&MWBUTTON_M)?0x80:0;
+    }
+}
+
+static void post_tty_keyup(void)
+{
+    keyup_pending=0;
+    if(post(keyup_hwnd, ((keyup_lp&0x20000000UL)||keyup_vk==0x79)?WM_SYSKEYUP:WM_KEYUP,
+            keyup_vk, keyup_lp|0xC0000000ul,0,0))
+        queue_input(INPUT_KEY,keyup_mods & ~(MWKMOD_SHIFT|MWKMOD_CTRL|MWKMOD_ALT),0);
 }
 
 /* take the oldest queued message; a key-down's character is kept for TranslateMessage */
@@ -427,6 +467,7 @@ static void dequeue(struct qmsg *m)
     *m = queue[qhead];
     qhead = (qhead + 1) % QSIZE;
     qcount--;
+    queue_key_state(m);
     if (m->msg == WM_KEYDOWN || m->msg == WM_SYSKEYDOWN) {
         keychars[kcnext].time = m->time;
         keychars[kcnext].ch = m->ch;
@@ -607,6 +648,12 @@ static u16 vk_from_key(GR_KEY ch, u8 *ascii)
     case 27:   *ascii = 27;  return 0x1B;   /* VK_ESCAPE */
     case 8:    *ascii = 8;   return 0x08;   /* VK_BACK */
     case 9:    *ascii = 9;   return 0x09;   /* VK_TAB */
+    case MWKEY_CAPSLOCK: return 0x14;
+    case MWKEY_NUMLOCK: return 0x90;
+    case MWKEY_SCROLLOCK: return 0x91;
+    case MWKEY_LSHIFT: case MWKEY_RSHIFT: return 0x10;
+    case MWKEY_LCTRL: case MWKEY_RCTRL: return 0x11;
+    case MWKEY_LALT: case MWKEY_RALT: return 0x12;
     case MWKEY_LEFT:  return 0x25;
     case MWKEY_UP:    return 0x26;
     case MWKEY_RIGHT: return 0x27;
@@ -665,7 +712,7 @@ u32 u_GetDoubleClickTime(u16 ss,u16 ap)
     (void)ss;(void)ap;return double_time;
 }
 
-static void post_button(struct wnd *w,int down,u16 changed,u16 buttons,int x,int y,int rx,int ry,u32 time)
+static void post_button(struct wnd *w,int down,u16 changed,u16 buttons,int x,int y,int rx,int ry,u32 time,u16 mods)
 {
     u16 msg, mk;
     if(changed&MWBUTTON_R)msg=WM_RBUTTONDOWN;
@@ -691,8 +738,9 @@ static void post_button(struct wnd *w,int down,u16 changed,u16 buttons,int x,int
         msg++;
     }
     mk=(buttons&MWBUTTON_L?1:0)|(buttons&MWBUTTON_R?2:0)|(buttons&MWBUTTON_M?16:0);
-    mk|=(key_mods&MWKMOD_SHIFT?4:0)|(key_mods&MWKMOD_CTRL?8:0);
-    post(w->hwnd,msg,mk,((u32)(u16)y<<16)|(u16)x,rx,ry);
+    mk|=(mods&MWKMOD_SHIFT?4:0)|(mods&MWKMOD_CTRL?8:0);
+    if(post(w->hwnd,msg,mk,((u32)(u16)y<<16)|(u16)x,rx,ry))
+        queue_input(INPUT_MOUSE,mods,buttons);
 }
 
 /* Input to a system-modal window includes its children and owned popups.
@@ -805,12 +853,14 @@ static void translate_event(GR_EVENT *ev)
         if(key_mods&MWKMOD_ALT)lp|=0x20000000UL;
         if (!w || !vk)
             break;
-        if (keyup_pending)                 /* previous key never got a real key-up */
-            post(keyup_hwnd, ((keyup_lp&0x20000000UL)||keyup_vk==0x79)?WM_SYSKEYUP:WM_KEYUP, keyup_vk, keyup_lp | 0xC0000000ul, 0, 0);
-        if (post(w->hwnd, ((lp&0x20000000UL)||vk==0x79)?WM_SYSKEYDOWN:WM_KEYDOWN, vk, lp, 0, 0))
+        if (keyup_pending)                 /* tty never sends real key-up */
+            post_tty_keyup();
+        if (post(w->hwnd, ((lp&0x20000000UL)||vk==0x79)?WM_SYSKEYDOWN:WM_KEYDOWN, vk, lp, 0, 0)) {
             queue[(qhead + qcount - 1) % QSIZE].ch = ascii;
-        keyup_pending = !saw_real_keyup;
-        keyup_hwnd = w->hwnd; keyup_vk = vk; keyup_lp = lp;
+            queue_input(INPUT_KEY,key_mods,0);
+            keyup_pending = !ev->keystroke.scancode;
+            keyup_hwnd = w->hwnd; keyup_vk = vk; keyup_lp = lp; keyup_mods = key_mods;
+        }
         if (opt_verbose)
             wlog("w16: key %04x -> msg %04x vk %02x\n", ev->keystroke.ch, ((lp&0x20000000UL)||vk==0x79)?WM_SYSKEYDOWN:WM_KEYDOWN, vk);
         break;
@@ -821,12 +871,12 @@ static void translate_event(GR_EVENT *ev)
         w = win_by_nx(ev->keystroke.wid, &isclient);
         if (w && blocked(w))
             break;
-        saw_real_keyup = 1;
-        keyup_pending = 0;
+        key_mods = ev->keystroke.modifiers;
         if (w && vk) {
             u32 lp=vk==keyup_vk?keyup_lp:(1ul|((u32)(ev->keystroke.scancode&0xff)<<16)|
                        ((ev->keystroke.modifiers&MWKMOD_ALT)?0x20000000UL:0));
-            post(w->hwnd, ((lp&0x20000000UL)||vk==0x79)?WM_SYSKEYUP:WM_KEYUP, vk, lp|0xC0000000UL, 0, 0);
+            if(post(w->hwnd, ((lp&0x20000000UL)||vk==0x79)?WM_SYSKEYUP:WM_KEYUP, vk, lp|0xC0000000UL, 0, 0))
+                queue_input(INPUT_KEY,key_mods,0);
         }
         break;
     }
@@ -834,7 +884,6 @@ static void translate_event(GR_EVENT *ev)
     case GR_EVENT_TYPE_BUTTON_UP: {
         int down = ev->type == GR_EVENT_TYPE_BUTTON_DOWN;
         w = win_by_nx(ev->button.wid, &isclient);
-        mouse_buttons = ev->button.buttons;
         if((ev->button.changebuttons & MWBUTTON_L) && (!w || !blocked(w)) &&
            scrollbar_input(w,down?1:2,ev->button.rootx,ev->button.rooty))break;
         if (capture_hwnd && (!w || !w->ctl)) {  /* SetCapture: button events go to that window */
@@ -844,7 +893,7 @@ static void translate_event(GR_EVENT *ev)
                 client_origin(cw, &ox, &oy);
                 post_button(cw, down, ev->button.changebuttons, ev->button.buttons,
                             ev->button.rootx - ox, ev->button.rooty - oy,
-                            ev->button.rootx, ev->button.rooty, ev->button.time);
+                            ev->button.rootx, ev->button.rooty, ev->button.time,ev->button.modifiers);
                 break;
             }
         }
@@ -860,7 +909,7 @@ static void translate_event(GR_EVENT *ev)
         }
         if(w->ctl&&w->procseg) {
             post_button(w,down,ev->button.changebuttons,ev->button.buttons,ev->button.x,ev->button.y,
-                        ev->button.rootx,ev->button.rooty,ev->button.time);
+                        ev->button.rootx,ev->button.rooty,ev->button.time,ev->button.modifiers);
             break;
         }
         if(w->ctl==CTL_LIST && down && w->list){
@@ -890,7 +939,7 @@ static void translate_event(GR_EVENT *ev)
             }
         } else if (isclient) {
             post_button(w, down, ev->button.changebuttons, ev->button.buttons, ev->button.x, ev->button.y,
-                        ev->button.rootx, ev->button.rooty, ev->button.time);
+                        ev->button.rootx, ev->button.rooty, ev->button.time,ev->button.modifiers);
         } else if (down && w->hmenu && menu_bar_click(w, ev->button.x, ev->button.y)) {
             ;                               /* the menu bar opened or chose an item */
         } else if (down && (w->style & WS_SYSMENU)) {
@@ -904,9 +953,8 @@ static void translate_event(GR_EVENT *ev)
         if (opt_debugport) wlog("MOVE nx=%u x=%d y=%d\n",ev->mouse.wid,ev->mouse.rootx,ev->mouse.rooty);
         struct wnd *t;
         int x = ev->mouse.x, y = ev->mouse.y;
-        u16 mk;
+        u16 mk,mouse_buttons=ev->mouse.buttons;
         w = win_by_nx(ev->mouse.wid, &isclient);
-        mouse_buttons = ev->mouse.buttons;
         if((!w || !blocked(w)) && scrollbar_input(w,0,ev->mouse.rootx,ev->mouse.rooty))break;
         if (capture_hwnd && (t = win_get(capture_hwnd)) != 0) {
             int ox, oy;
@@ -918,14 +966,17 @@ static void translate_event(GR_EVENT *ev)
             break;
         else
             t = w;
-        mk = (mouse_buttons & MWBUTTON_L ? 1 : 0) | (mouse_buttons & MWBUTTON_R ? 2 : 0);
+        mk = (mouse_buttons & MWBUTTON_L ? 1 : 0) | (mouse_buttons & MWBUTTON_R ? 2 : 0) |
+             (mouse_buttons & MWBUTTON_M ? 16 : 0) |
+             (ev->mouse.modifiers & MWKMOD_SHIFT ? 4 : 0) | (ev->mouse.modifiers & MWKMOD_CTRL ? 8 : 0);
         /* like Windows, only the latest position is kept while the program has not read the previous one */
         if (qcount && queue[(qhead + qcount - 1) % QSIZE].msg == WM_MOUSEMOVE &&
             queue[(qhead + qcount - 1) % QSIZE].hwnd == t->hwnd) {
             struct qmsg *m = &queue[(qhead + qcount - 1) % QSIZE];
             m->wp = mk; m->lp = ((u32)(u16)y << 16) | (u16)x; m->x = ev->mouse.rootx; m->y = ev->mouse.rooty;
-        } else
-            post(t->hwnd, WM_MOUSEMOVE, mk, ((u32)(u16)y << 16) | (u16)x, ev->mouse.rootx, ev->mouse.rooty);
+            queue_input(INPUT_MOUSE,ev->mouse.modifiers,mouse_buttons);
+        } else if(post(t->hwnd, WM_MOUSEMOVE, mk, ((u32)(u16)y << 16) | (u16)x, ev->mouse.rootx, ev->mouse.rooty))
+            queue_input(INPUT_MOUSE,ev->mouse.modifiers,mouse_buttons);
         break;
     }
     case GR_EVENT_TYPE_CLOSE_REQ:
@@ -2140,8 +2191,7 @@ static int next_msg(struct qmsg *m, int block)
             return 1;
         }
         if (keyup_pending) {
-            keyup_pending = 0;
-            post(keyup_hwnd, ((keyup_lp&0x20000000UL)||keyup_vk==0x79)?WM_SYSKEYUP:WM_KEYUP, keyup_vk, keyup_lp | 0xC0000000ul, 0, 0);
+            post_tty_keyup();
             continue;
         }
         for (i = 0; i < MAXWIN; i++)
@@ -2500,19 +2550,23 @@ u32 u_GetWindowRect(u16 ss, u16 ap)
     return 0;
 }
 
-/* GetKeyState(nVirtKey): the state at the latest input event; 0x8000 when down */
+/* Both Win16 queries read the same state; neither removes or polls input. */
 u32 u_GetKeyState(u16 ss, u16 ap)
 {
-    u16 down = 0;
-    switch (AW(0)) {
-    case 0x01: down = (mouse_buttons & MWBUTTON_L) != 0; break;   /* VK_LBUTTON */
-    case 0x02: down = (mouse_buttons & MWBUTTON_R) != 0; break;   /* VK_RBUTTON */
-    case 0x04: down = (mouse_buttons & MWBUTTON_M) != 0; break;   /* VK_MBUTTON */
-    case 0x10: down = (key_mods & MWKMOD_SHIFT) != 0; break;      /* VK_SHIFT */
-    case 0x11: down = (key_mods & MWKMOD_CTRL) != 0; break;       /* VK_CONTROL */
-    case 0x12: down = (key_mods & MWKMOD_ALT) != 0; break;        /* VK_MENU */
-    }
-    return down ? 0x8000 : 0;
+    u16 vk;u8 value;
+    if(ap>0xfffeu || (vk=AW(0))>255)return 0;
+    value=queue_keys[vk];
+    return (value&0x80?0x8000u:0)|(value&1);
+}
+
+u32 u_GetKeyboardState(u16 ss,u16 ap)
+{
+    u16 seg,off,i;
+    if(ap>0xfffcu)return 0;
+    off=AW(0);seg=AW(2);
+    if(!valid_coords(seg,off,256))return 0;
+    for(i=0;i<256;i++)wr8(seg,off+i,queue_keys[i]);
+    return 0;                            /* Win16: VOID */
 }
 
 u32 u_GetAsyncKeyState(u16 ss,u16 ap)

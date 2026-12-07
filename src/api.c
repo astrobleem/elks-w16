@@ -127,6 +127,7 @@ u32 u_SetScrollRange(u16,u16),u_SetScrollPos(u16,u16),u_GetScrollPos(u16,u16),u_
 u32 u_IsZoomed(u16,u16), u_GetAsyncKeyState(u16,u16);
 u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_ClientToScreen(u16, u16);
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
+u32 u_GetKeyboardState(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_RM_CLIP
@@ -266,6 +267,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  35, W16_RO_STRING("IsWindowEnabled"), 2, 0, H(u_IsWindowEnabled) },
     { U,  28, W16_RO_STRING("ClientToScreen"),    6, 0, H(u_ClientToScreen) },
     { U,  31, W16_RO_STRING("IsIconic"),          2, 0, H(u_IsIconic) },
+    { U, 222, W16_RO_STRING("GetKeyboardState"), 4, 0, H(u_GetKeyboardState) },
     { U, 249, W16_RO_STRING("GetAsyncKeyState"),  2, 0, H(u_GetAsyncKeyState) },
     { U, 272, W16_RO_STRING("IsZoomed"),          2, 0, H(u_IsZoomed) },
     { U,   6, W16_RO_STRING("PostQuitMessage"),   2, 0, H(u_PostQuitMessage) },
