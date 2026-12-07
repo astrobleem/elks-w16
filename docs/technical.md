@@ -271,7 +271,7 @@ GetTextMetrics, GetTextExtent, GetNearestColor, CreateDC/DeleteDC (the display),
 AddFontResource/RemoveFontResource (accepted, fonts not loaded). KERNEL also: GetModuleUsage.
 INT 21h: 00h, 19h, 25h/35h (virtual vectors), 2Ah, 2Ch, 30h, 40h to stdout/stderr, 41h (confined unlink), 47h (mapped current directory), 4Ch.
 
-Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The modal dialog manager supports basic check boxes, radio buttons and group boxes.
+Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The resource dialog manager supports basic check boxes, radio buttons and group boxes. Modeless dialogs can use `CreateDialog` and `IsDialogMessage` for keyboard navigation without blocking their owner.
 
 ## What is not (yet)
 

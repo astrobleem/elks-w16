@@ -58,8 +58,8 @@ keys=u[u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'):u.index('    case GR_EVENT_
 pre='\n'.join(x for x in (root/'src/wapi.h').read_text().splitlines() if x.startswith(('#define WM_','#define WS_','#define SC_')))+'\n'+pre
 state=u[u.index('#define INPUT_KEY'):u.index('/* take the oldest queued message')]
 code=pre+state+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('dequeue')+fn('u_TranslateMessage')+fn('default_system_key')
-modal_end=u.index('            case WM_KEYDOWN:                    /* the dialog manager')
-modal=u[u.rfind('            case WM_SYSKEYDOWN:',0,modal_end):modal_end]
+modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
+modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(u16 key,u32 lp){struct{u16 msg,wp;u32 lp;}m={WM_SYSKEYDOWN,key,lp};struct wnd*d=nodes;switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
 code+='static void event(GR_EVENT *ev){struct wnd*w;int isclient;switch(ev->type){'+keys+'}}\n'
 code+=r"""

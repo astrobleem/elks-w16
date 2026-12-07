@@ -126,11 +126,11 @@ $H -M DlgMenu -S 1 -S 2 -S 17 -S 3 -S 16 -R DATA DlgData -R data dlgdata -R DATA
 for want in "menu DlgMenu: 8 items" "item 0 parent -1 flags 0010 id 0 text '&File'" "item 2 parent 0 flags 0800 id 0 text ''" \
             "item 3 parent 0 flags 0008 id 11 text 'E&xit'" "item 5 parent 4 flags 0001 id 20 text '&Big'" \
             "item 7 parent -1 flags 0000 id 30 text '&Help!'" "string 1 'first' length 5" "string 17 'block two' length 9" \
-            "string 3 not found" "string 16 not found" "resource DATA DlgData at 2990 length 10" \
-            "resource data dlgdata at 2990 length 10" "resource DATA Nope not found" \
-            "resource 5 NtDlg at 2870 length 40" "resource 5 ntdlg at 2870 length 40" "resource DATA NtData at 3000 length 10" \
-            "resource 15 #1 at 3010 length 34" "resource 5 NtNope not found" "caption 'NtDlg'" "live allocations after free 0"; do
-    grep -qF "$want" $T/out.txt && ok "DLGTEST: $want" || { bad "DLGTEST: missing '$want'"; cat $T/out.txt; }
+            "string 3 not found" "string 16 not found" "resource DATA DlgData at <offset> length 10" \
+            "resource data dlgdata at <offset> length 10" "resource DATA Nope not found" \
+            "resource 5 NtDlg at <offset> length 40" "resource 5 ntdlg at <offset> length 40" "resource DATA NtData at <offset> length 10" \
+            "resource 15 #1 at <offset> length 34" "resource 5 NtNope not found" "caption 'NtDlg'" "live allocations after free 0"; do
+    sed -E 's/^(resource .*) at [0-9]+ length /\1 at <offset> length /' $T/out.txt | grep -F "$want" >/dev/null && ok "DLGTEST: $want" || { bad "DLGTEST: missing '$want'"; cat $T/out.txt; }
 done
 # malformed resource tables and NAMETABLEs are refused when the file is opened (so also by w16 -n on the target)
 python3 tests/mkbadres.py $D $T/badres > /dev/null

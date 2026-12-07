@@ -1847,6 +1847,8 @@ static void free_controls(u16 parent)
     for (i = 0; i < MAXWIN; i++)
         if (wins[i].used && wins[i].ctl && wins[i].parent == parent) {
             purge(wins[i].hwnd);
+            if(focus_hwnd==wins[i].hwnd)focus_hwnd=0;
+            if(capture_hwnd==wins[i].hwnd)capture_hwnd=0;
             if(f10_default==wins[i].hwnd)f10_default=0;
             if (keyup_hwnd == wins[i].hwnd)
                 keyup_pending = 0;
@@ -1872,7 +1874,7 @@ static void destroy_window(struct wnd *w)
     for (i = 0; i < MAXWIN; i++)
         if (wins[i].used && !wins[i].ctl && (wins[i].parent == hwnd || wins[i].owner == hwnd)) {
             /* Modal windows finish through run_dialog, which owns their teardown. */
-            if(wins[i].isdialog)wins[i].ended=1;
+            if(wins[i].isdialog==1)wins[i].ended=1;
             else destroy_window(&wins[i]);
         }
     win_send(w, WM_NCDESTROY, 0, 0);
@@ -3180,10 +3182,10 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 
 struct dlg_stream { u8 *data; u16 len, pos; };
 
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner);
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless);
 
 /* DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc): modal dialog from a DIALOG resource */
-u32 u_DialogBox(u16 ss, u16 ap)
+static u16 resource_dialog(u16 ss, u16 ap, int modeless)
 {
     u16 procoff = AW(0), procseg = AW(2), noff = AW(6), nseg = AW(8), hinst = AW(10);
     char name[34];
@@ -3215,12 +3217,25 @@ u32 u_DialogBox(u16 ss, u16 ap)
     }
     if (tmpl->menu[0])
         wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", tmpl->menu);
-    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, AW(4));
+    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, AW(4), modeless);
 bad:
     wlog("w16: cannot parse or allocate dialog template %s (limit %d controls)\n", name, DLG_MAXITEMS);
     free(res); free(tmpl);
     return 0xffff;
 }
+u32 u_DialogBox(u16 ss, u16 ap)
+{
+    return ap > 0xfff4u ? 0xffffu : resource_dialog(ss, ap, 0);
+}
+
+u32 u_CreateDialog(u16 ss, u16 ap)
+{
+    u16 h;
+    if (ap > 0xfff4u || (AW(4) && !win_get(AW(4)))) return 0;
+    h = resource_dialog(ss, ap, 1);
+    return h == 0xffffu ? 0 : h;
+}
+
 
 /* MessageBox(hWndParent, lpText, lpCaption, wType): a dialog built here, run like DialogBox */
 u16 message_box(const char *text, const char *caption, u16 type)
@@ -3282,7 +3297,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
         it->id = 0xFFF0 + icon;
         vlog("w16: MessageBox icon %u\n", icon);
     }
-    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd);
+    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd, 0);
     vlog("w16: MessageBox \"%s\" -> %u\n", text, r);
     return r;
 }
@@ -3307,11 +3322,111 @@ static int dialog_slots_available(u16 controls)
     return controls<MAXWIN && free_slots>(int)controls;
 }
 
-/* Consume the template, create the dialog, run the modal loop, return EndDialog's result.
- * text0, if given, replaces the text of the first control (message boxes have long texts). */
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner)
+/* DialogBox and modeless MSG loops share navigation and painting. */
+static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m)
 {
-    u16 hfocus = 0, k, prev_modal, prev_owner;
+    u16 k;
+    if(w->ctl&&w->procseg&&m.msg>=0x0201&&m.msg<=0x0209){
+        window_message(w->hwnd,m.msg,m.wp,m.lp);return;
+    }
+    switch (m.msg) {
+    case WM_SYSKEYDOWN:
+        if(m.wp==0x79){default_system_key(d,m.msg,m.wp,m.lp);break;}
+        if(m.wp==0x73&&(m.lp&0x20000000UL)){dlg_command(d,IDCANCEL);break;}
+        if(m.wp==0x20&&(m.lp&0x20000000UL)){menu_sys_open(d,1,0);break;}
+        /* Alt mnemonics use the existing dialog button path. */
+        /* fall through */
+    case WM_KEYDOWN:                    /* the dialog manager's keyboard interface */
+        if(m.wp==9){
+            u16 start=focus_hwnd?((focus_hwnd-HWND_BASE)/4):0,j;
+            for(j=1;j<=MAXWIN;j++){struct wnd *c=&wins[(start+((key_mods&MWKMOD_SHIFT)?MAXWIN-j:j))%MAXWIN];
+                if(c->used&&c->parent==d->hwnd&&c->visible&&(c->style&WS_TABSTOP)&&!(c->style&WS_DISABLED)){
+                    focus_hwnd=c->hwnd;GrSetFocus(c->frame);paint_control(c);break;}}
+            break;
+        }
+        {struct wnd *e=win_get(focus_hwnd);
+         if(e&&e->parent==d->hwnd&&e->ctl==CTL_LIST&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}
+         if(e&&e->parent==d->hwnd&&e->ctl==CTL_EDIT&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){
+            if(m.ch)window_message(e->hwnd,WM_CHAR,m.ch,0);else window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}}
+
+        if (m.wp == 0x0D)
+            dlg_command(d, d->defid);
+        else if (m.wp == 0x1B)
+            dlg_command(d, IDCANCEL);
+        else if ((w = mnemonic_button(d, m.wp)) != 0) {  /* a button's underlined letter */
+            toggle_button(w);
+            paint_control(w);
+            dlg_command(d, w->id);
+        }
+        break;
+    case WM_CHAR:
+        {struct wnd *e=win_get(focus_hwnd);if(e&&e->parent==d->hwnd)window_message(e->hwnd,WM_CHAR,m.wp,0);}
+        break;
+    case WM_SYSKEYUP:
+        default_system_key(d,m.msg,m.wp,m.lp);
+        break;
+    case WM_KEYUP:
+        break;
+    case WM_COMMAND:                    /* retain the modeless control notification and HWND */
+        if (d->isdialog==2) win_send(d,m.msg,m.wp,m.lp);
+        else dlg_command(d, m.wp);
+        break;
+    case WM_SYSCOMMAND:
+        if ((m.wp & 0xFFF0) == SC_CLOSE)
+            dlg_command(d, IDCANCEL);
+        else if (d->isdialog==2)
+            win_send(d,m.msg,m.wp,m.lp);
+        break;
+    case WM_PAINT:
+        if (w == d) {
+            GR_WINDOW_ID frame = d->frame;
+            /* no erase here: the server already cleared exposed parts of the client to white,
+             * and filling it would paint over the controls (Nano-X does not clip by children) */
+            win_send(d, WM_PAINT, 0, 0);
+            if (!d->used || d->frame != frame) return;
+            d->invalid = 0;
+            d->erase = 0;
+            for (k = 0; k < MAXWIN; k++)    /* controls may not have had their exposure yet */
+                if (wins[k].used && wins[k].ctl && wins[k].parent == d->hwnd && wins[k].visible)
+                    paint_control(&wins[k]);
+            paint_done(d);
+        }
+        break;
+    default:
+        if (w == d)
+            win_send(d, m.msg, m.wp, m.lp);
+        else if (d->isdialog==2)
+            window_message(w->hwnd,m.msg,m.wp,m.lp);
+        break;
+    }
+}
+
+u32 u_IsDialogMessage(u16 ss, u16 ap)
+{
+    struct qmsg m;
+    struct wnd *d, *w, *p;
+    u16 off, seg, n;
+    if (ap > 0xfffau) return 0;
+    off=AW(0); seg=AW(2); d=win_get(AW(4));
+    if (!d || !d->isdialog || !d->visible || !valid_coords(seg,off,18)) return 0;
+    m.hwnd=rd16(seg,off); m.msg=rd16(seg,off+2); m.wp=rd16(seg,off+4);
+    if (m.msg==WM_QUIT || !(w=win_get(m.hwnd))) return 0;
+    for(p=w,n=0;p && p!=d && n<MAXWIN;n++) p=win_get(p->parent);
+    if (p!=d) return 0;
+    m.lp=rd32(seg,off+6); m.time=rd32(seg,off+10); m.ch=0;
+    if (m.msg==WM_KEYDOWN || m.msg==WM_SYSKEYDOWN)
+        for(n=0;n<8;n++) if(keychars[n].time==m.time){m.ch=keychars[n].ch;break;}
+    dialog_message(d,w,m);
+    return 1;
+}
+
+/* Consume the template. Return a modeless HWND immediately, or run the
+ * modal loop and return EndDialog's result. For a message box text0 replaces
+ * the first control's text. */
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless)
+{
+    u16 hfocus = 0, k, prev_modal, prev_owner, hwnd;
+    GR_WINDOW_ID frame;
     struct wnd *d, *w;
     struct dlg_item item;
     struct qmsg m;
@@ -3347,7 +3462,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     d = win_alloc();
     if (!d) goto fail_template;
     d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
-    d->isdialog = 1;
+    d->isdialog = modeless ? 2 : 1;
     d->style = tmpl->style | ((tmpl->style & DS_MODALFRAME) ? WS_THICKFRAME : 0);
     d->hinst = hinst ? hinst : w16_mod->dgroup;
     d->procoff = procoff; d->procseg = procseg;
@@ -3386,7 +3501,24 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     if (stream) free(stream->data);
     free(tmpl);  /* no template is live when WM_INITDIALOG can open a nested dialog */
 
+    hwnd = d->hwnd; frame = d->frame;
     r = win_send(d, WM_INITDIALOG, hfocus, 0);
+    if (win_get(hwnd)!=d || d->frame!=frame) return 0xffff;
+    if (modeless) {
+        if (!d->visible && (d->style & WS_VISIBLE)) {
+            GrMapWindow(d->client);
+            GrMapWindow(d->frame);
+            d->visible = 1;
+            d->invalid = 1;
+            if(r) {
+                w=win_get(hfocus);
+                if(!w || w->parent!=hwnd) w=d;
+                focus_hwnd=w->hwnd;
+                GrSetFocus(w==d?d->client:w->frame);
+            }
+        }
+        return hwnd;
+    }
     if(r && hfocus) focus_hwnd=hfocus;
     prev_owner = modal_owner; modal_owner = owner;
     prev_modal = modal_hwnd;
@@ -3412,72 +3544,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
             continue;
         }
         if (w == d || (w->ctl && w->parent == d->hwnd)) {
-            if(w->ctl&&w->procseg&&m.msg>=0x0201&&m.msg<=0x0209){
-                window_message(w->hwnd,m.msg,m.wp,m.lp);continue;
-            }
-            switch (m.msg) {
-            case WM_SYSKEYDOWN:
-                if(m.wp==0x79){default_system_key(d,m.msg,m.wp,m.lp);break;}
-                if(m.wp==0x73&&(m.lp&0x20000000UL)){dlg_command(d,IDCANCEL);break;}
-                if(m.wp==0x20&&(m.lp&0x20000000UL)){menu_sys_open(d,1,0);break;}
-                /* Alt mnemonics use the existing dialog button path. */
-                /* fall through */
-            case WM_KEYDOWN:                    /* the dialog manager's keyboard interface */
-                if(m.wp==9){
-                    u16 start=focus_hwnd?((focus_hwnd-HWND_BASE)/4):0,j;
-                    for(j=1;j<=MAXWIN;j++){struct wnd *c=&wins[(start+((key_mods&MWKMOD_SHIFT)?MAXWIN-j:j))%MAXWIN];
-                        if(c->used&&c->parent==d->hwnd&&c->visible&&(c->style&WS_TABSTOP)&&!(c->style&WS_DISABLED)){
-                            focus_hwnd=c->hwnd;GrSetFocus(c->frame);paint_control(c);break;}}
-                    break;
-                }
-                {struct wnd *e=win_get(focus_hwnd);
-                 if(e&&e->parent==d->hwnd&&e->ctl==CTL_LIST&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}
-                 if(e&&e->parent==d->hwnd&&e->ctl==CTL_EDIT&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){
-                    if(m.ch)window_message(e->hwnd,WM_CHAR,m.ch,0);else window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}}
-
-                if (m.wp == 0x0D)
-                    dlg_command(d, d->defid);
-                else if (m.wp == 0x1B)
-                    dlg_command(d, IDCANCEL);
-                else if ((w = mnemonic_button(d, m.wp)) != 0) {  /* a button's underlined letter */
-                    toggle_button(w);
-                    paint_control(w);
-                    dlg_command(d, w->id);
-                }
-                break;
-            case WM_CHAR:
-                {struct wnd *e=win_get(focus_hwnd);if(e&&e->parent==d->hwnd)window_message(e->hwnd,WM_CHAR,m.wp,0);}
-                break;
-            case WM_SYSKEYUP:
-                default_system_key(d,m.msg,m.wp,m.lp);
-                break;
-            case WM_KEYUP:
-                break;
-            case WM_COMMAND:                    /* a button: through dlg_command, which also ends message boxes */
-                dlg_command(d, m.wp);
-                break;
-            case WM_SYSCOMMAND:
-                if ((m.wp & 0xFFF0) == SC_CLOSE)
-                    dlg_command(d, IDCANCEL);
-                break;
-            case WM_PAINT:
-                if (w == d) {
-                    /* no erase here: the server already cleared exposed parts of the client to white,
-                     * and filling it would paint over the controls (Nano-X does not clip by children) */
-                    win_send(d, WM_PAINT, 0, 0);
-                    d->invalid = 0;
-                    d->erase = 0;
-                    for (k = 0; k < MAXWIN; k++)    /* controls may not have had their exposure yet */
-                        if (wins[k].used && wins[k].ctl && wins[k].parent == d->hwnd && wins[k].visible)
-                            paint_control(&wins[k]);
-                    paint_done(d);
-                }
-                break;
-            default:
-                if (w == d)
-                    win_send(d, m.msg, m.wp, m.lp);
-                break;
-            }
+            dialog_message(d,w,m);
         } else
             dispatch(m.hwnd, m.msg, m.wp, m.lp);    /* other windows of the program keep running */
     }
@@ -3514,7 +3581,7 @@ fail_template:
 u32 u_EndDialog(u16 ss, u16 ap)
 {
     struct wnd *d = win_get(AW(2));
-    if (!d || !d->isdialog)
+    if (!d || d->isdialog!=1)
         return 0;
     d->ended = 1;
     d->result = AW(0);

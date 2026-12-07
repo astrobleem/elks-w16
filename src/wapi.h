@@ -139,7 +139,7 @@ struct wnd {
     u16  mdi_active;            /* active child HWND, MDICLIENT only */
     u16  owner;                 /* owned top-level window; distinct from a child parent */
     u16  parent;                /* controls: the dialog */
-    u8   ctl, pressed, isdialog, ended, checked;
+    u8   ctl, pressed, isdialog, ended, checked;  /* isdialog: 1 modal, 2 modeless */
     u16  id, result, defid;
     u8 edit_cursor, edit_anchor, edit_limit;
     u8  *extra;                 /* zeroed class cbWndExtra bytes */

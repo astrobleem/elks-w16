@@ -76,6 +76,7 @@ u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
+u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
@@ -301,6 +302,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  87, W16_RO_STRING("DialogBox"),        12, 0, H(u_DialogBox) },
     { U,  88, W16_RO_STRING("EndDialog"),         4, 0, H(u_EndDialog) },
     { U, 101, W16_RO_STRING("SendDlgItemMessage"), 12, 0, H(u_SendDlgItemMessage) },
+    { U,  89, W16_RO_STRING("CreateDialog"),     12, 0, H(u_CreateDialog) },
+    { U,  90, W16_RO_STRING("IsDialogMessage"),   6, 0, H(u_IsDialogMessage) },
     { U,  91, W16_RO_STRING("GetDlgItem"),        4, 0, H(u_GetDlgItem) },
     { U,  92, W16_RO_STRING("SetDlgItemText"),    8, 0, H(u_SetDlgItemText) },
     { U, 107, W16_RO_STRING("DefWindowProc"),    10, 0, H(u_DefWindowProc) },
