@@ -13,7 +13,7 @@
 #define FILE_BASE 0x4000
 #define PATHLEN 124
 #define OFSTRUCT_SIZE 136
-static struct { int fd; u8 used,dirty; } files[FILES];
+static struct { int fd; u8 used,dirty,writable; } files[FILES];
 static char dos_cwd[PATHLEN];
 
 static int far_range(u16 seg,u16 off,u16 n)
@@ -178,6 +178,7 @@ static int new_handle(const char *path,int flags)
         close(fd);errno=EACCES;return -1;
     }
     files[i].fd=fd;files[i].used=1;files[i].dirty=(flags&(O_CREAT|O_TRUNC))!=0;
+    files[i].writable=(flags&(O_WRONLY|O_RDWR))!=0;
     return FILE_BASE+i;
 }
 static int access_mode(u16 mode)
@@ -225,9 +226,27 @@ static u32 transfer(u16 ss,u16 ap,int writing)
     if(i<0 || (count && !far_range(seg,off,count))) return 0xffff;
     if(!count && writing) {
         struct stat st;long pos=lseek(files[i].fd,0L,SEEK_CUR);
-        /* No libc ftruncate on ELKS. A zero-byte DOS write is a truncate
-         * operation, not a no-op. Refuse unless no size change is needed. */
-        return pos>=0 && !fstat(files[i].fd,&st) && pos==st.st_size?0:0xffff;
+        long left;
+        int n;
+        /* DOS zero-length writes set EOF to the current offset. ELKS
+         * has no ftruncate; extend with zeros, including on FAT where
+         * relying on a sparse seek could expose old disk contents.
+         * Shrinking a live handle is still unsupported. */
+        if(!files[i].writable || pos<0 || fstat(files[i].fd,&st) || pos<st.st_size)
+            return 0xffff;
+        if(pos==st.st_size)return 0;
+        if(lseek(files[i].fd,st.st_size,SEEK_SET)!=st.st_size)return 0xffff;
+        memset(buf,0,sizeof(buf));
+        for(left=pos-st.st_size;left>0;left-=n){
+            do n=write(files[i].fd,buf,left>256?256:(unsigned)left);
+            while(n<0 && errno==EINTR);
+            if(n<=0){
+                lseek(files[i].fd,pos,SEEK_SET);
+                return 0xffff;
+            }
+            files[i].dirty=1;
+        }
+        return 0;
     }
     while(done<count) {
         u16 n=(u16)(count-done)>256u?256u:(u16)(count-done);

@@ -148,6 +148,15 @@ int main(int argc,char **argv)
     fzero(ds,0,2000);assert(transfer(h,2000,0)==1400);
     for(i=0;i<1400;i++)assert(rd8(ds,i)==(u8)(i*17));
     assert(!transfer(h,1,0));closeh(h);
+    h=create("Ext.BMP");assert(h!=0xffff);
+    wr8(ds,0,0x5a);assert(transfer(h,1,1)==1);
+    assert(seekh(h,601,0)==601&&transfer(h,0,1)==0);
+    assert(seekh(h,0,1)==601&&seekh(h,0,2)==601&&seekh(h,0,0)==0);
+    assert(transfer(h,601,0)==601&&rd8(ds,0)==0x5a);
+    for(i=1;i<601;i++)assert(!rd8(ds,i));
+    closeh(h);h=openh("Ext.BMP");assert(h!=0xffff);
+    assert(seekh(h,700,0)==700&&transfer(h,0,1)==0xffff);
+    assert(seekh(h,0,2)==601);closeh(h);
     assert(transfer(1,10,0)==0xffff);assert(transfer(2,10,1)==0xffff);
     assert(seekh(1,0,0)==0xffffffffUL);
     assert(openh("/etc/passwd")==0xffff);
