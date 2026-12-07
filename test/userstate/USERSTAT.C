@@ -417,6 +417,39 @@ release:
     return rc;
 }
 
+static int dialog_control_state(HINSTANCE inst)
+{
+    HWND parent,a,b,c,d,e;
+    HMENU m;
+    int rc=101;
+    parent=CreateWindow(classname,"Dialog navigation",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                        8,8,200,126,NULL,NULL,inst,NULL);
+    if(!parent)return rc;
+    a=CreateWindow(classname,"A",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,1,60,12,parent,(HMENU)15,inst,NULL);
+    b=CreateWindow(classname,"B",WS_CHILD|WS_TABSTOP,1,14,60,12,parent,(HMENU)81,inst,NULL);
+    c=CreateWindow(classname,"C",WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_DISABLED,1,27,60,12,parent,(HMENU)30,inst,NULL);
+    d=CreateWindow(classname,"D",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,40,60,12,parent,(HMENU)12,inst,NULL);
+    if(!a||!b||!c||!d)goto done;
+    rc=102;
+    if(GetDlgCtrlID(a)!=15||GetDlgCtrlID(d)!=12||GetDlgCtrlID(parent)||
+       GetNextDlgTabItem(parent,a,FALSE)!=d||GetNextDlgTabItem(parent,d,TRUE)!=a)goto done;
+    DestroyWindow(b);
+    e=CreateWindow(classname,"E",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,53,60,12,parent,(HMENU)77,inst,NULL);
+    rc=103;
+    if(!e||GetDlgCtrlID(e)!=77||GetNextDlgTabItem(parent,d,FALSE)!=e||
+       GetNextDlgTabItem(parent,e,FALSE)!=a||GetNextDlgTabItem(parent,a,TRUE)!=e)goto done;
+    m=GetSystemMenu(parent,FALSE);
+    rc=104;
+    if(!m||!ChangeMenu(m,0,"Sample",0x210,MF_APPEND)||
+       !ChangeMenu(m,0x210,"Edited",0x211,MF_CHANGE)||
+       !ChangeMenu(m,0x211,NULL,0,MF_DELETE)||
+       ChangeMenu(m,0x211,NULL,0,MF_DELETE))goto done;
+    rc=0;
+done:
+    DestroyWindow(parent);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -447,6 +480,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='H') return reserved_heap();
     if (*line=='E') return multiline_state(instance);
     if (*line=='P') return display_escape_state();
+    if (*line=='F') return dialog_control_state(instance);
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;

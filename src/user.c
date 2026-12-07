@@ -84,6 +84,7 @@ char opt_dump[40];
 int  opt_ready;
 static char readyfile[40] = "/tmp/w16.ready";
 static u16 activation_serial;
+static u32 window_order;
 static u16 capture_hwnd, focus_hwnd;    /* SetCapture / SetFocus */
 int user_window_focused(u16 hwnd){return focus_hwnd==hwnd;}
 static u16 key_mods;                    /* MWKMOD_* of the latest key event (GetKeyState, accelerators) */
@@ -1405,6 +1406,7 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     memset(w, 0, sizeof(*w));
 #endif
     w->used = 1;
+    w->order = ++window_order;
     w->hwnd = HWND_BASE + 4 * i;
     w->cls = ci;
     w->style = style;
@@ -3004,6 +3006,7 @@ struct wnd *win_alloc(void)
     memset(&wins[i], 0, sizeof(wins[i]));
 #endif
     wins[i].used = 1;
+    wins[i].order = ++window_order;
     wins[i].hwnd = HWND_BASE + 4 * i;
     wins[i].cls = -1;
     return &wins[i];
@@ -3872,6 +3875,30 @@ u32 u_GetDlgItemInt(u16 ss, u16 ap)
     }
     if (seg) wr16(seg, off, ok);
     return ok ? (u16)(neg ? 0u - (u16)value : (u16)value) : 0;
+}
+
+/* Use sibling creation order, not the recycled HWND table slot. */
+u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
+{
+    struct wnd *ctl,*next=0,*wrap=0,*w;
+    u16 parent,curr,i,prev;
+    if(ap>0xfffau)return 0;
+    parent=AW(4);curr=AW(2);prev=AW(0);ctl=win_get(curr);
+    if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
+    for(i=0;i<MAXWIN;i++){
+        w=&wins[i];
+        if(!w->used||w->parent!=parent||!w->visible||
+           (w->style&(WS_TABSTOP|WS_DISABLED))!=WS_TABSTOP)continue;
+        if(!wrap||(prev?w->order>wrap->order:w->order<wrap->order))wrap=w;
+        if((!ctl||(prev?w->order<ctl->order:w->order>ctl->order))&&
+           (!next||(prev?w->order>next->order:w->order<next->order)))next=w;
+    }
+    return next?next->hwnd:wrap?wrap->hwnd:curr;
+}
+u32 u_GetDlgCtrlID(u16 ss,u16 ap)
+{
+    struct wnd *w=ap<=0xfffeu?win_get(AW(0)):0;
+    return w&&w->parent?w->id:0;
 }
 
 /* GetDlgItem(hDlg, nIDDlgItem) */

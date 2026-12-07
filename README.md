@@ -104,11 +104,11 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
 | KERNEL | 78 / 192 | 40.6% |
-| USER | 188 / 387 | 48.6% |
+| USER | 191 / 387 | 49.4% |
 | GDI | 79 / 235 | 33.6% |
-| **Total (default)** | **345 / 814** | **42.4%** |
+| **Total (default)** | **348 / 814** | **42.8%** |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 86 / 235 (36.6%) and the total to 352 / 814 (43.2%). The separate opt-in PM companion remains at 328 ordinals; enabling only `W16_PM_WEP=1` binds 307 / 814 (37.7%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 86 / 235 (36.6%) and the total to 355 / 814 (43.6%). The separate opt-in PM companion remains at 328 ordinals; enabling only `W16_PM_WEP=1` binds 307 / 814 (37.7%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 

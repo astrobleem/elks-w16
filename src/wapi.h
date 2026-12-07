@@ -127,7 +127,7 @@ struct wnd {
     i16 scroll_min[2], scroll_max[2], scroll_pos[2];
     u8 scroll_init; /* per-axis state, cleared with the window */
     int  cls;
-    u32  style;
+    u32  style, order;
     int  x, y, w, h;            /* frame: screen coordinates (controls: parent client coordinates) */
     int  cx, cy, cw, ch;        /* client area inside the frame */
     int  ul, ut, ur, ub;        /* update rectangle, client coordinates */

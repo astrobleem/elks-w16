@@ -188,6 +188,11 @@ int main(void)
         menu_sys_open(w,1,0);nposts=0;key('c',0);
         check(nposts==1&&post_msg==WM_SYSCOMMAND&&post_wp==0x210&&post_hwnd==w->hwnd,
               "private command dispatches WM_SYSCOMMAND to its owner");
+        wr16(0,0,0x0080);wr16(0,2,0x211);wr16(0,4,100);wr16(0,6,0);wr16(0,8,0x210);wr16(0,10,h);
+        check(u_ChangeMenu(0,0)&&item_flags(h,0x211,0)==0,"legacy modify changes the command ID");
+        wr16(0,0,0x0200);wr16(0,2,0);wr16(0,8,0x211);
+        check(u_ChangeMenu(0,0)&&item_flags(h,0x211,0)==0xffff&&!u_ChangeMenu(0,0),
+              "legacy delete removes a leaf and fails on nonexistent item");
         check(!system_handle(w,1)&&item_flags(h,SC_CLOSE,0)==0xffff,"reset invalidates the previous menu");
         fresh=system_handle(w,0);
         check(fresh&&item_flags(fresh,SC_CLOSE,0)==0&&item_flags(fresh,0x210,0)==0xffff,

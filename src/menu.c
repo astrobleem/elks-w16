@@ -946,16 +946,14 @@ static void menu_changed(struct menu *mn)
 
 /* Append string/separator items to an existing owned menu or submenu.
  * Keep popup indices stable and insert ahead of any generated MDI tail. */
-u32 u_AppendMenu(u16 ss,u16 ap)
+static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
 {
     struct menu *mn,*next;
     struct menu_item item;
-    u16 flags,off,seg,i,n,base,cap,bytes;
+    u16 i,n,base,cap,bytes;
     int sub,x;
-    if(ap>0xfff6u)return 0;
-    flags=AW(6);off=AW(0);seg=AW(2);
     if(flags&~(MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))return 0;
-    if(!(mn=menu_of(AW(8),&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
+    if(!(mn=menu_of(hm,&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
     n=mn->t.n;
     if(n>=MENU_MAXITEMS)return 0;
     memset(&item,0,sizeof(item));
@@ -968,7 +966,7 @@ u32 u_AppendMenu(u16 ss,u16 ap)
             if(!(item.text[i]=rd8(seg,off+i)))break;
         }
         if(i==sizeof(item.text))return 0;
-        item.id=AW(4);
+        item.id=id;
     }
     x=mn->x0[0];
     base=n-mn->mdi_count;
@@ -992,16 +990,21 @@ u32 u_AppendMenu(u16 ss,u16 ap)
     return 1;
 }
 
+u32 u_AppendMenu(u16 ss,u16 ap)
+{
+    return ap<=0xfff6u?append_menu(AW(8),AW(6),AW(4),AW(2),AW(0)):0;
+}
+
 /* ModifyMenu: update existing string commands/separators. Popup replacement
  * and bitmap/owner-drawn items need different ownership and are refused. */
-u32 u_ModifyMenu(u16 ss,u16 ap)
+static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
 {
     struct menu *mn;
     struct menu_item *it;
-    u16 flags=AW(6),off=AW(0),seg=AW(2),i;
+    u16 i;
     char text[sizeof(mn->t.it[0].text)];
     if(flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR)) return 0;
-    it=find_item(AW(10),AW(8),flags,&mn);
+    it=find_item(hm,pos,flags,&mn);
     if(!it || (it->flags&MF_POPUP)) return 0;
     text[0]=0;
     if(!(flags&MF_SEPARATOR)) {
@@ -1013,10 +1016,43 @@ u32 u_ModifyMenu(u16 ss,u16 ap)
         }
         if(i==sizeof(text)) return 0;
     }
-    it->id=flags&MF_SEPARATOR?0:AW(4);
+    it->id=flags&MF_SEPARATOR?0:id;
     it->flags=(it->flags&MF_END)|(flags&~MF_BYPOSITION);
     strcpy(it->text,text);
     measure(mn,mn->x0[0]);
+    menu_changed(mn);
+    return 1;
+}
+
+u32 u_ModifyMenu(u16 ss,u16 ap)
+{
+    return ap<=0xfff4u?modify_menu(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0)):0;
+}
+
+/* Win16 ChangeMenu compatibility for existing string and separator items.
+ * Submenu handles identify their popup's table index: never renumber one.
+ * The old insert form and detached popup ownership are not implemented. */
+u32 u_ChangeMenu(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    struct menu_item *it;
+    u16 h,id,pos,flags,op,i,k,n,x;
+    if(ap>0xfff4u)return 0;
+    flags=AW(0);id=AW(2);pos=AW(8);h=AW(10);
+    op=flags&0x1380;flags&=~0x1380;
+    if(op==0x0100)return append_menu(h,flags,id,AW(6),AW(4));
+    if(op==0x0080)return modify_menu(h,pos,flags,id,AW(6),AW(4));
+    if((op!=0x0200&&op!=0x1000)||(flags&~MF_BYPOSITION))return 0;
+    it=find_item(h,pos,flags,&mn);
+    if(!it || (it->flags&MF_POPUP))return 0;
+    n=mn->t.n;k=it-mn->t.it;
+    if(k>=n-mn->mdi_count)return 0;
+    for(i=k+1;i<n;i++)if(mn->t.it[i].flags&MF_POPUP)return 0;
+    x=mn->x0[0];
+    if(pop.open&&pop.mi==mn->idx)close_popup(1);
+    memmove(it,it+1,(n-k-1)*sizeof(*it));
+    mn->t.n=(u8)(n-1);
+    measure(mn,x);
     menu_changed(mn);
     return 1;
 }
