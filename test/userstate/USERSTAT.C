@@ -6,10 +6,15 @@ extern BOOL WINAPI IsTwoByteCharPrefix(BYTE);
 
 static char classname[] = "W16StateTest";
 static int check_click, click_step, stress_click;
+static int probe_erase, erase_calls, accept_erase;
 static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
 
 LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (probe_erase && m==WM_ERASEBKGND) {
+        erase_calls++;
+        return accept_erase;
+    }
     if (check_click && m==WM_PAINT) {
         PAINTSTRUCT ps;
         BeginPaint(h,&ps);
@@ -497,6 +502,46 @@ static int popup_state(HINSTANCE inst)
     return AnyPopup()?117:0;
 }
 
+static int same_rect(const RECT *a,const RECT *b)
+{
+    return a->left==b->left && a->top==b->top &&
+           a->right==b->right && a->bottom==b->bottom;
+}
+
+static int update_rect_state(HINSTANCE inst)
+{
+    HWND w;
+    RECT dirty,actual;
+    int rc=119;
+    probe_erase=1;
+    w=CreateWindow(classname,"Update rectangle",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                   8,8,160,100,NULL,NULL,inst,NULL);
+    if(!w)return rc;
+    ValidateRect(w,NULL);
+    SetRect(&actual,99,99,99,99);
+    if(GetUpdateRect(w,&actual,TRUE)||!IsRectEmpty(&actual))goto done;
+    erase_calls=0;
+    rc=120;
+    SetRect(&dirty,5,6,25,26);
+    InvalidateRect(w,&dirty,FALSE);
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls)goto done;
+    rc=121;
+    InvalidateRect(w,&dirty,TRUE);
+    if(!GetUpdateRect(w,&actual,FALSE)||!same_rect(&dirty,&actual)||erase_calls)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=1)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=2)goto done;
+    rc=122;
+    accept_erase=1;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=3)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=3)goto done;
+    ValidateRect(w,NULL);
+    if(GetUpdateRect(w,&actual,FALSE)||!IsRectEmpty(&actual))goto done;
+    rc=0;
+done:
+    DestroyWindow(w);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -529,6 +574,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='P') return display_escape_state();
     if (*line=='F') return dialog_control_state(instance);
     if (*line=='Y') return keyboard_module_state();
+    if (*line=='U') return update_rect_state(instance);
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

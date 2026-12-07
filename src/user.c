@@ -2803,6 +2803,37 @@ static void validate_update(struct wnd *w,int l,int t,int r,int b)
     if (w->ul>=w->ur || w->ut>=w->ub) w->invalid=w->erase=0;
 }
 
+/* Query without validating the update. If requested, erase only a
+ * pending background and keep it pending when the handler declines. */
+u32 u_GetUpdateRect(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    u16 off,seg,h,dc;
+    int dirty;
+    if(ap>0xfff8u || !(w=win_get(h=AW(6))))return 0;
+    off=AW(2);seg=AW(4);
+    if((seg||off)&&!valid_coords(seg,off,8))return 0;
+    dirty=w->invalid;
+    if(seg||off) {
+        wr16(seg,off,dirty?w->ul:0);wr16(seg,off+2,dirty?w->ut:0);
+        wr16(seg,off+4,dirty?w->ur:0);wr16(seg,off+6,dirty?w->ub:0);
+    }
+    if(dirty&&AW(0)&&w->erase&&(dc=dc_create(w,1))) {
+        u32 order=w->order;
+#if W16_RM_CLIP
+        if(!dc_clip_paint(dc_get(dc),w->ul,w->ut,w->ur,w->ub)){
+            dc_release(dc);
+            return dirty;
+        }
+#endif
+        w->erase=0;
+        if(!win_send(w,WM_ERASEBKGND,dc,0)&&win_get(h)==w&&
+           w->order==order&&w->invalid)w->erase=1;
+        dc_release(dc);
+    }
+    return dirty;
+}
+
 /* ValidateRect(hwnd, lpRect): a null RECT validates the whole client. */
 u32 u_ValidateRect(u16 ss, u16 ap)
 {
