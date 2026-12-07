@@ -2,7 +2,21 @@
 .code16
 .text
 .global probe_guest, probe_old, probe_unknown, probe_init, probe_callback_a, probe_callback_b
+.global probe_mux_old, probe_mux_unknown
 probe_guest:
+ movw $0,4
+ mov $0x1600,%ax
+ stc
+ int $0x2f
+ jnc .Lguest_mux_done
+ cmp $0x1600,%ax
+ jne .Lguest_mux_done
+ mov $0x1601,%ax
+ int $0x2f
+ cmp $0xd444,%ax
+ jne .Lguest_mux_done
+ movw $1,4
+.Lguest_mux_done:
  mov $0x3000,%ax
  int $0x21
  mov %ax,0
@@ -18,6 +32,14 @@ probe_old:
  iret
 probe_unknown:
  int $0x21
+ lret
+
+probe_mux_old:
+ mov $0xd444,%ax
+ iret
+probe_mux_unknown:
+ mov $0x1600,%ax
+ int $0x2f
  lret
 
 probe_init:

@@ -5,6 +5,8 @@
 #define W16_INT21_BYTES (2+8*W16_INT21_TASKS)
 #define W16_INT21_MAGIC0 0x3157
 #define W16_INT21_MAGIC1 0x5236
+#define W16_INT21_VERSION 3
+#define W16_INT2F_ENTRY_AT 18
 #ifndef __ASSEMBLER__
 #include "w16.h"
 /* Experimental pristine-fork prerequisite; call before any guest or thunk init. */

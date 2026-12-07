@@ -98,7 +98,7 @@ w16_thunk_share:
  jne .Lcontext_missing
  cmpw $W16_INT21_MAGIC1,%es:4(%di)
  jne .Lcontext_missing
- cmpw $2,%es:6(%di)
+ cmpw $W16_INT21_VERSION,%es:6(%di)
  jne .Lcontext_missing
  mov %es:8(%di),%ax
  mov %ax,%es
