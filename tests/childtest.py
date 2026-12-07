@@ -59,7 +59,7 @@ static struct placement *placement_get(struct wnd*,int);
 static void placement_moved(struct wnd*);
 static void placement_forget(struct wnd*);
 static int show_window(struct wnd*,u16);
-struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS];
+struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS]; static u32 window_order;
 static GR_WINDOW_ID nx_focus;
 static GR_WINDOW_ID GrGetFocus(void){return nx_focus;}
 static int scr_w=320,scr_h=200;
