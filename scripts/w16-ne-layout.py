@@ -12,7 +12,7 @@ partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
 near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
-                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o) ')
+                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o *editmulti.o) ')
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
 cold = ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt')

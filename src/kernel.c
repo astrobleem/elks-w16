@@ -450,11 +450,9 @@ u32 k_LocalInit(u16 ss,u16 ap)
     return 1;
 }
 
-/* LocalAlloc(wFlags, wBytes) */
-u32 k_LocalAlloc(u16 ss, u16 ap)
+u16 local_alloc_for(struct ne_module *m,u16 bytes,u16 flags)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 bytes=AW(0),flags=AW(2),dg,lh_start,lh_end,p,need;
+    u16 dg,lh_start,lh_end,p,need;
     if(!m) return 0;
     dg=m->dgroup; p=lh_start=m->local_start; lh_end=m->local_end;
     if (bytes > 0xFFF0u)
@@ -491,13 +489,16 @@ u32 k_LocalAlloc(u16 ss, u16 ap)
     return 0;
 }
 
+/* LocalAlloc(wFlags, wBytes) */
+u32 k_LocalAlloc(u16 ss, u16 ap)
+{ return local_alloc_for(local_caller(ss,ap),AW(0),AW(2)); }
+
 /* LocalReAlloc(hMem,bytes,flags). Local handles are fixed offsets here.
  * Grow only into adjacent free storage: neither a retained pointer nor a DLL's
  * DS can be invalidated. Failure leaves both the block and free list intact. */
-u32 k_LocalReAlloc(u16 ss,u16 ap)
+u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 flags=AW(0),bytes=AW(2),h=AW(4),b,old,size,need,next,rest;
+    u16 b,old,size,need,next,rest;
     if(!m || !bytes || bytes>0xfff0u || (flags&~0x0042u)) return 0;
     b=lh_walk(m,h,0,0);
     if(!b) return 0;
@@ -522,28 +523,35 @@ u32 k_LocalReAlloc(u16 ss,u16 ap)
     return h;
 }
 
+u32 k_LocalReAlloc(u16 ss, u16 ap)
+{ return local_resize_for(local_caller(ss,ap),AW(4),AW(2),AW(0)); }
+
+u16 local_free_for(struct ne_module *m,u16 h)
+{
+    u16 b=lh_walk(m,h,0,0);
+    if(!b)return h;
+    wr16(m->dgroup,b,rd16(m->dgroup,b)&~1u);
+    return 0;
+}
+
 /* LocalFree(hMem): 0 on success, the handle on failure */
 u32 k_LocalFree(u16 ss, u16 ap)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 h = AW(0), b = lh_walk(m,h, 0, 0);
-    if (!b) {
-        wlog("w16: LocalFree(%04x): not a local heap block in use\n", h);
-        return h;
-    }
-    wr16(m->dgroup, b, rd16(m->dgroup, b) & ~1u);
-    return 0;
+    u16 h=AW(0), result=local_free_for(local_caller(ss,ap),h);
+    if(result)wlog("w16: LocalFree(%04x): not a local heap block in use\n",h);
+    return result;
 }
 
 u32 k_LocalLock(u16 ss, u16 ap)   { return lh_walk(local_caller(ss,ap),AW(0),0,0) ? AW(0) : 0; }
 u32 k_LocalUnlock(u16 ss, u16 ap) { (void)ss; (void)ap; return 0; }
 
-u32 k_LocalSize(u16 ss, u16 ap)
+u16 local_size_for(struct ne_module *m,u16 h)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 b = lh_walk(m,AW(0), 0, 0);
-    return b ? (rd16(m->dgroup, b) & ~1u) - 2 : 0;
+    u16 b=lh_walk(m,h,0,0);
+    return b?(rd16(m->dgroup,b)&~1u)-2:0;
 }
+u32 k_LocalSize(u16 ss, u16 ap)
+{ return local_size_for(local_caller(ss,ap),AW(0)); }
 
 /* ---------------------------------------------------------------- resources */
 /* FindResource returns an HRSRC naming a file range; LoadResource reads it into a segment of its own,

@@ -50,6 +50,7 @@ test: test-input host samples
 	python3 tests/childtest.py
 	python3 tests/windowtexttest.py
 	python3 tests/editcontroltest.py
+	python3 tests/multiedittest.py
 	python3 tests/filelisttest.py
 	python3 tests/textlayouttest.py
 	python3 tests/statictexttest.py

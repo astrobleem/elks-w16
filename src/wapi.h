@@ -119,6 +119,8 @@ struct wclass {
     char menu[16];              /* lpszMenuName: a name, "#n", or empty */
 };
 
+struct multi_edit;
+
 struct wnd {
     u8   used, visible, shown, invalid, erase, active;
     u16  hwnd, hinst, procoff, procseg;
@@ -135,6 +137,7 @@ struct wnd {
     char title[100];
 #endif
     struct filelist *list;
+    struct multi_edit *multiedit;
     GR_WINDOW_ID frame, client; /* controls: one Nano-X window, frame == client */
     u16  mdi_active;            /* active child HWND, MDICLIENT only */
     u16  owner;                 /* owned top-level window; distinct from a child parent */
@@ -245,6 +248,12 @@ int gdi_unmap_point(struct dc *d,int *x,int *y);
 void      dc_release(u16 hdc);
 struct wnd *win_alloc(void);
 u16 owner_button_create(u16 ss, u16 ap);
+int editmulti_init(struct wnd *,u16 seg,u16 off);
+void editmulti_free(struct wnd *);
+void editmulti_paint(struct wnd *,int focused);
+void editmulti_click(struct wnd *,int x,int y);
+u32 editmulti_message(struct wnd *,u16 msg,u16 wp,u32 lp);
+int user_window_focused(u16 hwnd);
 void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);

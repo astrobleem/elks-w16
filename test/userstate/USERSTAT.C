@@ -323,6 +323,55 @@ static int reserved_heap(void)
     return 0;
 }
 
+/* Real multiline controls expose their task-local text handle. */
+static int multiline_state(HINSTANCE inst)
+{
+    HWND parent,edit;
+    HLOCAL old,newbuf;
+    LPSTR p;
+    char buf[40];
+    int rc=0;
+    parent=CreateWindow(classname,"Edit test",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+                        10,10,200,112,NULL,NULL,inst,NULL);
+    if(!parent)return 76;
+    edit=CreateWindow("EDIT","",WS_CHILD|WS_VISIBLE|ES_MULTILINE|ES_AUTOVSCROLL|ES_AUTOHSCROLL,
+                      2,2,150,68,parent,(HMENU)15,inst,NULL);
+    if(!edit){rc=77;goto done;}
+    SetFocus(edit);
+    old=(HLOCAL)SendMessage(edit,EM_GETHANDLE,0,0);
+    if(!old||!LocalSize(old)||SendMessage(edit,EM_GETLINECOUNT,0,0)!=1){rc=78;goto done;}
+    SetWindowText(edit,"abc\r\ndef\r\n");
+    if(GetWindowText(edit,buf,sizeof(buf))!=10 || lstrcmp(buf,"abc\r\ndef\r\n") ||
+       SendMessage(edit,EM_GETLINECOUNT,0,0)!=3 ||
+       SendMessage(edit,EM_GETSEL,0,0)!=0 || SendMessage(edit,EM_GETMODIFY,0,0)){rc=79;goto done;}
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(3,3));
+    SendMessage(edit,WM_CHAR,'!',1);
+    SendMessage(edit,WM_CHAR,VK_RETURN,1);
+    if(SendMessage(edit,EM_GETLINECOUNT,0,0)!=4 || GetWindowTextLength(edit)!=13 ||
+       !SendMessage(edit,EM_GETMODIFY,0,0)){rc=80;goto done;}
+    SendMessage(edit,WM_CHAR,VK_BACK,1);
+    if(GetWindowText(edit,buf,sizeof(buf))!=11 || lstrcmp(buf,"abc!\r\ndef\r\n") ||
+       SendMessage(edit,EM_LINEINDEX,1,0)!=6){rc=81;goto done;}
+    newbuf=LocalAlloc(LMEM_MOVEABLE|LMEM_ZEROINIT,64);
+    p=(LPSTR)LocalLock(newbuf);
+    if(!p){rc=82;goto done;}
+    lstrcpy(p,"one\r\ntwo");
+    LocalUnlock(newbuf);
+    if(!SendMessage(edit,EM_SETHANDLE,newbuf,0)){LocalFree(newbuf);rc=83;goto done;}
+    if(SendMessage(edit,EM_GETHANDLE,0,0)!=newbuf||!LocalSize(old)||
+       SendMessage(edit,EM_GETMODIFY,0,0)||SendMessage(edit,EM_GETSEL,0,0)!=0){rc=84;goto done;}
+    LocalFree(old);
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(0,3));
+    SendMessage(edit,EM_REPLACESEL,0,(LPARAM)(LPCSTR)"XYZ");
+    if(GetWindowText(edit,buf,sizeof(buf))!=8 || lstrcmp(buf,"XYZ\r\ntwo") ||
+       SendMessage(edit,EM_GETSEL,0,0)!=MAKELONG(3,3)){rc=85;goto done;}
+    DestroyWindow(edit);
+    if(LocalSize(newbuf))rc=86;
+done:
+    DestroyWindow(parent);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -351,6 +400,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='G') return global_capacity();
     if (*line=='K') return raw_keyboard_state(instance);
     if (*line=='H') return reserved_heap();
+    if (*line=='E') return multiline_state(instance);
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;

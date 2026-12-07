@@ -85,6 +85,7 @@ int  opt_ready;
 static char readyfile[40] = "/tmp/w16.ready";
 static u16 activation_serial;
 static u16 capture_hwnd, focus_hwnd;    /* SetCapture / SetFocus */
+int user_window_focused(u16 hwnd){return focus_hwnd==hwnd;}
 static u16 key_mods;                    /* MWKMOD_* of the latest key event (GetKeyState, accelerators) */
 
 #define CAPH  (font_h + 1)
@@ -965,7 +966,8 @@ static void translate_event(GR_EVENT *ev)
         }
         if (w->ctl==CTL_EDIT && down) {
             focus_hwnd=w->hwnd;GrSetFocus(w->frame);
-            w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);
+            if(w->multiedit)editmulti_click(w,ev->button.x,ev->button.y);
+            else {w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);}
         }
         if (w->ctl) {                   /* built-in push buttons notify their parent */
             if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && (ev->button.changebuttons & MWBUTTON_L)) {
@@ -1928,6 +1930,7 @@ static void free_controls(u16 parent)
             if (wins[i].icon)
                 free(wins[i].icon);
             wins[i].icon = 0;
+            editmulti_free(&wins[i]);
             free(wins[i].extra); wins[i].extra = 0;
             if(wins[i].list){filelist_clear(wins[i].list);free(wins[i].list);wins[i].list=0;}
             wins[i].used = 0;
@@ -1969,6 +1972,7 @@ static void destroy_window(struct wnd *w)
     if (keyup_hwnd == hwnd)
         keyup_pending = 0;
     free_controls(hwnd);
+    editmulti_free(w);
     free(w->extra); w->extra=0;
     placement_forget(w);
     w->used = 0;
@@ -2249,7 +2253,7 @@ static int next_msg(struct qmsg *m, int block)
 
     for (;;) {
         launch_poll();
-        if (opt_quit_s && !quit_sent && now_ms() - w16_t0 >= (u32)opt_quit_s * 1000ul) {
+        if (opt_quit_s>0 && !quit_sent && now_ms() - w16_t0 >= (u32)opt_quit_s * 1000ul) {
             quit_sent = 1;                  /* -q: close the main window as the system menu would */
             for (i = 0; i < MAXWIN; i++)
                 if (wins[i].used && !wins[i].ctl && !wins[i].isdialog) {
@@ -2312,6 +2316,11 @@ static int next_msg(struct qmsg *m, int block)
                     wait = (u32)left;
             }
             wait=launch_wait(wait);
+            if(opt_quit_s>0 && !quit_sent){
+                u32 timeout=(u32)opt_quit_s*1000ul,age=now-w16_t0;
+                u32 left=age>=timeout?1:timeout-age;
+                if(left<wait)wait=left;
+            }
             if (!block)                         /* PeekMessage: nothing to report */
                 return 0;
             if (wait != 0xFFFFFFFFul) {
@@ -2448,6 +2457,8 @@ static u32 window_message(u16 hwnd,u16 msg,u16 wp,u32 lp)
 {
     struct wnd *w=win_get(hwnd);u32 r;
     if(!w)return 0;
+    if(w->multiedit && (msg==WM_SYSKEYDOWN||msg==WM_SYSKEYUP||msg==WM_SYSCHAR))
+        return default_system_key(w,msg,wp,lp);
     r=w->ctl&&!w->procseg?control_message(w,msg,wp,lp):win_send(w,msg,wp,lp);
     if(!r && w->isdialog && (msg==0x000d || msg==0x000e))
         r=control_message(w,msg,wp,lp);
@@ -2590,6 +2601,7 @@ u32 u_SetWindowText(u16 ss, u16 ap)
     struct wnd *w = win_get(AW(4));
     if (!w)
         return 0;
+    if(w->multiedit)return editmulti_message(w,0x000c,0,AL(0));
     fstrncpy_in(w->title, AW(2), AW(0), 100);
     vlog("w16: SetWindowText(%04x) \"%s\"\n", AW(4), w->title);
     if (w->visible && w->ctl)
@@ -3061,6 +3073,7 @@ static void paint_control(struct wnd *w)
         }
         break;
     case CTL_EDIT:
+        if(w->multiedit){editmulti_paint(w,focus_hwnd==w->hwnd);break;}
         gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gc,0,0,w->w,w->h);
         if(w->title[0]) GrText(f,gc,2,1,w->title,strlen(w->title),GR_TFASCII|GR_TFTOP);
         if(focus_hwnd==w->hwnd){
@@ -3264,6 +3277,7 @@ static void dlg_command(struct wnd *d, u16 id)
 static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
     u16 len=(u16)strlen(w->title),a,b,n,off=(u16)lp,seg=(u16)(lp>>16);
+    if(w->multiedit)return editmulti_message(w,msg,wp,lp);
     if(w->ctl==CTL_LIST)return list_message(w,msg,wp,lp);
     if(msg==0x000e) return len; /* WM_GETTEXTLENGTH */
     if(msg==0x000d){ /* WM_GETTEXT */

@@ -315,6 +315,10 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #endif
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
 extern struct ne_module *w16_mod, *w16_aux;
+u16 local_alloc_for(struct ne_module *,u16 bytes,u16 flags);
+u16 local_resize_for(struct ne_module *,u16 handle,u16 bytes,u16 flags);
+u16 local_free_for(struct ne_module *,u16 handle);
+u16 local_size_for(struct ne_module *,u16 handle);
 struct ne_module *task_instance_module(u16 instance);
 u16 task_callback_instance(u16 code,u16 pc);
 extern u16 w16_app_ss, w16_app_sp, w16_ldr_sp;
