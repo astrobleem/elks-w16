@@ -327,6 +327,30 @@ u16 files_unlink(u16 seg,u16 off)
     return 0;
 }
 
+/* DOS AH=56: move one regular file inside C: without replacing a
+ * destination. ELKS Minix supports link/unlink; a filesystem that cannot
+ * make the new link fails without deleting or rewriting the source. */
+u16 files_rename(u16 ds,u16 dx,u16 es,u16 di)
+{
+    char name[PATHLEN],from[PATHLEN],to[PATHLEN];
+    struct stat st;
+    u16 err;
+    if(read_name(ds,dx,name) || local_path(name,from,0) ||
+       read_name(es,di,name) || local_path(name,to,1))return dos_error();
+    if(lstat(from,&st)<0)return dos_error();
+    if(!(st.st_mode&0222))return 5;
+    if(!lstat(to,&st))return 5;
+    if(errno!=ENOENT)return dos_error();
+    if(link(from,to)<0)return errno==EEXIST?5:errno==EXDEV?17:dos_error();
+    if(unlink(from)<0){
+        err=dos_error();
+        unlink(to);
+        return err;
+    }
+    sync();
+    return 0;
+}
+
 /* OpenFile(name,OFSTRUCT*,style); OFSTRUCT is 136 Win16 bytes. */
 u32 k_OpenFile(u16 ss,u16 ap)
 {

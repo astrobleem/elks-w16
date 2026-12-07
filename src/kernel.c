@@ -1131,6 +1131,13 @@ void W16_CDECL w16_int21_dispatch(void)
         if(error)fl|=1;
         break;
     }
+    case 0x56: {               /* DOS rename: DS:DX to ES:DI */
+        u16 error=files_rename(rd16(ss,f+R_DS),rd16(ss,f+R_DX),
+                               rd16(ss,f+R_ES),rd16(ss,f+R_DI));
+        wr16(ss,f+R_AX,error);
+        if(error)fl|=1;
+        break;
+    }
     case 0x41: {               /* unlink within mapped local drive only */
         u16 error=files_unlink(rd16(ss,f+R_DS),rd16(ss,f+R_DX));
         wr16(ss,f+R_AX,error);

@@ -16,6 +16,8 @@ code=r'''
 #define R_AX 0
 #define R_DX 6
 #define R_SI 8
+#define R_DI 10
+#define R_ES 12
 #define R_DS 14
 #define R_FL 22
 static void dispatch(u16 ss,u16 f){u16 ax=rd16(ss,f+R_AX),al=ax&255,fl=rd16(ss,f+R_FL)&~1;
@@ -25,6 +27,12 @@ static void dispatch(u16 ss,u16 f){u16 ax=rd16(ss,f+R_AX),al=ax&255,fl=rd16(ss,f
 }
 static void call(u16 ss,u16 ds,u16 ax,const char *name,u16 cx){
  fcopy_out(ds,0,name,strlen(name)+1);wr16(ss,R_AX,ax);wr16(ss,R_DS,ds);wr16(ss,R_DX,0);wr16(ss,R_CX,cx);wr16(ss,R_FL,0x201);dispatch(ss,0);
+}
+static u16 move(u16 ss,u16 ds,u16 es,const char *src,const char *dst){
+ fcopy_out(ds,0,src,strlen(src)+1);fcopy_out(es,52,dst,strlen(dst)+1);
+ wr16(ss,R_AX,0x5600);wr16(ss,R_DS,ds);wr16(ss,R_DX,0);
+ wr16(ss,R_ES,es);wr16(ss,R_DI,52);wr16(ss,R_FL,0x200);dispatch(ss,0);
+ assert((rd16(ss,R_FL)&1)==!!rd16(ss,R_AX));return rd16(ss,R_AX);
 }
 int main(void){u16 ss,ds;char path[124],buf[64],native[1024],after[1024];int fd,status;pid_t child;
  assert(getcwd(native,sizeof(native)));
@@ -73,7 +81,20 @@ int main(void){u16 ss,ds;char path[124],buf[64],native[1024],after[1024];int fd,
  call(ss,ds,0x4300,"escape",0);assert(rd16(ss,R_AX)==5&&(rd16(ss,R_FL)&1));
  call(ss,ds,0x3b00,"escape",0);assert(rd16(ss,R_AX)==3&&(rd16(ss,R_FL)&1));
  call(ss,ds,0x4300,"..\\Sub\\Card.GRP",0);assert(rd16(ss,R_FL)&1);
- seg_free(ss);seg_free(ds);puts("DOS AH0E/19/3B/43/47: mapped drive, private cwd, attributes, failures and read-only protection passed");return 0;
+ assert(move(ss,ds,ss,"card.grp","..\\gone.grp")==5);
+ assert(move(ss,ds,ss,"card.grp","D:\\Gone.GRP")==15);
+ assert(move(ss,ds,ss,"card.grp","escape\\gone.grp")==5);
+ fd=open("Pictures/Sub/Exists.GRP",O_CREAT|O_WRONLY,0600);
+ assert(fd>=0&&write(fd,"KEEP",4)==4&&!close(fd));
+ assert(move(ss,ds,ss,"card.grp","exists.grp")==5);
+ fd=open("Pictures/Sub/Exists.GRP",O_RDONLY);
+ assert(fd>=0&&read(fd,buf,4)==4&&!memcmp(buf,"KEEP",4)&&!close(fd));
+ assert(!move(ss,ds,ss,"card.grp","C:\\Pictures\\Done.GRP"));
+ assert(access("Pictures/Sub/Card.GRP",F_OK)<0);
+ fd=open("Pictures/Done.GRP",O_RDONLY);
+ assert(fd>=0&&read(fd,buf,4)==4&&!memcmp(buf,"PMCC",4)&&!close(fd));
+ assert(move(ss,ds,ss,"card.grp","gone.grp")==2);
+ seg_free(ss);seg_free(ds);puts("DOS AH0E/19/3B/43/47/56: mapped drive, private cwd, attributes, constrained rename, failures and read-only protection passed");return 0;
 }
 '''
 with tempfile.TemporaryDirectory() as d:

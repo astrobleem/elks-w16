@@ -391,5 +391,6 @@ int gdi_clipboard(u16 h,u16 format,int release);
 int bitmap_clipboard(u16 h,int release);
 void files_shutdown(void);
 u16 files_unlink(u16 seg,u16 off);
+u16 files_rename(u16 ds,u16 dx,u16 es,u16 di);
 
 #endif
