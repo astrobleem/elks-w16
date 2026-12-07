@@ -26,6 +26,7 @@ static struct wnd *mdi_child(struct wnd *);
 static int mdi_activate(struct wnd *,u16);
 static void mdi_release(struct wnd *);
 static u16 set_focus(struct wnd *);
+static u32 window_message(u16,u16,u16,u32);
 /* Sparse normal/icon geometry: ordinary windows allocate no placement record. */
 struct placement {
  struct placement *next;u16 hwnd;GR_WINDOW_ID frame;
@@ -1713,10 +1714,10 @@ static u16 set_focus(struct wnd *w)
     if(focus_hwnd==target)return prev;
     notified=focus_hwnd;old=win_get(notified);
     focus_hwnd=target;
-    if(old)win_send(old,0x0008,target,0); /* WM_KILLFOCUS */
+    if(old)window_message(notified,0x0008,target,0); /* WM_KILLFOCUS */
     if(focus_hwnd!=target)return prev;
     w=win_get(target);
-    if(w){GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);win_send(w,WM_SETFOCUS,notified,0);}
+    if(w){GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);window_message(target,WM_SETFOCUS,notified,0);}
     return prev;
 }
 
@@ -2373,7 +2374,6 @@ int user_drag_alive(u16 h,GR_WINDOW_ID frame)
 {struct wnd *w=win_get(h);return w&&w->frame==frame&&capture_hwnd==h&&!blocked(w);}
 void user_drag_release(u16 h){if(capture_hwnd==h)capture_hwnd=0;}
 static u32 dispatch(u16,u16,u16,u32);
-static u32 window_message(u16,u16,u16,u32);
 /* Keep timers/paints and ordinary messages live during the modal drag. Quit
  * is put back for the application's outer loop; it is never swallowed. */
 int user_drag_next(u16 h,GR_WINDOW_ID frame,struct drag_event *out)
@@ -3348,6 +3348,12 @@ static void dlg_command(struct wnd *d, u16 id)
 static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
     u16 len=(u16)strlen(w->title),a,b,n,off=(u16)lp,seg=(u16)(lp>>16);
+    if(w->ctl==CTL_EDIT&&(msg==WM_SETFOCUS || msg==0x0008)){
+        struct wnd *parent=win_get(w->parent);
+        if(parent)win_send(parent,WM_COMMAND,w->id,
+            ((u32)(msg==WM_SETFOCUS?0x0100:0x0200)<<16)|w->hwnd);
+        return 0;
+    }
     if(w->multiedit)return editmulti_message(w,msg,wp,lp);
     if(w->ctl==CTL_LIST)return list_message(w,msg,wp,lp);
     if(w->ctl==CTL_SCROLL && (msg==WM_KEYDOWN||msg==WM_KEYUP)){scrollbar_key(w,wp,msg==WM_KEYDOWN);return 0;}

@@ -34,6 +34,7 @@ static struct wnd*mdi_child(struct wnd*w){(void)w;return 0;}
 static int mdi_activate(struct wnd*c,u16 h){(void)c;(void)h;assert(0);return 0;}
 static void GrSetFocus(u16 n){native=n;}
 static void win_send(struct wnd*w,u16 msg,u16 wp,u32 lp){(void)lp;owners[count]=w->hwnd;msgs[count]=msg;params[count++]=wp;if(redirect&&msg==7&&w->hwnd==1){redirect=0;set_focus(&wins[1]);}}
+static void window_message(u16 h,u16 msg,u16 wp,u32 lp){win_send(win_get(h),msg,wp,lp);}
 static u16 GrGetFocus(void){return native;}
 static struct wnd*win_by_nx(u16 n,int *client){unsigned i;for(i=0;i<MAXWIN;i++){
  if(n==wins[i].frame||n==wins[i].client){*client=n==wins[i].client;return &wins[i];}}
