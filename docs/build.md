@@ -237,6 +237,7 @@ w16 mbtest.exe
 ```
 
 - `-p` keeps Nano-X alive between applications. Without it, the server exits when the client closes.
+- If a single real-mode application runs out of its declared local heap, try `w16 -H 8192 app.exe` to reserve at least 8 KiB before loading. This does not move memory, change the EXE, or bypass missing APIs.
 - Run **one Win16 application at a time**.
 - HELLO16 closes with Esc or Q; its exit code is the number of keys typed.
 - DLGTEST returns 1 for OK/Enter and 2 for Cancel/Esc. Those are application results, not loader errors.

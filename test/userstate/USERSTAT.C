@@ -311,6 +311,15 @@ static int raw_keyboard_state(HINSTANCE inst)
     return rc?rc:(down==2 && up==2 && chars==2 ? 0 : 71);
 }
 
+/* Requires w16 -H 8192. The EXE's linked minimum is only 1 KiB. */
+static int reserved_heap(void)
+{
+    HLOCAL h=LocalAlloc(LMEM_FIXED|LMEM_ZEROINIT,4096);
+    if(!h)return 73;
+    if(LocalSize(h)<4096 || LocalFree(h))return 74;
+    return 0;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -338,6 +347,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='T') return idle_timer_state(instance);
     if (*line=='G') return global_capacity();
     if (*line=='K') return raw_keyboard_state(instance);
+    if (*line=='H') return reserved_heap();
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;

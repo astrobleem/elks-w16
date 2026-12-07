@@ -372,7 +372,7 @@ static struct ne_module *local_caller(u16 ss,u16 ap)
 static void lheap_init(struct ne_module *m)
 {
     u16 lh_start=m->heap_start, lh_end=m->dgroup_size & ~1u;
-    if (!m->heap || lh_end < lh_start + 4) {
+    if ((u32)lh_end < (u32)lh_start + 4) {
         m->local_start = m->local_end = 0;
         return;
     }
