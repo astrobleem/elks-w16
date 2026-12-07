@@ -74,6 +74,9 @@ void gdi_usebg(int on){(void)on;}
 void gdi_text_size(const char*s,int n,GR_SIZE*x,GR_SIZE*y,GR_SIZE*b){(void)s;*x=6*n;*y=13;*b=11;}
 int user_window_focused(u16 h){return h==first.hwnd;}
 u16 user_key_mods(void){return 0;}
+int clipboard_copy_text(u16 h,u16 s,u16 o,u16 n){(void)h;(void)s;(void)o;(void)n;return 0;}
+u16 clipboard_lock_text(u16*s,u16*n){(void)s;(void)n;return 0;}
+u32 global_unlock(u16 h){(void)h;return 0;}
 '''
 test = r'''
 static u32 msg(u16 id,u16 wp,u32 lp){return editmulti_message(&first,id,wp,lp);}

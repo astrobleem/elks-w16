@@ -115,6 +115,7 @@ static void dc_release(u16 h){assert(dc_owner&&h==0x440);dc_owner=0;dc_released+
 u16 owner_button_create(u16,u16);
 int editmulti_init(struct wnd*w,u16 s,u16 o){(void)w;(void)s;(void)o;assert(0);return 0;}
 void editmulti_free(struct wnd*w){assert(!w->multiedit);}
+void clipboard_window_gone(u16 hwnd){(void)hwnd;}
 static void gdi_fill(unsigned w,unsigned c,int x,int y,int wd,int ht){(void)w;(void)c;(void)x;(void)y;(void)wd;(void)ht;}
 static u16 key_mods,mdi_serial;
 static int mdi_default_commands=1,query_open=1;

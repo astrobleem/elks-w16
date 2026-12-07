@@ -31,6 +31,49 @@ void clipboard_shutdown(void)
  }
  opened=count=0;opened_by=owner=0;
 }
+/* Built-in EDIT's operations use the same clipboard and ownership as USER
+ * calls. Do not clear existing data until a complete replacement exists. */
+int clipboard_copy_text(u16 hwnd,u16 seg,u16 off,u16 len)
+{
+ u16 h,n,done=0;u32 ptr;u8 buf[64];unsigned i;
+ if(opened||!hwnd||!win_get(hwnd)||len>0xffefu||
+    (u32)off+len>0x10000UL||((u32)seg<<4)+off+len>0x100000UL)return 0;
+ for(i=0;i<CLIP_FORMATS;i++)if(!releasable(i))return 0;
+ h=global_alloc((u32)len+1,2);
+ if(!h)return 0;
+ if(!global_pointer(h,&ptr)||!ptr){global_free(h);return 0;}
+ while(done<len){
+  n=len-done;if(n>sizeof(buf))n=sizeof(buf);
+  fcopy_in(buf,seg,off+done,n);fcopy_out((u16)(ptr>>16),done,buf,n);
+  done+=n;
+ }
+ wr8((u16)(ptr>>16),len,0);
+ global_unlock(h);
+ if(!global_clipboard_take(h)){global_free(h);return 0;}
+ for(i=0;i<CLIP_FORMATS;i++)release_slot(i);
+ owner=hwnd;handles[0]=h;order[0]=0;count=1;
+ return 1;
+}
+
+u16 clipboard_lock_text(u16 *seg,u16 *capacity)
+{
+ u32 p;u16 h=handles[0];
+ if(opened||!h||!global_pointer(h,&p)||!p)return 0;
+ *seg=(u16)(p>>16);*capacity=(u16)global_size(h);
+ return h; /* release with GlobalUnlock after use */
+}
+
+void clipboard_window_gone(u16 hwnd)
+{
+ if(owner==hwnd)owner=0; /* CF_TEXT stays on the clipboard */
+ if(opened_by==hwnd){opened=0;opened_by=0;}
+}
+
+u32 u_GetClipboardOwner(u16 ss,u16 ap)
+{
+ (void)ss;(void)ap;
+ return owner&&win_get(owner)?owner:0;
+}
 u32 u_OpenClipboard(u16 ss,u16 ap)
 {
  if(opened||(AW(0)&&!win_get(AW(0))))return 0;

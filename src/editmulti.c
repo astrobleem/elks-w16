@@ -329,6 +329,29 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     case EM(21): e->limit=wp?earlier(wp,EDIT_MAX):EDIT_MAX;return 0;
     case EM(25): return line_number(e,wp==0xffff?e->caret:earlier(wp,e->len));
     case EM(30): return line_number(e,e->top);
+    case 0x0301: /* WM_COPY */
+        a=lo(e);b=hi(e);
+        if(b>a)clipboard_copy_text(w->hwnd,e->m->dgroup,e->handle+a,b-a);
+        return 0;
+    case 0x0300: /* WM_CUT */
+    case 0x0303: /* WM_CLEAR */
+        a=lo(e);b=hi(e);
+        if((w->style&ES_READONLY)||a==b)return 0;
+        if(msg==0x0300 && !clipboard_copy_text(w->hwnd,e->m->dgroup,e->handle+a,b-a))return 0;
+        if(!splice(e,a,b,0,0,0,0))return 0;
+        break;
+    case 0x0302: { /* WM_PASTE */
+        u16 h,cap_bytes;
+        int ok;
+        if(w->style&ES_READONLY)return 0;
+        h=clipboard_lock_text(&s,&cap_bytes);
+        if(!h)return 0;
+        n=bounded_len(s,0,cap_bytes);
+        ok=n!=0xffff && splice(e,lo(e),hi(e),s,0,0,n);
+        global_unlock(h);
+        if(!ok)return 0;
+        break;
+    }
     case WM_KEYDOWN:
         p=e->caret;a=lo(e);b=hi(e);
         if(wp==0x24) p=bol(e,p);                 /* Home */

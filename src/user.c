@@ -1922,6 +1922,7 @@ static void free_controls(u16 parent)
     for (i = 0; i < MAXWIN; i++)
         if (wins[i].used && wins[i].ctl && wins[i].parent == parent) {
             purge(wins[i].hwnd);
+            clipboard_window_gone(wins[i].hwnd);
             if(focus_hwnd==wins[i].hwnd)focus_hwnd=0;
             if(capture_hwnd==wins[i].hwnd)capture_hwnd=0;
             if(f10_default==wins[i].hwnd)f10_default=0;
@@ -1968,6 +1969,7 @@ static void destroy_window(struct wnd *w)
         menu_free(w->hmenu);
     w->hmenu = 0;
     purge(hwnd);
+    clipboard_window_gone(hwnd);
     if(f10_default==hwnd)f10_default=0;
     if (keyup_hwnd == hwnd)
         keyup_pending = 0;

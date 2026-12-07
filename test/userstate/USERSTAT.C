@@ -365,8 +365,16 @@ static int multiline_state(HINSTANCE inst)
     SendMessage(edit,EM_REPLACESEL,0,(LPARAM)(LPCSTR)"XYZ");
     if(GetWindowText(edit,buf,sizeof(buf))!=8 || lstrcmp(buf,"XYZ\r\ntwo") ||
        SendMessage(edit,EM_GETSEL,0,0)!=MAKELONG(3,3)){rc=85;goto done;}
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(0,3));
+    SendMessage(edit,WM_COPY,0,0);
+    if(GetClipboardOwner()!=edit || !IsClipboardFormatAvailable(CF_TEXT)){rc=94;goto done;}
+    SendMessage(edit,WM_CUT,0,0);
+    if(GetWindowText(edit,buf,sizeof(buf))!=5||lstrcmp(buf,"\r\ntwo")){rc=95;goto done;}
+    SendMessage(edit,WM_PASTE,0,0);
+    if(GetWindowText(edit,buf,sizeof(buf))!=8||lstrcmp(buf,"XYZ\r\ntwo")){rc=96;goto done;}
     DestroyWindow(edit);
     if(LocalSize(newbuf))rc=86;
+    else if(GetClipboardOwner() || !IsClipboardFormatAvailable(CF_TEXT))rc=97;
 done:
     DestroyWindow(parent);
     return rc;

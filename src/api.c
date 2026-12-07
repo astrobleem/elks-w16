@@ -47,6 +47,7 @@ u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
 u32 u_GetFocus(u16,u16),u_GetCapture(u16,u16),u_IsChild(u16,u16),u_IsWindowEnabled(u16,u16);
 u32 u_CountClipboardFormats(u16,u16),u_EnumClipboardFormats(u16,u16),u_IsClipboardFormatAvailable(u16,u16);
+u32 u_GetClipboardOwner(u16,u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
 u32 u_GetDlgItemText(u16,u16),u_SendDlgItemMessage(u16,u16);
@@ -469,6 +470,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 135, W16_RO_STRING("GetWindowLong"), 4, 0, H(u_GetWindowLong) },
     { U, 136, W16_RO_STRING("SetWindowLong"), 8, 0, H(u_SetWindowLong) },
     { U, 137, W16_RO_STRING("OPENCLIPBOARD"), 2, 0, H(u_OpenClipboard) },
+    { U, 140, W16_RO_STRING("GetClipboardOwner"), 0, 0, H(u_GetClipboardOwner) },
     { U, 138, W16_RO_STRING("CLOSECLIPBOARD"), 0, 0, H(u_CloseClipboard) },
     { U, 139, W16_RO_STRING("EMPTYCLIPBOARD"), 0, 0, H(u_EmptyClipboard) },
     { U, 141, W16_RO_STRING("SETCLIPBOARDDATA"), 4, 0, H(u_SetClipboardData) },
