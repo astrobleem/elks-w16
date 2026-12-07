@@ -99,6 +99,22 @@ static int cursor_state(HINSTANCE instance)
     return 0;
 }
 
+static int tab_state(HWND owner)
+{
+    HDC dc=GetDC(owner);
+    DWORD ch,line,drawn;
+    int stop=48;
+    int result=0;
+    if(!dc)return 30;
+    ch=GetTextExtent(dc,"B",1);
+    line=GetTabbedTextExtent(dc,"A\tB",3,1,&stop);
+    drawn=TabbedTextOut(dc,4,3,"A\tB",3,1,&stop,4);
+    if(!ch||LOWORD(line)!=48+LOWORD(ch)||HIWORD(line)!=HIWORD(ch)||drawn!=line)
+        result=31;
+    ReleaseDC(owner,dc);
+    return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -129,6 +145,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     result=child?window_state(parent,child):2;
     if (!result) result=clipboard_state(parent);
     if (!result) result=cursor_state(instance);
+    if (!result) result=tab_state(parent);
     if (!result && check_click) {
         UINT timer=SetTimer(parent,1,6000,NULL);
         if (!timer) result=22;

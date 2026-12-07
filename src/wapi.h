@@ -245,6 +245,7 @@ u16 owner_button_create(u16 ss, u16 ap);
 void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);
+void gdi_tab_background(struct dc *d,int x,int y,int width,int height);
 int gdi_map_point(struct dc *d,int *x,int *y);
 int gdi_map_rect(struct dc *d,int *l,int *t,int *r,int *b);
 void      gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h);

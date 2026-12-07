@@ -68,6 +68,7 @@ u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
 u32 g_SetBitmapDimension(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
+u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
 u32 g_GetBkColor(u16,u16);
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
@@ -267,6 +268,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  35, W16_RO_STRING("IsWindowEnabled"), 2, 0, H(u_IsWindowEnabled) },
     { U,  28, W16_RO_STRING("ClientToScreen"),    6, 0, H(u_ClientToScreen) },
     { U,  31, W16_RO_STRING("IsIconic"),          2, 0, H(u_IsIconic) },
+    { U, 196, W16_RO_STRING("TabbedTextOut"), 20, 0, H(u_TabbedTextOut) },
+    { U, 197, W16_RO_STRING("GetTabbedTextExtent"), 14, 0, H(u_GetTabbedTextExtent) },
     { U, 222, W16_RO_STRING("GetKeyboardState"), 4, 0, H(u_GetKeyboardState) },
     { U, 249, W16_RO_STRING("GetAsyncKeyState"),  2, 0, H(u_GetAsyncKeyState) },
     { U, 272, W16_RO_STRING("IsZoomed"),          2, 0, H(u_IsZoomed) },
