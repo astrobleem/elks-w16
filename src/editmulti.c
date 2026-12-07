@@ -409,6 +409,17 @@ static void repaint(struct wnd *w,struct multi_edit *e,u16 change,u16 top,u16 le
     if(top!=e->top||left!=e->left){change=0;one=0;}
     draw_from(w,user_window_focused(w->hwnd),change,one);
 }
+/* Mouse activation must send the same Win16 focus notifications as
+ * SetFocus, including when the parent redirects or destroys the edit. */
+struct wnd *edit_click_focus(struct wnd *w,u16 (*focus)(struct wnd *))
+{
+    u16 hwnd=w->hwnd;
+    GR_WINDOW_ID frame=w->frame;
+    focus(w);
+    w=win_get(hwnd);
+    return w && w->frame==frame && w->ctl==CTL_EDIT && user_window_focused(hwnd)?w:0;
+}
+
 void editmulti_click(struct wnd *w,int x,int y)
 {
     struct multi_edit *e=w->multiedit;

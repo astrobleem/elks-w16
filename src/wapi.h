@@ -253,6 +253,7 @@ int editmulti_init(struct wnd *,u16 seg,u16 off);
 void editmulti_free(struct wnd *);
 void editmulti_paint(struct wnd *,int focused);
 void editmulti_click(struct wnd *,int x,int y);
+struct wnd *edit_click_focus(struct wnd *,u16 (*focus)(struct wnd *));
 u32 editmulti_message(struct wnd *,u16 msg,u16 wp,u32 lp);
 int user_window_focused(u16 hwnd);
 void user_menu_restore_focus(struct wnd *owner);

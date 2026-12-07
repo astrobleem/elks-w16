@@ -15,10 +15,11 @@ pre = r'''
 typedef int GR_SIZE;
 typedef unsigned GR_COLOR,GR_WINDOW_ID,GR_GC_ID;
 struct multi_edit;
-struct wnd{u16 hwnd,parent,hinst,id;u32 style;int w,h,visible;GR_WINDOW_ID frame;struct multi_edit*multiedit;};
+struct wnd{u16 hwnd,parent,hinst,id;u32 style;int w,h,visible;GR_WINDOW_ID frame;struct multi_edit*multiedit;int ctl;};
 #define GR_RGB(r,g,b) ((u32)(r)*65536ul+(u32)(g)*256ul+(b))
 #define GR_TFASCII 1
 #define GR_TFTOP 2
+#define CTL_EDIT 1
 #define WS_BORDER 0x00800000ul
 #define WS_HSCROLL 0x00100000ul
 #define WS_VSCROLL 0x00200000ul
@@ -62,7 +63,7 @@ u16 local_size_for(struct ne_module*m,u16 h){unsigned j;assert(m==&mod);
 u16 local_free_for(struct ne_module*m,u16 h){unsigned j;assert(m==&mod);
  for(j=0;j<count;++j)if(allocs[j].used&&allocs[j].off==h){allocs[j].used=0;return 0;}
  return h;}
-struct wnd *win_get(u16 h){return h==owner.hwnd?&owner:0;}
+struct wnd *win_get(u16 h){return h==owner.hwnd?&owner:h==first.hwnd?&first:h==second.hwnd?&second:0;}
 u32 win_send(struct wnd*w,u16 msg,u16 wp,u32 lp){
  assert(w==&owner&&msg==WM_COMMAND&&wp==15&&lp==0x03000104ul);++changes;return 0;
 }
@@ -75,7 +76,14 @@ void GrText(GR_WINDOW_ID w,GR_GC_ID g,int x,int y,void *s,int n,int flags){
 void gdi_fg(GR_COLOR c){(void)c;}
 void gdi_usebg(int on){(void)on;}
 void gdi_text_size(const char*s,int n,GR_SIZE*x,GR_SIZE*y,GR_SIZE*b){(void)s;*x=6*n;*y=13;*b=11;}
-int user_window_focused(u16 h){return h==first.hwnd;}
+static u16 focused=0x104;static unsigned click_mode;
+int user_window_focused(u16 h){return h==focused;}
+static u16 click_set(struct wnd *w){
+    if(click_mode==1)focused=owner.hwnd;
+    else if(click_mode==2)w->frame++;
+    else focused=w->hwnd;
+    return 0;
+}
 u16 user_key_mods(void){return 0;}
 int clipboard_copy_text(u16 h,u16 s,u16 o,u16 n){(void)h;(void)s;(void)o;(void)n;return 0;}
 u16 clipboard_lock_text(u16*s,u16*n){(void)s;(void)n;return 0;}
@@ -92,8 +100,12 @@ int main(void){
  u16 prior,same,owned;
  mod.dgroup=0x3000;mod.local_start=128;
  owner.hwnd=0x100;
- first=(struct wnd){0x104,owner.hwnd,0x3000,15,0x80,180,80,1,1,0};
- second=(struct wnd){0x108,owner.hwnd,0x3000,15,0x80,180,80,1,2,0};
+ first=(struct wnd){0x104,owner.hwnd,0x3000,15,0x80,180,80,1,1,0,CTL_EDIT};
+ assert(edit_click_focus(&first,click_set)==&first);
+ click_mode=1;assert(!edit_click_focus(&first,click_set));
+ click_mode=2;assert(!edit_click_focus(&first,click_set));
+ click_mode=0;first.frame=1;assert(edit_click_focus(&first,click_set)==&first);
+ second=(struct wnd){0x108,owner.hwnd,0x3000,15,0x80,180,80,1,2,0,CTL_EDIT};
  assert(editmulti_init(&first,0,0)&&editmulti_init(&second,0,0));
  assert(msg(EM(10),0,0)==1);
  strcpy((char*)in,"abc\r\ndef\r\nxyz");

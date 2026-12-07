@@ -985,7 +985,8 @@ static void translate_event(GR_EVENT *ev)
             }
         }
         if (w->ctl==CTL_EDIT && down) {
-            focus_hwnd=w->hwnd;GrSetFocus(w->frame);
+            w=edit_click_focus(w,set_focus);
+            if(!w)break;
             if(w->multiedit)editmulti_click(w,ev->button.x,ev->button.y);
             else {w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);}
         }
