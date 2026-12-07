@@ -18,6 +18,7 @@ near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
 cold = {
+    'textlayout': ('g_GetCharWidth',),
     'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt',
                'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension',
                'create_ddb', 'g_CreateBitmapIndirect'),

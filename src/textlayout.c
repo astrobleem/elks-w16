@@ -14,6 +14,24 @@ static int text_span(u16 seg,u16 off,u16 n)
     return (seg||off) && (u32)off+n<=0x10000UL &&
            ((u32)seg<<4)+off+n<=0x100000UL;
 }
+/* Win16 GetCharWidth writes one signed WORD per ANSI character. Use the
+ * same realized widths as GetTextExtent for both window and memory DCs. */
+u32 g_GetCharWidth(u16 ss,u16 ap)
+{
+    u16 lo,hi,seg,off,ch,dc;
+    if(ap>0xfff6u)return 0;
+    off=AW(0);seg=AW(2);hi=AW(4);lo=AW(6);dc=AW(8);
+    if(lo>hi||hi>255||!seg||!text_span(seg,off,2*(hi-lo+1))||
+       (!dc_get(dc)&&!bitmap_rop2(dc,0)))return 0;
+    for(ch=lo;ch<=hi;ch++,off+=2){
+        char c=(char)ch;
+        GR_SIZE w,h,base;
+        gdi_text_size(&c,1,&w,&h,&base);
+        wr16(seg,off,(u16)w);
+    }
+    return 1;
+}
+
 u32 u_DrawText(u16 ss,u16 ap)
 {
     u16 flags,ro,rs,so,sg,n=0,i;

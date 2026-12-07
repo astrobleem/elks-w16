@@ -157,7 +157,7 @@ RO_OBJS = $(addprefix .ro/,$(OBJS))
 .ro/user.o .ro/menu.o: CFLAGS += -fno-inline
 # Keep cold DIB operations in the second native code bank. ia16 emits
 # valid inter-section far calls when function sections are enabled.
-.ro/bitmap.o .ro/user.o: CFLAGS += -ffunction-sections
+.ro/bitmap.o .ro/user.o .ro/textlayout.o: CFLAGS += -ffunction-sections
 .ro/%.o: %.c w16.h wapi.h api-slots.h int21.h launch.h taskimage.h polygon.h rasterfont-data.h
 	mkdir -p .ro
 	$(CC) $(CFLAGS) -DW16_SHARED_RODATA -DW16_LAZY_UI -c -o $@ $<

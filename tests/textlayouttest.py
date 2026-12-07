@@ -10,6 +10,7 @@ typedef int GR_SIZE;
 struct dc {u16 textalign;int curx,cury;}; static struct dc dc;
 static int draws,xx,yy,nn,gaps,gapx,gapw;
 struct dc *dc_get(u16 h){return h==0x200?&dc:0;}
+u16 bitmap_rop2(u16 h,u16 mode){(void)mode;return h==0xc00?13:0;}
 u8 host_mem[0x110000];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536&&LIN(s,o)+n<=0x100000);return host_mem+LIN(s,o);}
 void fcopy_in(void*d,u16 s,u16 o,u16 n){memcpy(d,host_ptr(s,o,n),n);}
@@ -34,7 +35,24 @@ static void tabargs(const char *buf,int n,int x,int origin,int stops){
 }
 static u32 tabout(void){return u_TabbedTextOut(0x1000,0);}
 static u32 tabextent(void){return u_GetTabbedTextExtent(0x1000,2);}
+static void widths(u16 dcnum,u16 segment,u16 off,u16 lo,u16 hi){
+ wr16(0x1000,0,off);wr16(0x1000,2,segment);wr16(0x1000,4,hi);wr16(0x1000,6,lo);wr16(0x1000,8,dcnum);
+}
 int main(void){int before;u8 rect[8];
+ use_win3_metrics=1;
+ wr16(0x2000,2,0xaaaa);wr16(0x2000,10,0xbbbb);
+ widths(0x200,0x2000,4,'A','C');
+ assert(g_GetCharWidth(0x1000,0)==1);
+ assert(rd16(0x2000,2)==0xaaaa&&rd16(0x2000,4)==8&&rd16(0x2000,6)==10&&rd16(0x2000,8)==8&&rd16(0x2000,10)==0xbbbb);
+ widths(0xc00,0x2000,4,255,255);assert(g_GetCharWidth(0x1000,0)==1);
+ widths(0x200,0x2000,4,255,256);assert(g_GetCharWidth(0x1000,0)==0);
+ widths(0x200,0x2000,4,'Z','A');assert(g_GetCharWidth(0x1000,0)==0);
+ widths(0x200,0x2000,0xfffd,'A','B');assert(g_GetCharWidth(0x1000,0)==0);
+ widths(0x200,0xffff,0x0010,'A','A');assert(g_GetCharWidth(0x1000,0)==0);
+ widths(0x200,0,4,'A','B');assert(g_GetCharWidth(0x1000,0)==0);
+ widths(0x201,0x2000,4,'A','C');assert(g_GetCharWidth(0x1000,0)==0);
+ assert(rd16(0x2000,4)==8&&rd16(0x2000,10)==0xbbbb);
+ use_win3_metrics=0;
  setup(0x122);assert(u_DrawText(0x1000,0)==13);assert(xx==68&&yy==20&&nn==7);
  setup(0x125);assert(u_DrawText(0x1000,0)==13);assert(xx==39&&yy==33);
  setup(0x128);assert(u_DrawText(0x1000,0)==13);assert(xx==10&&yy==47);
