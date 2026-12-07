@@ -253,7 +253,7 @@ w16 reversi.exe
 
 Clock's Settings menu switches display mode and opens About. Reversi supports mouse play, Game → Hint, Backspace, Skill selection and About. Other Help commands display a message because there is no Help viewer.
 
-On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Undo and physical-hardware operation remain unverified.
+On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Edit → Undo reversed a run of typing. Physical-hardware operation remains unverified.
 
 ## Host-side checks
 

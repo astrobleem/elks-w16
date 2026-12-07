@@ -119,6 +119,21 @@ int main(void){
  msg(EM(21),4,0);msg(EM(1),0,0x00080008ul);
  assert(!msg(WM_CHAR,'3',1));
  assert(msg(WM_CHAR,8,1));want("one\r\ntw");
+ assert(msg(EM(22),0,0));assert(msg(0x0304,0,0));want("one\r\ntwo");
+ assert(msg(EM(0),0,0)==0x00080007ul && msg(EM(8),0,0)); /* restored selection */
+ assert(msg(EM(23),0,0));want("one\r\ntw"); /* undo toggles */
+ msg(EM(29),0,0);assert(!msg(EM(22),0,0)&&!msg(EM(23),0,0));
+ msg(EM(21),0,0);
+ strcpy((char*)in,"one\r\ntwo");assert(msg(0xc,0,0x40000000ul));
+ msg(EM(1),0,0x00010001ul);
+ assert(msg(WM_CHAR,'X',1)&&msg(WM_CHAR,'Y',1));want("oXYne\r\ntwo");
+ assert(msg(0x0304,0,0));want("one\r\ntwo");assert(msg(EM(0),0,0)==0x00010001ul);
+ assert(msg(EM(23),0,0));want("oXYne\r\ntwo");assert(msg(EM(0),0,0)==0x00030001ul);
+ msg(EM(1),0,0x00030000ul);strcpy((char*)in,"T");assert(msg(EM(18),1,0x40000000ul));
+ want("Tne\r\ntwo");assert(!msg(EM(22),0,0));
+ strcpy((char*)in,"abc");assert(msg(0xc,0,0x40000000ul));msg(EM(1),0,0x00030003ul);
+ assert(msg(WM_CHAR,8,1)&&msg(WM_CHAR,8,1));want("a");
+ assert(msg(EM(23),0,0));want("abc");assert(msg(EM(0),0,0)==0x00030001ul);
  editmulti_free(&first);editmulti_free(&second);
  for(j=0;j<count;++j)assert(!allocs[j].used);
  puts("Multiline local ownership, growth, overlap, lines and single-row redraw passed");

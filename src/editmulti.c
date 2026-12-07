@@ -10,12 +10,16 @@
 #define EM(n) (0x0400+(n))
 #define EN_CHANGE 0x0300
 #define ES_READONLY 0x0800ul
+#define UNDO_TYPING 1
+#define UNDO_BACKSPACE 2
 
 struct multi_edit {
     struct multi_edit *next;
     struct ne_module *m;
     u16 handle, len, anchor, caret, top, left, limit;
-    u8 modified;
+    char *undo_text;
+    u16 undo_start,undo_inserted,undo_removed;
+    u8 modified,undo_valid,undo_group;
 };
 static struct multi_edit *edits;
 
@@ -141,6 +145,60 @@ static int splice(struct multi_edit *e,u16 start,u16 stop,u16 s,u16 off,
     if(e->top>start)e->top=bol(e,start);
     return 1;
 }
+static void clear_undo(struct multi_edit *e)
+{
+    free(e->undo_text);e->undo_text=0;
+    e->undo_valid=e->undo_group=0;
+}
+/* Record the inverse of one splice. Ordinary edits must still work if
+ * memory is too tight for Undo. Only adjacent typing/deletes coalesce. */
+static int edit_splice(struct multi_edit *e,u16 a,u16 b,u16 seg,u16 off,
+                       const char *direct,u16 n,u8 group)
+{
+    u16 remove=b-a, combined=remove;
+    char *old=0;
+    int typed=e->undo_valid&&group==UNDO_TYPING&&e->undo_group==group&&
+              !remove&&a==e->undo_start+e->undo_inserted;
+    int back=e->undo_valid&&group==UNDO_BACKSPACE&&e->undo_group==group&&
+             !n&&!e->undo_inserted&&b==e->undo_start&&
+             remove<=EDIT_MAX-e->undo_removed;
+    if(back)combined+=e->undo_removed;
+    if(!typed&&combined){
+        old=malloc(combined);
+        if(old){
+            fcopy_in(old,e->m->dgroup,e->handle+a,remove);
+            if(back&&e->undo_removed)memcpy(old+remove,e->undo_text,e->undo_removed);
+        }
+    }
+    if(!splice(e,a,b,seg,off,direct,n)){free(old);return 0;}
+    if(typed){e->undo_inserted+=n;return 1;}
+    clear_undo(e);
+    if(old||!combined){
+        e->undo_text=old;e->undo_start=a;e->undo_removed=combined;
+        e->undo_inserted=n;e->undo_valid=1;e->undo_group=group;
+    }
+    return 1;
+}
+static int apply_undo(struct multi_edit *e)
+{
+    char *redo=0;
+    u16 a=e->undo_start,n=e->undo_inserted,len=e->undo_removed,limit=e->limit;
+    if(!e->undo_valid||a>e->len||n>e->len-a)return 0;
+    if(n){
+        redo=malloc(n);
+        if(!redo)return 0;
+        fcopy_in(redo,e->m->dgroup,e->handle+a,n);
+    }
+    e->limit=EDIT_MAX;
+    if(!splice(e,a,a+n,0,0,e->undo_text,len)){
+        e->limit=limit;free(redo);return 0;
+    }
+    e->limit=limit;
+    free(e->undo_text);e->undo_text=redo;
+    e->undo_group=0;e->undo_inserted=len;e->undo_removed=n;
+    e->anchor=a;e->caret=a+len;
+    return 1;
+}
 static int fill_text(struct multi_edit *e,u16 s,u16 o)
 {
     u16 n=(s||o)?bounded_len(s,o,EDIT_MAX+1u):0,limit=e->limit;
@@ -148,6 +206,7 @@ static int fill_text(struct multi_edit *e,u16 s,u16 o)
     if(n==0xffff)return 0;
     e->limit=EDIT_MAX;ok=splice(e,0,e->len,s,o,0,n);e->limit=limit;
     if(!ok)return 0;
+    clear_undo(e);
     e->anchor=e->caret=e->top=e->left=0;e->modified=0;
     return 1;
 }
@@ -170,6 +229,7 @@ void editmulti_free(struct wnd *w)
     if(!e)return;
     for(p=&edits;*p && *p!=e;p=&(*p)->next);
     if(*p)*p=e->next;
+    clear_undo(e);
     local_free_for(e->m,e->handle);
     free(e);w->multiedit=0;
 }
@@ -259,7 +319,7 @@ void editmulti_click(struct wnd *w,int x,int y)
     while(y>=font_h+2 && eol(e,p)<e->len){p=nextline(e,p);y-=font_h;}
     end=eol(e,p);
     p+=earlier(end-p,e->left+(x>2?(x-2)/6:0));
-    e->anchor=e->caret=p;
+    e->undo_group=0;e->anchor=e->caret=p;
     repaint(w,e,earlier(change,p),e->top,e->left,0);
 }
 static void notify_change(struct wnd *w)
@@ -272,7 +332,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     struct multi_edit *e=w->multiedit,*q;
     u16 n=0,s=(u16)(lp>>16),o=(u16)lp,a,b,p,top=e->top,left=e->left,change=lo(e);
     char bytes[2];
-    int one=0;
+    int one=0;u8 group=0;
     if(msg==EM(12)){
         /* The previous buffer becomes the caller's responsibility. */
         n=local_size_for(e->m,wp);
@@ -280,6 +340,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         for(q=edits;q;q=q->next)if(q!=e && q->m==e->m && q->handle==wp)return 0;
         p=bounded_len(e->m->dgroup,wp,n);
         if(p==0xffff||p>EDIT_MAX)return 0;
+        clear_undo(e);
         e->handle=wp;e->len=p;e->anchor=e->caret=e->top=e->left=e->modified=0;
         editmulti_paint(w,user_window_focused(w->hwnd));return 1;
     }
@@ -296,6 +357,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     case 0x000e: return e->len;
     case EM(0): return lo(e)|((u32)hi(e)<<16);
     case EM(1):
+        e->undo_group=0;
         if(o==0xffff)o=s=e->caret;
         e->anchor=earlier(o,e->len);e->caret=earlier(s,e->len);
         repaint(w,e,earlier(change,lo(e)),top,left,0);return 0;
@@ -319,7 +381,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     case EM(18):
         n=(s||o)?bounded_len(s,o,e->limit+1u):0;
         if(n==0xffff||!splice(e,lo(e),hi(e),s,o,0,n))return 0;
-        break;
+        clear_undo(e);break;
     case EM(20):
         p=line_start(e,wp);
         if(p==0xffff||!span(s,o,2))return 0;
@@ -327,6 +389,13 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         if(!span(s,o,n))return 0;
         far_move(s,o,e->m->dgroup,e->handle+p,n);return n;
     case EM(21): e->limit=wp?earlier(wp,EDIT_MAX):EDIT_MAX;return 0;
+    case EM(22): return e->undo_valid;
+    case EM(29): clear_undo(e);return 0;
+    case EM(23): /* EM_UNDO */
+    case 0x0304: /* WM_UNDO */
+        if(w->style&ES_READONLY)return 0;
+        change=e->undo_start;if(!apply_undo(e))return 0;
+        break;
     case EM(25): return line_number(e,wp==0xffff?e->caret:earlier(wp,e->len));
     case EM(30): return line_number(e,e->top);
     case 0x0301: /* WM_COPY */
@@ -338,7 +407,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         a=lo(e);b=hi(e);
         if((w->style&ES_READONLY)||a==b)return 0;
         if(msg==0x0300 && !clipboard_copy_text(w->hwnd,e->m->dgroup,e->handle+a,b-a))return 0;
-        if(!splice(e,a,b,0,0,0,0))return 0;
+        if(!edit_splice(e,a,b,0,0,0,0,0))return 0;
         break;
     case 0x0302: { /* WM_PASTE */
         u16 h,cap_bytes;
@@ -347,7 +416,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         h=clipboard_lock_text(&s,&cap_bytes);
         if(!h)return 0;
         n=bounded_len(s,0,cap_bytes);
-        ok=n!=0xffff && splice(e,lo(e),hi(e),s,0,0,n);
+        ok=n!=0xffff && edit_splice(e,lo(e),hi(e),s,0,0,n,0);
         global_unlock(h);
         if(!ok)return 0;
         break;
@@ -368,26 +437,26 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
                 one=c!=13&&c!=10;
                 if(c==13&&b<e->len&&byte(e,b)==10)++b;
             }
-            if(a==b||!splice(e,a,b,0,0,0,0))return 0;
+            if(a==b||!edit_splice(e,a,b,0,0,0,0,0))return 0;
             break;
         }else return 0;
-        e->caret=p;if(!(user_key_mods()&MWKMOD_SHIFT))e->anchor=p;
+        e->undo_group=0;e->caret=p;if(!(user_key_mods()&MWKMOD_SHIFT))e->anchor=p;
         repaint(w,e,earlier(change,lo(e)),top,left,0);return 0;
     case WM_CHAR:
         if(w->style&ES_READONLY)return 0;
         a=lo(e);b=hi(e);
         if(wp==8){
             if(a==b && a){
-                u8 c=byte(e,--a);
+                u8 c=byte(e,--a);group=UNDO_BACKSPACE;
                 one=c!=13&&c!=10;
                 if(a&&c==10&&byte(e,a-1)==13)--a;
             }
             if(a==b)return 0;
             change=a;
         }else if(wp==13){bytes[0]=13;bytes[1]=10;n=2;}
-        else if((wp>=32&&wp<=255)||wp==9){bytes[0]=(char)wp;n=1;one=a==b;}
+        else if((wp>=32&&wp<=255)||wp==9){bytes[0]=(char)wp;n=1;one=a==b;if(one)group=UNDO_TYPING;}
         else return 0;
-        if(!splice(e,a,b,0,0,bytes,n))return 0;
+        if(!edit_splice(e,a,b,0,0,bytes,n,group))return 0;
         break;
     default: return 0;
     }

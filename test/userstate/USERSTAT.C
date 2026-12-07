@@ -372,6 +372,12 @@ static int multiline_state(HINSTANCE inst)
     if(GetWindowText(edit,buf,sizeof(buf))!=5||lstrcmp(buf,"\r\ntwo")){rc=95;goto done;}
     SendMessage(edit,WM_PASTE,0,0);
     if(GetWindowText(edit,buf,sizeof(buf))!=8||lstrcmp(buf,"XYZ\r\ntwo")){rc=96;goto done;}
+    if(!SendMessage(edit,EM_CANUNDO,0,0) || !SendMessage(edit,WM_UNDO,0,0) ||
+       GetWindowText(edit,buf,sizeof(buf))!=5 || lstrcmp(buf,"\r\ntwo")){rc=98;goto done;}
+    if(!SendMessage(edit,EM_UNDO,0,0) || GetWindowText(edit,buf,sizeof(buf))!=8 ||
+       lstrcmp(buf,"XYZ\r\ntwo") || SendMessage(edit,EM_GETSEL,0,0)!=MAKELONG(0,3)){rc=99;goto done;}
+    SendMessage(edit,EM_EMPTYUNDOBUFFER,0,0);
+    if(SendMessage(edit,EM_CANUNDO,0,0) || SendMessage(edit,EM_UNDO,0,0)){rc=100;goto done;}
     DestroyWindow(edit);
     if(LocalSize(newbuf))rc=86;
     else if(GetClipboardOwner() || !IsClipboardFormatAvailable(CF_TEXT))rc=97;
