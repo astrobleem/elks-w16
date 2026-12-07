@@ -81,6 +81,11 @@ int main(void)
     wr16(ss,32,h1);off=k_LocalLock(ss,32);
     assert(off&&off!=h1&&k_LocalLock(ss,32)==off);
     assert(k_LocalFlags(ss,32)==0xf02);
+    wr16(ss,32,off);assert(k_LocalHandle(ss,32)==h1);
+    wr16(ss,32,h2);assert(k_LocalHandle(ss,32)==h2);
+    wr16(ss,32,h2+2);assert(!k_LocalHandle(ss,32));
+    wr16(ss,32,off);wr16(ss,24,app.dgroup);assert(!k_LocalHandle(ss,32));
+    wr16(ss,24,dll.dgroup);wr16(ss,32,h1);
     for(i=0;i<80;i++)wr8(dll.dgroup,off+i,0xa5);
     assert(k_LocalUnlock(ss,32)==1 && k_LocalFlags(ss,32)==0xf01);
     wr16(ss,32,2);wr16(ss,34,0);wr16(ss,36,h1);
@@ -90,6 +95,8 @@ int main(void)
     wr16(ss,32,0x42);wr16(ss,34,108);assert(k_LocalReAlloc(ss,32)==h1);
     wr16(ss,32,h1);h3=k_LocalLock(ss,32);
     assert(h3 && h3!=off && k_LocalSize(ss,32)>=108);
+    wr16(ss,32,h3);assert(k_LocalHandle(ss,32)==h1);
+    wr16(ss,32,off);assert(!k_LocalHandle(ss,32));wr16(ss,32,h1);
     for(i=0;i<80;i++)assert(rd8(dll.dgroup,h3+i)==0xa5);
     for(i=80;i<108;i++)assert(!rd8(dll.dgroup,h3+i));
     assert(!k_LocalUnlock(ss,32));

@@ -680,6 +680,19 @@ u32 k_LocalUnlock(u16 ss,u16 ap)
     return v && v->locks && --v->locks;
 }
 
+/* LocalHandle maps the beginning of an allocated block in the
+ * caller's DGROUP back to its fixed offset or stable movable HLOCAL. */
+u32 k_LocalHandle(u16 ss,u16 ap)
+{
+    struct ne_module *m=local_caller(ss,ap);
+    struct local_move *v;
+    u16 off=AW(0);
+    if(!off || !lh_walk(m,off,0,0))return 0;
+    for(v=m->local_moves;v;v=v->next)
+        if(v->off==off)return v->handle;
+    return off;
+}
+
 /* LocalFlags: low byte is the lock count; a discarded HLOCAL still
  * reports its discardability, unlike a handle that has been freed. */
 u32 k_LocalFlags(u16 ss,u16 ap)
