@@ -102,6 +102,10 @@ if test "$NANOX_REGIONS" = 1; then
     sed -i -e 's@engine/devclip1.o@engine/devclip2.o engine/devrgn.o engine/devrgn2.o@' \
         -e 's@nanox/srvclip1.o@nanox/srvclip2.o@' "$WORK/src/Makefile.elks"
     grep -Eq '^#define DYNAMICREGIONS[[:space:]]+1[[:space:]]' "$WORK/src/include/mwconfig.elks"
+    region_kind="$ROOT/patches/nanox-region-kind.patch"
+    if ! patch --force --reverse --dry-run -d "$WORK" -p1 < "$region_kind" >/dev/null 2>&1; then
+        patch --batch --forward -d "$WORK" -p1 < "$region_kind"
+    fi
 fi
 if test -n "${NANOX_PMR_DIR:-}"; then
     for src in elks_pmr.c elks_pmr.h mou_pmr.c; do

@@ -1,0 +1,9 @@
+--- a/src/engine/devrgn.c
++++ b/src/engine/devrgn.c
+@@ -459,2 +459,5 @@ GdGetRegionBox(MWCLIPREGION *rgn, MWRECT *prc)
+-	return rgn->type;
++	/* Region operations conservatively mark every nonempty result as
++	 * complex. The canonical rectangle count gives the exact query type. */
++	return rgn->numRects == 0 ? MWREGION_NULL :
++	       rgn->numRects == 1 ? MWREGION_SIMPLE : MWREGION_COMPLEX;
+ }

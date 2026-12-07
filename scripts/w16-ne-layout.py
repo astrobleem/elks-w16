@@ -12,9 +12,9 @@ partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
 far=far.replace("EXCLUDE_FILE (*bitmap.o *user.o)",
-                "EXCLUDE_FILE (*bitmap.o *user.o *editmulti.o *ansistr.o)")
+                "EXCLUDE_FILE (*bitmap.o *user.o *editmulti.o *ansistr.o *clip.o)")
 near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
-                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o *caret.o *editmulti.o) ')
+                  '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o *caret.o *editmulti.o *clip.o) ')
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
 cold = {
@@ -23,7 +23,9 @@ cold = {
                'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension',
                'create_ddb', 'g_CreateBitmapIndirect', 'bitmap_text'),
     'user': ('u_DlgDirList', 'u_DlgDirSelect', 'u_GetDlgItemText',
-             'u_SendDlgItemMessage', 'u_GetDlgItemInt', 'u_SetDlgItemInt'),
+             'u_SendDlgItemMessage', 'u_GetDlgItemInt', 'u_SetDlgItemInt',
+             'window_enum_collect', 'enum_windows', 'u_EnumWindows', 'u_EnumChildWindows',
+             'u_GetWindowLong', 'u_SetWindowLong'),
 }
 for marker,suffix in (('IA-16 segment start markers.', '!'),
                       ('Actual segment contents.', '$'),
@@ -47,12 +49,15 @@ print(head+'''
  .sharedconst 0x50000 : {
    *editmulti.o(".fartext!*" ".fartext.*!")
    *ansistr.o(".fartext!*" ".fartext.*!")
+   *clip.o(".fartext!*" ".fartext.*!")
    *(".farrodata!*" ".farrodata.*!")
    *editmulti.o(.fartext .fartext$* ".fartext.*[^&]")
    *ansistr.o(.fartext .fartext$* ".fartext.*[^&]")
+   *clip.o(.fartext .fartext$* ".fartext.*[^&]")
    *(.farrodata .farrodata$* ".farrodata.*[^&]")
    *editmulti.o(".fartext&*" ".fartext.*&")
    *ansistr.o(".fartext&*" ".fartext.*&")
+   *clip.o(".fartext&*" ".fartext.*&")
    *(".farrodata&*" ".farrodata.*&")
    . = ALIGN(0x10);
  }
