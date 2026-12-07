@@ -17,11 +17,13 @@ test -f "$TOPDIR/.config"
 test -f "$MWDIR/src/drivers/tandy4.c"
 grep -q GR_MODE_EXCLUDEENDPOINT "$MWDIR/src/include/nano-X.h"
 
-# The compact server must preserve visible child windows during parent draws.
-patchfile="$ROOT/patches/nanox-childclip.patch"
-if ! patch --force --reverse --dry-run -d "$MWDIR" -p1 < "$patchfile" >/dev/null 2>&1; then
-    patch --batch --forward -d "$MWDIR" -p1 < "$patchfile"
-fi
+# Preserve visible children and build the compact synchronous event reader.
+for name in nanox-childclip.patch nanox-checkevent.patch; do
+    patchfile="$ROOT/patches/$name"
+    if ! patch --force --reverse --dry-run -d "$MWDIR" -p1 < "$patchfile" >/dev/null 2>&1; then
+        patch --batch --forward -d "$MWDIR" -p1 < "$patchfile"
+    fi
+done
 
 # Apply cold-autostart options and owned-server handoff together.
 ROOT="$ROOT" MWDIR="$MWDIR" sh "$ROOT/scripts/nanox-autostart.sh"

@@ -63,13 +63,13 @@ if test "${W16_PRIVATE_SOCKET:-0}" = 1; then
 fi
 # Normalize already-applied extensions in reverse dependency order, then verify
 # and apply all forward. Partial/conflicting patch sets fail rather than guessing.
-for name in nanox-childclip.patch nanox-capturepixels.patch nanox-screenand.patch nanox-readpixel.patch; do
+for name in nanox-checkevent.patch nanox-childclip.patch nanox-capturepixels.patch nanox-screenand.patch nanox-readpixel.patch; do
     patchfile="$ROOT/patches/$name"
     if patch --force --reverse --dry-run -d "$WORK" -p1 < "$patchfile" >/dev/null 2>&1; then
         patch --force --reverse -d "$WORK" -p1 < "$patchfile"
     fi
 done
-for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patch nanox-childclip.patch; do
+for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patch nanox-childclip.patch nanox-checkevent.patch; do
     patchfile="$ROOT/patches/$name"
     if ! patch --batch --forward --dry-run -d "$WORK" -p1 < "$patchfile" >/dev/null 2>&1; then
         printf 'Cannot apply or verify %s; refusing an incompatible checkout\n' "$name" >&2

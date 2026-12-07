@@ -2229,8 +2229,8 @@ static int next_msg(struct qmsg *m, int block)
                     break;
                 }
         }
-        for (;;) {                      /* take whatever Nano-X already has */
-            GrGetNextEventTimeout(&ev, GR_TIMEOUT_POLL);
+        while (qcount<QSIZE-2) {       /* leave room for paired input messages */
+            GrCheckNextEvent(&ev);
             if (ev.type == GR_EVENT_TYPE_NONE || ev.type == GR_EVENT_TYPE_TIMEOUT)
                 break;
             translate_event(&ev);
@@ -2285,10 +2285,13 @@ static int next_msg(struct qmsg *m, int block)
             wait=launch_wait(wait);
             if (!block)                         /* PeekMessage: nothing to report */
                 return 0;
-            if (wait != 0xFFFFFFFFul) {         /* sleep in the client library until input or the next timer */
-                GrGetNextEventTimeout(&ev, wait);
-                if (ev.type != GR_EVENT_TYPE_NONE && ev.type != GR_EVENT_TYPE_TIMEOUT)
-                    translate_event(&ev);
+            if (wait != 0xFFFFFFFFul) {
+                /* Nano-X's timed read can leave a server event request
+                 * outstanding after select() times out. Drawing must only
+                 * follow a completed event reply. Wait locally, then check
+                 * synchronously; short slices keep keyboard and mouse live. */
+                if(wait>20)wait=20;
+                usleep(wait*1000ul);
                 continue;
             }
         }
@@ -2375,8 +2378,8 @@ u32 u_PeekMessage(u16 ss, u16 ap)
     static u16 left=40;
     if (opt_debugport && left) {--left;wlog("PEEK hwnd=%04x range=%04x-%04x remove=%u\n",AW(6),AW(4),AW(2),flags);}
     if (!(flags & 1)) {                 /* PM_NOREMOVE */
-        for (;;) {
-            GrGetNextEventTimeout(&ev, GR_TIMEOUT_POLL);
+        while (qcount<QSIZE-2) {
+            GrCheckNextEvent(&ev);
             if (ev.type == GR_EVENT_TYPE_NONE || ev.type == GR_EVENT_TYPE_TIMEOUT)
                 break;
             translate_event(&ev);
@@ -2645,7 +2648,7 @@ u32 u_GetAsyncKeyState(u16 ss,u16 ap)
     if(!polling){
         polling=1;
         for(n=0;n<QSIZE && qcount<QSIZE-2;n++){
-            GrGetNextEventTimeout(&ev,GR_TIMEOUT_POLL);
+            GrCheckNextEvent(&ev);
             if(ev.type==GR_EVENT_TYPE_NONE || ev.type==GR_EVENT_TYPE_TIMEOUT) break;
             translate_event(&ev);
         }

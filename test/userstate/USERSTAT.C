@@ -3,7 +3,7 @@
 #include <windows.h>
 
 static char classname[] = "W16StateTest";
-static int check_click, click_step;
+static int check_click, click_step, stress_click;
 static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
 
 LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -21,6 +21,16 @@ LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         GetKeyboardState(keys);
         if (!!(keys[VK_LBUTTON]&0x80)!=down ||
             !!(GetKeyState(VK_LBUTTON)&0x8000)!=down) { PostQuitMessage(24); return 0; }
+        if (stress_click) {
+            if ((!down && (click_step&1)==0) || (down && (click_step&1)!=0)) {
+                PostQuitMessage(23);
+                return 0;
+            }
+            InvalidateRect(h,NULL,TRUE);
+            UpdateWindow(h);
+            if (++click_step==48) PostQuitMessage(0);
+            return 0;
+        }
         if (click_step>=4 || m!=click_messages[click_step]) PostQuitMessage(23);
         else if (++click_step==4) PostQuitMessage(0);
         return 0;
@@ -196,6 +206,32 @@ end:
     return rc;
 }
 
+/* Timer delivery must continue without a Nano-X input event or repaint. */
+static int idle_timer_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"Idle timer",WS_OVERLAPPED,
+                           10,10,120,70,NULL,NULL,inst,NULL);
+    MSG m;
+    DWORD start,last,tm;
+    UINT timer;
+    int n=0,steps=0,rc=0;
+    if(!hwnd)return 51;
+    timer=SetTimer(hwnd,17,60,NULL);
+    if(!timer){DestroyWindow(hwnd);return 52;}
+    start=last=GetTickCount();
+    while(n<8 && steps++<100 && GetMessage(&m,NULL,0,0)){
+        if(m.hwnd==hwnd && m.message==WM_TIMER && m.wParam==timer){
+            tm=(DWORD)GetMessageTime();
+            if(tm!=m.time || (DWORD)(tm-last)<50 || (DWORD)(tm-last)>400){rc=53;break;}
+            last=tm;
+            ++n;
+        }
+    }
+    KillTimer(hwnd,timer);
+    DestroyWindow(hwnd);
+    return rc?rc:(n==8 && (DWORD)(last-start)>=440 ? 0 : 54);
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -208,6 +244,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     GetKeyboardState(keys);
     if (keys['A'] || GetKeyState('A')) return 25;
     check_click=*line!=0;  /* optional mouse injection/interactive integration path */
+    stress_click=*line=='R';
     wc.style=check_click?CS_DBLCLKS:0; wc.lpfnWndProc=state_proc; wc.cbClsExtra=0; wc.cbWndExtra=0;
     wc.hInstance=instance; wc.hIcon=NULL; wc.hCursor=NULL;
     wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1); wc.lpszMenuName=NULL;
@@ -219,6 +256,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (GetDoubleClickTime()!=500) return 21;
     if (!RegisterClass(&wc)) return 1;
     if (*line=='M') return message_state(instance);
+    if (*line=='T') return idle_timer_state(instance);
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
@@ -230,7 +268,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (!result) result=tab_state(parent);
     if (!result) result=system_menu_state(parent,instance);
     if (!result && check_click) {
-        UINT timer=SetTimer(parent,1,6000,NULL);
+        UINT timer=SetTimer(parent,1,stress_click?20000UL:6000UL,NULL);
         if (!timer) result=22;
         else {
             while (GetMessage(&msg,NULL,0,0)) {
