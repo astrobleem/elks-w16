@@ -120,6 +120,32 @@ u32 u_IsWindowVisible(u16 ss,u16 ap)
     return 0;
 }
 
+/* Ownership of a top-level popup is not a child relationship. */
+u32 u_IsChild(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    u16 parent;
+    int n;
+    if(ap>0xfffcu || !win_get(parent=AW(2)))return 0;
+    w=win_get(AW(0));
+    for(n=0;w&&w->parent&&n<MAXWIN;n++){
+        if(w->parent==parent)return 1;
+        w=win_get(w->parent);
+    }
+    return 0;
+}
+
+u32 u_IsWindowEnabled(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    u16 hwnd;
+    if(ap>0xfffeu)return 0;
+    hwnd=AW(0);
+    if(hwnd==DESKTOP_HWND)return 1;
+    w=win_get(hwnd);
+    return w&&!(w->style&WS_DISABLED);
+}
+
 u32 u_GetParent(u16 ss,u16 ap)
 {
  struct wnd *w;if(ap>0xfffeu)return 0;w=win_get(AW(0));
@@ -2298,6 +2324,12 @@ u32 u_ReleaseCapture(u16 ss, u16 ap)
     return 0;
 }
 
+u32 u_GetCapture(u16 ss,u16 ap)
+{
+    (void)ss;(void)ap;
+    return win_get(capture_hwnd)?capture_hwnd:0;
+}
+
 /* The active window is the top-level owner of the actual Nano-X focus,
  * not necessarily the child HWND that last received keyboard input. */
 u32 u_GetActiveWindow(u16 ss,u16 ap)
@@ -2332,6 +2364,18 @@ u32 u_SetActiveWindow(u16 ss,u16 ap)
  if(serial!=activation_serial)return prev;
  w=win_get(hwnd);if(w)win_send(w,0x0006,1,prev); /* WA_ACTIVE, previous HWND */
  return prev;
+}
+
+/* Return a child HWND, not its top-level ancestor. A foreign Nano-X
+ * client can take focus without changing our remembered Win16 HWND. */
+u32 u_GetFocus(u16 ss,u16 ap)
+{
+    int client;
+    struct wnd *w;
+    (void)ss;(void)ap;
+    if(!win_get(focus_hwnd))return 0;
+    w=win_by_nx(GrGetFocus(),&client);
+    return w&&w->hwnd==focus_hwnd?focus_hwnd:0;
 }
 
 /* SetFocus(hWnd): returns the window that had the focus */
