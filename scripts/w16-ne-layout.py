@@ -6,16 +6,18 @@ s=Path(sys.argv[1]).read_text();needle='\n\t.data 0x30000'
 if s.count(needle)!=1:raise SystemExit('unsupported medium linker layout')
 head,tail=s.split(needle)
 head=head.replace('*(', '*(EXCLUDE_FILE (*bitmap.o *user.o) ')
-# Keep formatting and ANSI helpers in the roomier second bank along with DIB decoding, so the
-# graphics profiles can keep both the bitmap and USER dialog code enabled.
+# Keep ANSI helpers and DIB decoding in bank two. Multiline edit code
+# uses unused space in the existing read-only bank; no sixth segment.
 partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
+far=far.replace("EXCLUDE_FILE (*bitmap.o *user.o)",
+                "EXCLUDE_FILE (*bitmap.o *user.o *editmulti.o)")
 near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
                   '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o *editmulti.o) ')
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
-cold = ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt', 'bitmap_restoredc')
+cold = ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt', 'bitmap_restoredc', 'g_SetBitmapDimension')
 for marker,suffix in (('IA-16 segment start markers.', '!'),
                       ('Actual segment contents.', '$'),
                       ('IA-16 segment end markers.', '&')):
@@ -35,8 +37,11 @@ print(head+'''
    . = ALIGN(0x10);
  }
  .sharedconst 0x50000 : {
+   *editmulti.o(".fartext!*" ".fartext.*!")
    *(".farrodata!*" ".farrodata.*!")
+   *editmulti.o(.fartext .fartext$* ".fartext.*[^&]")
    *(.farrodata .farrodata$* ".farrodata.*[^&]")
+   *editmulti.o(".fartext&*" ".fartext.*&")
    *(".farrodata&*" ".farrodata.*&")
    . = ALIGN(0x10);
  }

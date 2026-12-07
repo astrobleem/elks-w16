@@ -37,6 +37,7 @@ code+='''int main(void){struct wnd*w=&wins[1];unsigned i;
  strcpy((char*)host_ptr(0x2000,0,20),"C:\\\\OLD.BMP");
  assert(control_message(w,0xc,0,0x20000000UL)==1);
  assert(control_message(w,0xe,0,0)==10);
+ assert(!control_message(w,0x400,0,0));
  /* Win16 EM_SETSEL has endpoints in lParam, unlike Win32. */
  control_message(w,0x401,0,0xffff0000UL);
  assert(control_message(w,0x400,0,0)==0x000a0000UL);

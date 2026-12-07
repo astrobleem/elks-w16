@@ -1,7 +1,7 @@
-/* Unwrapped Win16 multiline EDIT. The buffer is a genuine application-local
+/* Win16 multiline EDIT. The buffer is a genuine application-local
  * handle, not a host pointer or a DOS/global allocation. Win3 transfers
  * ownership of the new handle on EM_SETHANDLE, leaving the former one to
- * the caller. Unsupported wrapped styles stay out of this backend. */
+ * the caller. Soft wrapping is view state, never implicit stored bytes. */
 #include <stdlib.h>
 #include <string.h>
 #include "wapi.h"
@@ -9,6 +9,8 @@
 #define EDIT_MAX 0x7ffeu
 #define EM(n) (0x0400+(n))
 #define EN_CHANGE 0x0300
+#define ES_AUTOVSCROLL 0x0040ul
+#define ES_AUTOHSCROLL 0x0080ul
 #define ES_READONLY 0x0800ul
 #define UNDO_TYPING 1
 #define UNDO_BACKSPACE 2
@@ -16,7 +18,7 @@
 struct multi_edit {
     struct multi_edit *next;
     struct ne_module *m;
-    u16 handle, len, anchor, caret, top, left, limit;
+    u16 handle, len, anchor, caret, top, left, limit, wrap_width;
     char *undo_text;
     u16 undo_start,undo_inserted,undo_removed;
     u8 modified,undo_valid,undo_group;
@@ -48,18 +50,64 @@ static u16 bounded_len(u16 s,u16 o,u16 max)
 static u16 lo(struct multi_edit *e){return e->anchor<e->caret?e->anchor:e->caret;}
 static u16 hi(struct multi_edit *e){return e->anchor>e->caret?e->anchor:e->caret;}
 static u16 earlier(u16 a,u16 b){return a<b?a:b;}
+/* Optional splice view lets bounded controls check a keystroke without
+ * changing the buffer, selection or undo state on refusal. */
+struct edit_view {
+    u16 a,b,n,seg,off;
+    const char *direct;
+};
+static u8 view_byte(struct multi_edit *e,const struct edit_view *v,u16 at)
+{
+    if(!v||at<v->a)return byte(e,at);
+    if(at-v->a<v->n)return v->direct?(u8)v->direct[at-v->a]:
+                                    rd8(v->seg,v->off+at-v->a);
+    return byte(e,at-v->n+v->b-v->a);
+}
+static int glyph(u8 c)
+{
+    GR_SIZE w,h,b;
+    char ch=c=='\t'?' ':(char)c;
+    gdi_text_size(&ch,1,&w,&h,&b);
+    return w>0?w:1;
+}
+static u16 visual_end(struct multi_edit *e,const struct edit_view *v,u16 p,u16 n)
+{
+    u16 start=p,space=p;
+    int left=e->wrap_width;
+    while(p<n){
+        u8 c=view_byte(e,v,p);
+        if(c==13||c==10)break;
+        if(e->wrap_width){
+            int width=glyph(c),blank=c==' '||c=='\t';
+            if(width>left){
+                if(p==start||blank)return p+1;
+                return space>start?space:p;
+            }
+            left-=width;
+            if(blank)space=p+1;
+        }
+        ++p;
+    }
+    return p;
+}
 static u16 eol(struct multi_edit *e,u16 p)
 {
-    while(p<e->len){u8 c=byte(e,p);if(c==13||c==10)break;++p;}
+    return visual_end(e,0,p,e->len);
+}
+static u16 after_line(struct multi_edit *e,const struct edit_view *v,u16 p,u16 n)
+{
+    if(p<n){
+        u8 c=view_byte(e,v,p);
+        if(c==13){++p;if(p<n&&view_byte(e,v,p)==10)++p;}
+        else if(c==10)++p;
+    }
     return p;
 }
 static u16 nextline(struct multi_edit *e,u16 p)
 {
-    p=eol(e,p);
-    if(p<e->len){u8 c=byte(e,p++);if(c==13&&p<e->len&&byte(e,p)==10)++p;}
-    return p;
+    return after_line(e,0,eol(e,p),e->len);
 }
-static u16 bol(struct multi_edit *e,u16 p)
+static u16 hard_bol(struct multi_edit *e,u16 p)
 {
     while(p){
         u8 c=byte(e,p-1);
@@ -68,9 +116,21 @@ static u16 bol(struct multi_edit *e,u16 p)
     }
     return p;
 }
+static u16 bol(struct multi_edit *e,u16 p)
+{
+    u16 start=hard_bol(e,p);
+    if(e->wrap_width)while(start<p){
+        u16 end=eol(e,start);
+        if(end>p||end==e->len)break;
+        if(after_line(e,0,end,e->len)!=end)break;
+        start=end;
+    }
+    return start;
+}
 static u16 prevline(struct multi_edit *e,u16 p)
 {
     p=bol(e,p);
+    if(e->wrap_width&&p&&hard_bol(e,p)!=p)return bol(e,p-1);
     if(p && byte(e,p-1)==10)--p;
     if(p && byte(e,p-1)==13)--p;
     return bol(e,p);
@@ -233,12 +293,43 @@ void editmulti_free(struct wnd *w)
     local_free_for(e->m,e->handle);
     free(e);w->multiedit=0;
 }
-static int rows(struct wnd *w){int n=(w->h-4)/font_h;return n>0?n:1;}
+static int rows(struct wnd *w)
+{
+    int n=(w->h-(w->multiedit->wrap_width?2:4))/font_h;
+    return n>0?n:1;
+}
+static void wrap_setup(struct wnd *w,struct multi_edit *e)
+{
+    u16 width=(w->style&(ES_AUTOHSCROLL|WS_HSCROLL))?0:w->w>4?w->w-4:1;
+    if(width!=e->wrap_width){
+        e->wrap_width=width;
+        if(width){e->top=bol(e,e->top);e->left=0;}
+    }
+}
+static int edit_fits(struct wnd *w,struct multi_edit *e,u16 a,u16 b,
+                     u16 seg,u16 off,const char *direct,u16 n)
+{
+    struct edit_view v;
+    u16 end=0,total;
+    int left;
+    if(!e->wrap_width||(w->style&(ES_AUTOVSCROLL|WS_VSCROLL))||n<=b-a)return 1;
+    if(n>EDIT_MAX-e->len+(b-a))return 0;
+    v.a=a;v.b=b;v.n=n;v.seg=seg;v.off=off;v.direct=direct;
+    total=e->len-(b-a)+n;
+    left=rows(w);
+    while(left--){
+        end=visual_end(e,&v,end,total);
+        if(end==total)return 1;
+        end=after_line(e,&v,end,total);
+    }
+    return 0;
+}
 static int columns(struct wnd *w){int n=(w->w-4)/6;return n>0?n:1;}
 static void keep_visible(struct wnd *w,struct multi_edit *e)
 {
     u16 start=bol(e,e->caret),p=e->top,col=e->caret-start;
     int n=rows(w);
+    if(e->wrap_width)p=e->top=bol(e,earlier(e->top,e->len));
     if(start<e->top)e->top=start;
     else {
         while(n>0 && p<start){p=nextline(e,p);--n;}
@@ -248,7 +339,8 @@ static void keep_visible(struct wnd *w,struct multi_edit *e)
             e->top=p;
         }
     }
-    if(col<e->left)e->left=col;
+    if(e->wrap_width)e->left=0;
+    else if(col<e->left)e->left=col;
     else if(col-e->left>=(u16)columns(w))e->left=col-columns(w)+1;
 }
 static void draw_from(struct wnd *w,int focused,u16 first,int one)
@@ -259,7 +351,7 @@ static void draw_from(struct wnd *w,int focused,u16 first,int one)
     char part[64];
     unsigned row,y,n,x;
     u16 p,end,at,a,b,st,max,clip;
-    int last=0,maxrows=rows(w);
+    int last=0,maxrows=rows(w),caret_here;
     if(!w->visible||w->w<4||w->h<4)return;
     if(!cap(e)){gdi_fill(w->frame,white,0,0,w->w,w->h);return;}
     a=lo(e);b=hi(e);p=e->top;first=bol(e,first);
@@ -267,12 +359,14 @@ static void draw_from(struct wnd *w,int focused,u16 first,int one)
     for(row=0;(int)row<maxrows && !last;++row){
         y=2+row*font_h;
         end=eol(e,p);
+        caret_here=focused&&e->caret>=p&&
+            (e->caret<end||(e->caret==end&&(end==e->len||after_line(e,0,end,e->len)!=end)));
         if(p>=first){
             gdi_fill(w->frame,white,1,y,w->w-2,font_h);
             at=end-p>e->left?p+e->left:end;x=2;
             max=end;clip=end;
-            if(focused&&e->caret>=at&&e->caret<=end)clip=e->caret;
-            if(at==clip && focused && e->caret==at){
+            if(caret_here&&e->caret>=at)clip=e->caret;
+            if(at==clip && caret_here && e->caret==at){
                 gdi_fg(black);GrLine(w->frame,gdi_gc,x,y,x,y+font_h-1);
             }
             while(at<max && x<(unsigned)w->w){
@@ -288,7 +382,7 @@ static void draw_from(struct wnd *w,int focused,u16 first,int one)
                 else gdi_fg(black);
                 GrText(w->frame,gdi_gc,x,y,part,n,GR_TFASCII|GR_TFTOP);
                 at+=n;x+=tw;
-                if(at==clip&&focused&&e->caret==at&&x<(unsigned)w->w){
+                if(at==clip&&caret_here&&e->caret==at&&x<(unsigned)w->w){
                     gdi_fg(black);GrLine(w->frame,gdi_gc,x,y,x,y+font_h-1);
                 }
             }
@@ -301,6 +395,7 @@ static void draw_from(struct wnd *w,int focused,u16 first,int one)
 }
 void editmulti_paint(struct wnd *w,int focused)
 {
+    wrap_setup(w,w->multiedit);
     gdi_fill(w->frame,GR_RGB(255,255,255),0,0,w->w,w->h);
     if(w->style&WS_BORDER){gdi_fg(GR_RGB(0,0,0));GrRect(w->frame,gdi_gc,0,0,w->w,w->h);}
     draw_from(w,focused,0,0);
@@ -308,17 +403,26 @@ void editmulti_paint(struct wnd *w,int focused)
 static void repaint(struct wnd *w,struct multi_edit *e,u16 change,u16 top,u16 left,int one)
 {
     keep_visible(w,e);
+    if(e->wrap_width){change=hard_bol(e,change);one=0;}
     if(top!=e->top||left!=e->left){change=0;one=0;}
     draw_from(w,user_window_focused(w->hwnd),change,one);
 }
 void editmulti_click(struct wnd *w,int x,int y)
 {
     struct multi_edit *e=w->multiedit;
-    u16 p=e->top,end,change=lo(e);
+    u16 p,end,change=lo(e);
     if(!cap(e))return;
+    wrap_setup(w,e);p=e->top;
     while(y>=font_h+2 && eol(e,p)<e->len){p=nextline(e,p);y-=font_h;}
     end=eol(e,p);
-    p+=earlier(end-p,e->left+(x>2?(x-2)/6:0));
+    if(e->wrap_width){
+        x-=2;
+        while(p<end){
+            int g=glyph(byte(e,p));
+            if(x<g/2)break;
+            x-=g;++p;
+        }
+    }else p+=earlier(end-p,e->left+(x>2?(x-2)/6:0));
     e->undo_group=0;e->anchor=e->caret=p;
     repaint(w,e,earlier(change,p),e->top,e->left,0);
 }
@@ -345,6 +449,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         editmulti_paint(w,user_window_focused(w->hwnd));return 1;
     }
     if(!cap(e))return 0;
+    wrap_setup(w,e);
     switch(msg){
     case 0x000c: /* WM_SETTEXT */
         if(!fill_text(e,s,o))return 0;
@@ -366,7 +471,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         int v=(i16)o;
         if(h<0)h=0;
         if(h>EDIT_MAX)h=EDIT_MAX;
-        e->left=(u16)h;
+        e->left=e->wrap_width?0:(u16)h;
         while(v>0 && eol(e,e->top)<e->len){e->top=nextline(e,e->top);--v;}
         while(v<0 && e->top){e->top=prevline(e,e->top);++v;}
         editmulti_paint(w,user_window_focused(w->hwnd));return 0;
@@ -416,7 +521,8 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         h=clipboard_lock_text(&s,&cap_bytes);
         if(!h)return 0;
         n=bounded_len(s,0,cap_bytes);
-        ok=n!=0xffff && edit_splice(e,lo(e),hi(e),s,0,0,n,0);
+        ok=n!=0xffff && edit_fits(w,e,lo(e),hi(e),s,0,0,n) &&
+           edit_splice(e,lo(e),hi(e),s,0,0,n,0);
         global_unlock(h);
         if(!ok)return 0;
         break;
@@ -456,7 +562,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         }else if(wp==13){bytes[0]=13;bytes[1]=10;n=2;}
         else if((wp>=32&&wp<=255)||wp==9){bytes[0]=(char)wp;n=1;one=a==b;if(one)group=UNDO_TYPING;}
         else return 0;
-        if(!edit_splice(e,a,b,0,0,bytes,n,group))return 0;
+        if(!edit_fits(w,e,a,b,0,0,bytes,n)||!edit_splice(e,a,b,0,0,bytes,n,group))return 0;
         break;
     default: return 0;
     }

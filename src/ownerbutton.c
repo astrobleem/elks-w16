@@ -1,4 +1,4 @@
-/* Native Win16 push buttons, including dialog-owner WM_DRAWITEM buttons. */
+/* Dynamically created Win16 controls and dialog-owner WM_DRAWITEM buttons. */
 #include <string.h>
 #include "wapi.h"
 
@@ -13,8 +13,12 @@ u16 owner_button_create(u16 ss, u16 ap)
     else strcpy(cls, "(atom)");
     for (i=0; cls[i]; i++)
         if (cls[i]>='a' && cls[i]<='z') cls[i]-='a'-'A';
-    edit=!strcmp(cls,"EDIT") && (style&0x0004UL) && (style&0x0080UL) &&
-         !(style&0x003bUL);
+    edit=0;
+    if(!strcmp(cls,"EDIT")){
+        if((style&0x0004UL) && !(style&0x003bUL) &&
+           ((style&0x0080UL)||(style&0xffffUL)==0x0004UL))edit=2;
+        else if((style&0xffffUL)==0x0080UL)edit=1;
+    }
     scroll=!strcmp(cls,"SCROLLBAR") && kind<=1;
     if (!edit && !scroll && (strcmp(cls,"BUTTON") || (kind > 1 && kind != BS_OWNERDRAW))) {
         wlog("w16: CreateWindow: unsupported built-in class \"%s\" style=%lx rect=%d,%d,%d,%d\n", cls, style, x,y,width,height);
@@ -22,23 +26,25 @@ u16 owner_button_create(u16 ss, u16 ap)
     }
     if (!d || d->ctl || (d->isdialog && d->ended) || (!edit && !scroll && kind == BS_OWNERDRAW && !d->isdialog) ||
         !(style&WS_CHILD) || (style&WS_POPUP) ||
-        width<1 || height<1 || width>32760 || height>32760)
+        width<0 || height<0 || width>32760 || height>32760 ||
+        ((!width || !height) && edit!=1))
         return 0;
     w=win_alloc();
     if (!w) return 0;
     w->ctl=edit?CTL_EDIT:scroll?CTL_SCROLL:CTL_BUTTON; w->style=style; w->parent=d->hwnd;
     w->id=AW(6); w->hinst=AW(4)?AW(4):d->hinst;
     w->x=x; w->y=y; w->w=w->cw=width; w->h=w->ch=height;
-    if(edit && !editmulti_init(w,AW(24),AW(22))){w->used=0;return 0;}
-    if (!edit && !scroll && AW(24)) fstrncpy_in(w->title,AW(24),AW(22),100);
-    w->frame=w->client=GrNewWindow(d->client,x,y,width,height,0,GR_RGB(255,255,255),0);
-    if (!w->frame) { if(edit)editmulti_free(w);w->used=0;return 0; }
+    if(edit==2 && !editmulti_init(w,AW(24),AW(22))){w->used=0;return 0;}
+    if (edit!=2 && !scroll && AW(24)) fstrncpy_in(w->title,AW(24),AW(22),100);
+    if(edit==1)w->edit_limit=99;
+    w->frame=w->client=GrNewWindow(d->client,x,y,width?width:1,height?height:1,0,GR_RGB(255,255,255),0);
+    if (!w->frame) { if(edit==2)editmulti_free(w);w->used=0;return 0; }
     if (x<0 || y<0) GrMoveWindow(w->frame,x,y);
     GrSelectEvents(w->frame,GR_EVENT_MASK_EXPOSURE|GR_EVENT_MASK_BUTTON_DOWN|
                    GR_EVENT_MASK_BUTTON_UP|GR_EVENT_MASK_FOCUS_OUT|
                    GR_EVENT_MASK_KEY_DOWN|GR_EVENT_MASK_KEY_UP|
                    (scroll?GR_EVENT_MASK_MOUSE_POSITION:0));
-    if (style&WS_VISIBLE) { GrMapWindow(w->frame); w->visible=1; }
+    if (style&WS_VISIBLE) { if(width&&height)GrMapWindow(w->frame); w->visible=1; }
     return w->hwnd;
 }
 

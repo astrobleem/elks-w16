@@ -2637,7 +2637,7 @@ u32 u_SetWindowText(u16 ss, u16 ap)
     struct wnd *w = win_get(AW(4));
     if (!w)
         return 0;
-    if(w->multiedit)return editmulti_message(w,0x000c,0,AL(0));
+    if(w->ctl==CTL_EDIT)return control_message(w,0x000c,0,AL(0));
     fstrncpy_in(w->title, AW(2), AW(0), 100);
     vlog("w16: SetWindowText(%04x) \"%s\"\n", AW(4), w->title);
     if (w->visible && w->ctl)
@@ -3356,7 +3356,7 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     }
     if(msg==0x000c){ /* WM_SETTEXT */
         if(!seg || (u32)off+100>65536UL || ((u32)seg<<4)+off+100>0x100000UL)return 0;
-        fstrncpy_in(w->title,seg,off,100);w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);
+        fstrncpy_in(w->title,seg,off,100);w->edit_cursor=w->edit_anchor=0;
         if(w->visible)paint_control(w);
         return 1;
     }

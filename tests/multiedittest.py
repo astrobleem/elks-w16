@@ -20,6 +20,8 @@ struct wnd{u16 hwnd,parent,hinst,id;u32 style;int w,h,visible;GR_WINDOW_ID frame
 #define GR_TFASCII 1
 #define GR_TFTOP 2
 #define WS_BORDER 0x00800000ul
+#define WS_HSCROLL 0x00100000ul
+#define WS_VSCROLL 0x00200000ul
 #define WM_COMMAND 0x111
 #define WM_KEYDOWN 0x100
 #define WM_CHAR 0x102
@@ -89,8 +91,8 @@ int main(void){
  u16 prior,same,owned;
  mod.dgroup=0x3000;mod.local_start=128;
  owner.hwnd=0x100;
- first=(struct wnd){0x104,owner.hwnd,0x3000,15,0,180,80,1,1,0};
- second=(struct wnd){0x108,owner.hwnd,0x3000,15,0,180,80,1,2,0};
+ first=(struct wnd){0x104,owner.hwnd,0x3000,15,0x80,180,80,1,1,0};
+ second=(struct wnd){0x108,owner.hwnd,0x3000,15,0x80,180,80,1,2,0};
  assert(editmulti_init(&first,0,0)&&editmulti_init(&second,0,0));
  assert(msg(EM(10),0,0)==1);
  strcpy((char*)in,"abc\r\ndef\r\nxyz");
@@ -134,6 +136,30 @@ int main(void){
  strcpy((char*)in,"abc");assert(msg(0xc,0,0x40000000ul));msg(EM(1),0,0x00030003ul);
  assert(msg(WM_CHAR,8,1)&&msg(WM_CHAR,8,1));want("a");
  assert(msg(EM(23),0,0));want("abc");assert(msg(EM(0),0,0)==0x00030001ul);
+ /* Wrapped lines are indexed visually without adding soft break bytes. */
+ first.style=4;first.w=28;first.h=28;
+ strcpy((char*)in,"AB CD EFG HI");
+ assert(msg(0xc,0,0x40000000ul));want("AB CD EFG HI");
+ assert(msg(EM(10),0,0)==4);
+ assert(msg(EM(11),1,0)==3&&msg(EM(11),2,0)==6&&msg(EM(11),3,0)==10);
+ assert(msg(EM(17),6,0)==4&&msg(EM(25),10,0)==3);
+ in[0]=8;in[1]=0;
+ assert(msg(EM(20),2,0x40000000ul)==4&&!memcmp(in,"EFG ",4));
+ assert(msg(0xc,0,0));for(j=0;j<6;j++)assert(msg(WM_CHAR,"AB CD "[j],1));
+ assert(msg(WM_CHAR,'E',1));assert(!msg(WM_CHAR,'F',1));want("AB CD E");
+ assert(msg(0x0304,0,0));want("");
+ assert(msg(0xc,0,0));assert(msg(WM_CHAR,'A',1));
+ assert(msg(WM_CHAR,13,1)&&msg(WM_CHAR,'B',1));
+ assert(!msg(WM_CHAR,13,1));want("A\r\nB");
+ assert(msg(WM_CHAR,'C',1));want("A\r\nBC");
+ first.w=128;
+ assert(msg(EM(10),0,0)==2);
+ first.w=28;first.h=80;
+ strcpy((char*)in,"AB CD EFG HI");assert(msg(0xc,0,0x40000000ul));
+ editmulti_click(&first,2,2+13*2);
+ assert(msg(EM(0),0,0)==0x00060006UL);
+ msg(WM_KEYDOWN,0x26,0);assert(msg(EM(0),0,0)==0x00030003UL);
+ msg(WM_KEYDOWN,0x24,0);assert(msg(EM(0),0,0)==0x00030003UL);
  editmulti_free(&first);editmulti_free(&second);
  for(j=0;j<count;++j)assert(!allocs[j].used);
  puts("Multiline local ownership, growth, overlap, lines and single-row redraw passed");

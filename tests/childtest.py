@@ -615,6 +615,18 @@ int main(void){u16 id;int x,y;unsigned frame;
   assert(button&&button->ctl==CTL_BUTTON&&button->parent==HWND_BASE);
   assert(button->id==301&&button->visible&&!strcmp(button->title,"Deal"));
   free_controls(HWND_BASE);assert(!win_get(handle));
+  /* A hidden edit can start empty-sized and be moved before it is shown. */
+  fcopy_out(arg,0x650,"EDIT",5);
+  setup(WS_CHILD|0x0080U,HWND_BASE,0,0,0,0);
+  wr16(arg,26,0x650);wr16(arg,28,arg);
+  handle=u_CreateWindow(arg,0);button=win_get(handle);
+  assert(button&&button->ctl==CTL_EDIT&&button->edit_limit==99);
+  assert(!button->w&&!button->h&&!button->cw&&!button->ch&&!button->visible&&!maps[button->frame]);
+  wr16(arg,10,handle);wr16(arg,8,17);wr16(arg,6,10);wr16(arg,4,91);wr16(arg,2,14);wr16(arg,0,0);
+  assert(u_MoveWindow(arg,0)&&button->cw==91&&button->ch==14&&!maps[button->frame]);
+  wr16(arg,2,handle);wr16(arg,0,8);u_ShowWindow(arg,0);
+  assert(button->visible&&maps[button->frame]);
+  free_controls(HWND_BASE);assert(!win_get(handle));
   wr32(arg,off+18,WS_CHILD|WS_VISIBLE|3); /* autocheck box is not a push button */
   assert(!u_CreateWindow(arg,off));
  }
