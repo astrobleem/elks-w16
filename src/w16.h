@@ -253,6 +253,7 @@ struct dlg_tmpl *dlg_parse(const u8 *d, u16 len);  /* caller owns result; null o
 #define MF_CHECKED    0x0008
 #define MF_POPUP      0x0010
 #define MF_END        0x0080
+#define MF_HILITE     0x0080    /* runtime flag, not a resource terminator */
 #define MF_BYPOSITION 0x0400
 #define MF_SEPARATOR  0x0800
 #define MENU_MAXITEMS 128
@@ -260,6 +261,7 @@ struct menu_item {
     u16  flags, id;
     u8   parent;                /* index of the popup item it belongs to, 0xFF on the menu bar */
     char text[28];
+    u8 highlighted;            /* runtime state, separate from resource MF_END */
 };
 struct menu_tmpl { u8 n; struct menu_item it[MENU_MAXITEMS]; };
 int menu_parse_into(const u8 *d,u16 len,struct menu_item *items,u16 capacity,u8 *count);

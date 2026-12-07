@@ -135,6 +135,7 @@ static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16
         it = items ? &items[*count] : &dummy;
         (*count)++;
         it->flags = fl & (u16)~MF_END;
+        it->highlighted = 0;
         it->id = id;
         it->parent = parent;
         while (*p < len && d[*p]) {

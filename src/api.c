@@ -95,7 +95,7 @@ u32 k_FreeResource(u16, u16), k_lstrcpy(u16, u16), k_lstrcat(u16, u16), k_lstrle
 u32 u_MessageBox(u16, u16), u_SetTimer(u16, u16), u_KillTimer(u16, u16), u_GetDC(u16, u16), u_ReleaseDC(u16, u16);
 u32 u_SetRect(u16, u16), u_OffsetRect(u16, u16), u_InflateRect(u16, u16), u_FillRect(u16, u16), u_FrameRect(u16, u16);
 u32 u_CheckMenuItem(u16, u16), u_EnableMenuItem(u16, u16), u_GetMenu(u16, u16), u_GetSubMenu(u16, u16);
-u32 u_DrawMenuBar(u16, u16), u_LoadString(u16, u16), u_GetSysColor(u16, u16);
+u32 u_HiliteMenuItem(u16,u16),u_DrawMenuBar(u16, u16), u_LoadString(u16, u16), u_GetSysColor(u16, u16);
 u32 g_SetStretchBltMode(u16,u16),g_StretchBlt(u16,u16);
 u32 g_SetDIBits(u16,u16),g_GetDIBits(u16,u16);
 u32 g_DPtoLP(u16,u16),g_LPtoDP(u16,u16);
@@ -338,6 +338,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 157, W16_RO_STRING("GetMenu"),           2, 0, H(u_GetMenu) },
     { U, 159, W16_RO_STRING("GetSubMenu"),        4, 0, H(u_GetSubMenu) },
     { U, 160, W16_RO_STRING("DrawMenuBar"),       2, 0, H(u_DrawMenuBar) },
+    { U, 162, W16_RO_STRING("HiliteMenuItem"),    8, 0, H(u_HiliteMenuItem) },
     { U, 171, W16_RO_STRING("WinHelp"),          12, 0, H(u_WinHelp) },
     { U, 173, W16_RO_STRING("LoadCursor"),        6, 0, H(u_LoadCursor) },
     { U, 174, W16_RO_STRING("LoadIcon"),          6, 0, H(u_LoadIcon) },

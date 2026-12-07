@@ -375,7 +375,7 @@ void menu_draw_bar(struct wnd *w, int y)
     gdi_fg(black);
     GrLine(w->frame, gdi_gc, b, y + MENUH - 1, w->w - b - 1, y + MENUH - 1);
     for (k = 0; k < mn->t.n; k++) {
-        int hi = pop.open && menus[pop.mi] == mn && pop.top == k, gray = (mn->t.it[k].flags & MF_GRAYED) != 0;
+        int hi = mn->t.it[k].highlighted || (pop.open && menus[pop.mi] == mn && pop.top == k), gray = (mn->t.it[k].flags & MF_GRAYED) != 0;
         if (mn->t.it[k].parent != 0xFF)
             continue;
         if (hi)
@@ -387,7 +387,7 @@ void menu_draw_bar(struct wnd *w, int y)
 static void draw_row(int r)
 {
     struct menu *mn = menus[pop.mi];
-    int k = pop.item[r], y = pop.ry[r], hi = r == pop.sel;
+    int k = pop.item[r], y = pop.ry[r], hi = r == pop.sel || mn->t.it[k].highlighted;
     const struct menu_item *it = &mn->t.it[k];
     GR_COLOR black = GR_RGB(0, 0, 0), white = GR_RGB(255, 255, 255), gray = GR_RGB(128, 128, 128), c;
     if (it->flags & MF_SEPARATOR) {
@@ -582,7 +582,7 @@ static int sys_index(struct wnd *w)
 
 static struct menu *system_menu(struct wnd *w)
 {
-    static const struct menu_item close_item = { 0, SC_CLOSE, 0, "&Close\tAlt+F4" };
+    static const struct menu_item close_item = { 0, SC_CLOSE, 0, "&Close\tAlt+F4", 0 };
     struct menu *mn;
     int i;
     if(!w || !(w->style&WS_SYSMENU) || (w->style&WS_CAPTION)!=WS_CAPTION || w->ctl)return 0;
@@ -909,7 +909,7 @@ u32 u_GetMenuState(u16 ss,u16 ap)
     int k,n=0,index;
     u16 state;
     if(!it) return 0xffff;
-    state=it->flags & ~MF_END;
+    state=(it->flags & ~MF_END)|(it->highlighted?MF_HILITE:0);
     if(it->flags & MF_POPUP) {
         index=it-mn->t.it;
         for(k=0;k<mn->t.n;k++) if(mn->t.it[k].parent==index) n++;
@@ -942,6 +942,29 @@ static void menu_changed(struct menu *mn)
         draw_popup();
     else if (mn->idx<SYSMENU && w && w->visible)
         menu_draw_bar(w, mn->bar_y);
+}
+
+/* Windows 3.0 accepts command-mode requests but changes highlight only
+ * when the menu entry is addressed by position. State belongs to the item. */
+u32 u_HiliteMenuItem(u16 ss,u16 ap)
+{
+    u16 flags,h;
+    int sub;
+    struct wnd *w;
+    struct menu *mn;
+    struct menu_item *it;
+    if(ap>0xfff8u || !(w=win_get(AW(6))))return 0;
+    flags=AW(0);h=AW(4);
+    if(!(mn=menu_of(h,&sub)) || mn->hwnd!=w->hwnd)return 0;
+    if((flags&MF_BYPOSITION) &&
+       (it=find_item(h,AW(2),flags,&mn)) &&
+       !(it->flags&MF_SEPARATOR) &&
+       it->highlighted!=!!(flags&MF_HILITE)) {
+        it->highlighted=!!(flags&MF_HILITE);
+        if(sub<0)redraw_bar(w);
+        else if(pop.open && menus[pop.mi]==mn)draw_popup();
+    }
+    return 1;
 }
 
 /* Append string/separator items to an existing owned menu or submenu.

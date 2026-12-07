@@ -197,6 +197,44 @@ static int test_child_dialog(HINSTANCE inst, DLGPROC proc)
     return b.bottom>a.bottom?0:48;
 }
 
+static int test_menu_highlight(HINSTANCE inst)
+{
+    HWND w;
+    HMENU top,popup;
+    WNDCLASS wc;
+    int rc=51;
+    wc.style=0;wc.lpfnWndProc=TestShortFrame;wc.cbClsExtra=0;wc.cbWndExtra=0;wc.hInstance=inst;
+    wc.hIcon=NULL;wc.hCursor=NULL;wc.hbrBackground=NULL;
+    wc.lpszMenuName="DlgMenu";wc.lpszClassName="HiliteWindow";
+    if(!RegisterClass(&wc))return 50;
+    w=CreateWindow("HiliteWindow","Menu highlight",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                   0,0,200,100,0,0,inst,0);
+    if(!w)return rc;
+    top=GetMenu(w);popup=GetSubMenu(top,0);
+    if(!top||!popup||HiliteMenuItem(NULL,top,0,MF_HILITE|MF_BYPOSITION)||
+       HiliteMenuItem(w,NULL,0,MF_HILITE|MF_BYPOSITION))goto done;
+    rc=52;
+    if(!HiliteMenuItem(w,top,30,MF_HILITE)||
+       (GetMenuState(top,30,MF_BYCOMMAND)&MF_HILITE))goto done;
+    rc=53;
+    if(!HiliteMenuItem(w,top,2,MF_HILITE|MF_BYPOSITION)||
+       !(GetMenuState(top,30,MF_BYCOMMAND)&MF_HILITE)||
+       !HiliteMenuItem(w,top,0,MF_HILITE|MF_BYPOSITION)||
+       !(GetMenuState(top,0,MF_BYPOSITION)&MF_HILITE))goto done;
+    rc=54;
+    if(!HiliteMenuItem(w,top,2,MF_UNHILITE|MF_BYPOSITION)||
+       (GetMenuState(top,30,MF_BYCOMMAND)&MF_HILITE)||
+       !(GetMenuState(top,0,MF_BYPOSITION)&MF_HILITE))goto done;
+    rc=55;
+    if(!HiliteMenuItem(w,popup,0,MF_HILITE|MF_BYPOSITION)||
+       !(GetMenuState(popup,10,MF_BYCOMMAND)&MF_HILITE)||
+       !HiliteMenuItem(w,top,99,MF_HILITE|MF_BYPOSITION))goto done;
+    rc=0;
+done:
+    DestroyWindow(w);
+    return rc;
+}
+
 int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, int nCmdShow)
 {
     FARPROC lpfn;
@@ -214,6 +252,7 @@ int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, in
         FreeProcInstance(lpfn);
         return r;
     }
+    if (lpszCmdLine && *lpszCmdLine == 'J') return test_menu_highlight(hInstance);
     auto_modal = lpszCmdLine && *lpszCmdLine == 'A';
     LockSegment((UINT)-1);
     ver = LOWORD(GetVersion());
