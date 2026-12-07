@@ -732,6 +732,64 @@ u16 local_size_for(struct ne_module *m,u16 h)
 u32 k_LocalSize(u16 ss, u16 ap)
 { return local_size_for(local_caller(ss,ap),AW(0)); }
 
+/* Compact between pinned blocks. Pack the movable blocks left first, then
+ * slide the whole run right, so only one hole remains per interval. */
+static u16 lh_pack(struct ne_module *m)
+{
+    struct local_move *v;
+    u16 dg=m->dgroup,p=m->local_start,lo=p,to=p,end=m->local_end,best=0;
+    while(p<=end){
+        u16 hd=p<end?rd16(dg,p):1,sz=hd&~1u,n;
+        if(!(hd&1)){p+=sz;continue;}
+        for(v=m->local_moves;v;v=v->next)
+            if(v->off==p+2)break;
+        if(p<end && v && !v->locks){
+            if(to!=p){
+                for(n=0;n<sz;n+=2)wr16(dg,to+n,rd16(dg,p+n));
+                v->off=to+2;
+            }
+            to+=sz;
+        }else{
+            u16 gap=p-to;
+            if(gap){
+                n=to;
+                while(n>lo){n-=2;wr16(dg,n+gap,rd16(dg,n));}
+                for(v=m->local_moves;v;v=v->next)
+                    if(v->off>lo && v->off<=to)v->off+=gap;
+                wr16(dg,lo,gap);
+                if(gap-2>best)best=gap-2;
+            }
+            if(p==end)break;
+            lo=to=p+sz;
+        }
+        p+=sz;
+    }
+    return best;
+}
+
+/* LocalCompact(min): return the largest free payload, discarding unlocked
+ * discardable allocations only if compaction alone didn't meet min. */
+u32 k_LocalCompact(u16 ss,u16 ap)
+{
+    struct ne_module *m=local_caller(ss,ap);
+    struct local_move *v;
+    u16 p,end,sz,best,need=AW(0);
+    if(!m || !(p=m->local_start) || p>=(end=m->local_end) ||
+       end>m->dgroup_size || ((p|end)&1))return 0;
+    for(;p<end;p+=sz){
+        sz=rd16(m->dgroup,p)&~1u;
+        if(sz<2 || (u32)p+sz>end)return 0;
+    }
+    best=lh_pack(m);
+    for(v=m->local_moves;best<need && v;v=v->next){
+        if(v->locks || !v->attrs || !v->off || lh_free_fixed(m,v->off))
+            continue;
+        v->off=0;
+        best=lh_pack(m);
+    }
+    return best;
+}
+
 /* ---------------------------------------------------------------- resources */
 /* FindResource returns an HRSRC naming a file range; LoadResource reads it into a segment of its own,
  * whose selector is the HGLOBAL, so GlobalLock/LockResource return seg:0. Programs may write to it. */

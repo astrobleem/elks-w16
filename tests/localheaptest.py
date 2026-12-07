@@ -114,6 +114,40 @@ int main(void)
     wr16(ss,32,h2);assert(!k_LocalFlags(ss,32));
     wr16(ss,32,0);assert(!k_LocalFlags(ss,32));
     local_reset_for(&dll);assert(!dll.local_moves);
+    /* Two nonadjacent holes become one. Neither a fixed allocation nor a
+       locked moveable allocation can change address. */
+    dll.dgroup_size=578;lheap_init(&dll);
+    { u16 a,b,c,d,f,g,x,y,z;u16 ds=dll.dgroup;
+      wr16(ss,32,30);wr16(ss,34,0);a=k_LocalAlloc(ss,32);
+      wr16(ss,32,24);wr16(ss,34,2);b=k_LocalAlloc(ss,32);
+      wr16(ss,32,50);wr16(ss,34,0);c=k_LocalAlloc(ss,32);
+      wr16(ss,32,70);wr16(ss,34,0xf02);d=k_LocalAlloc(ss,32);
+      wr16(ss,32,90);f=k_LocalAlloc(ss,32);
+      wr16(ss,32,26);wr16(ss,34,0);g=k_LocalAlloc(ss,32);
+      assert(a&&b&&c&&d&&f&&g);
+      wr16(ss,32,d);z=k_LocalLock(ss,32);wr8(ds,z+69,0x77);
+      wr16(ss,32,b);x=k_LocalLock(ss,32);
+      for(i=0;i<24;i++)wr8(ds,x+i,3*i+1);
+      assert(!k_LocalUnlock(ss,32));
+      wr16(ss,32,a);assert(!k_LocalFree(ss,32));
+      wr16(ss,32,c);assert(!k_LocalFree(ss,32));
+      wr8(ds,g,0x5a);
+      wr16(ss,32,0);assert(k_LocalCompact(ss,32)==82);
+      wr16(ss,32,f);assert(k_LocalSize(ss,32)==90);
+      wr16(ss,32,b);y=k_LocalLock(ss,32);assert(y>x);
+      for(i=0;i<24;i++)assert(rd8(ds,y+i)==3*i+1);
+      assert(!k_LocalUnlock(ss,32));
+      wr16(ss,32,80);assert(k_LocalAlloc(ss,32)==a);
+      wr16(ss,32,90);assert(k_LocalCompact(ss,32)==90);
+      wr16(ss,32,f);assert(k_LocalFlags(ss,32)==0x4f00&&!k_LocalLock(ss,32));
+      wr16(ss,32,d);assert(k_LocalFlags(ss,32)==0xf01&&k_LocalLock(ss,32)==z);
+      assert(rd8(ds,z+69)==0x77&&rd8(ds,g)==0x5a);
+      wr16(ss,32,b);assert(k_LocalLock(ss,32)==y);
+      wr16(ds,g-2,1);wr16(ss,32,0xffff);assert(!k_LocalCompact(ss,32));
+      wr16(ds,g-2,29);assert(k_LocalCompact(ss,32)==90);
+      assert(local_free_for(&dll,f)==0);
+      local_reset_for(&dll);
+    }
     seg_free(ss);seg_free(app.dgroup);seg_free(dll.dgroup);
     puts("Task and DLL local heap ownership, initialization, bounds and reuse passed");
     return 0;

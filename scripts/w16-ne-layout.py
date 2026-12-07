@@ -22,7 +22,7 @@ cold = {
     'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt',
                'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension',
                'create_ddb', 'g_CreateBitmapIndirect', 'bitmap_text'),
-    'user': ('u_DlgDirList', 'u_DlgDirSelect', 'u_GetDlgItemText',
+    'user': ('u_GetDlgItemText',
              'u_SendDlgItemMessage', 'u_GetDlgItemInt', 'u_SetDlgItemInt',
              'window_enum_collect', 'enum_windows', 'u_EnumWindows', 'u_EnumChildWindows',
              'u_GetWindowLong', 'u_SetWindowLong'),
