@@ -120,7 +120,7 @@ u32 u_PeekMessage(u16, u16), u_PostMessage(u16, u16), u_SetCapture(u16, u16), u_
 u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16);
 u32 u_SetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
-u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_SetActiveWindow(u16,u16);
+u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16),u_SetActiveWindow(u16,u16);
 u32 u_GetWindowWord(u16,u16),u_SetWindowWord(u16,u16);
 u32 u_CallWindowProc(u16,u16);
 u32 u_GetWindowLong(u16,u16),u_SetWindowLong(u16,u16);
@@ -197,6 +197,8 @@ const struct api W16_RO_FAR api_table[] = {
     { K,16,W16_RO_STRING("GlobalReAlloc"),8,0,H(k_GlobalReAlloc) },
     { K,17,W16_RO_STRING("GlobalFree"),2,0,H(k_GlobalFree) },
     { U,34,W16_RO_STRING("EnableWindow"),4,0,H(u_EnableWindow) },
+    { U,54,W16_RO_STRING("EnumWindows"),8,0,H(u_EnumWindows) },
+    { U,55,W16_RO_STRING("EnumChildWindows"),10,0,H(u_EnumChildWindows) },
     { U,56,W16_RO_STRING("MoveWindow"),12,0,H(u_MoveWindow) },
     { U,73,W16_RO_STRING("SetRectEmpty"),4,0,H(u_SetRectEmpty) },
     { U,75,W16_RO_STRING("IsRectEmpty"),4,0,H(u_IsRectEmpty) },

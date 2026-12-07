@@ -14,6 +14,7 @@ samples:
 	sh test/bitmapdim/build.sh
 	sh test/fontface/build.sh
 	sh test/caretblink/build.sh
+	sh test/windowenum/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -24,6 +25,7 @@ test: test-input host samples
 	./src/w16host test/bitmapdim/BITDIM.EXE
 	./src/w16host test/fontface/FONTFACE.EXE
 	./src/w16host test/caretblink/CARETIME.EXE
+	./src/w16host test/windowenum/WINENUM.EXE
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py

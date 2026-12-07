@@ -200,6 +200,63 @@ static u16 window_relative(u16 hwnd,u16 cmd)
 u32 u_GetWindow(u16 ss,u16 ap)
 { return ap>0xfffcu?0:window_relative(AW(2),AW(0)); }
 
+/* A callback may destroy or reorder windows or run a nested enumeration.
+ * Collect identities, not pointers into the mutable window table. */
+struct enum_window { u16 hwnd; GR_WINDOW_ID frame; };
+static void window_enum_collect(u16 parent,GR_WINDOW_ID native,int descend,
+                                struct enum_window *a,u16 *count)
+{
+ GR_WINDOW_INFO info;
+ GR_WINDOW_ID id;
+ unsigned limit=1024,i;
+ if(*count>=MAXWIN)return;
+ GrGetWindowInfo(native,&info);
+ if(info.wid!=native)return;
+ id=info.child;
+ while(id&&limit--&&*count<MAXWIN){
+  GR_WINDOW_ID next;
+  GrGetWindowInfo(id,&info);if(info.wid!=id)return;
+  next=info.sibling;
+  for(i=0;i<MAXWIN;i++)if(wins[i].used&&wins[i].parent==parent&&wins[i].frame==id){
+   u16 h=wins[i].hwnd;
+   a[*count].hwnd=h;a[*count].frame=id;(*count)++;
+   if(descend&&wins[i].client)window_enum_collect(h,wins[i].client,1,a,count);
+   break;
+  }
+  if(next==id)return;
+  id=next;
+ }
+}
+
+static u32 enum_windows(u16 parent,u16 co,u16 cs,u32 data,int descend)
+{
+ struct enum_window found[MAXWIN];
+ struct wnd *w=win_get(parent);
+ GR_WINDOW_ID root;
+ u16 count=0,i,instance,words[3],called=0;
+ if(w16_app_sp<18||!task_callback_instance(cs,co))return 0;
+ if(descend&&!w&&parent!=DESKTOP_HWND)return 0;
+ root=w?w->client:GR_ROOT_WINDOW_ID;
+ window_enum_collect(parent==DESKTOP_HWND?0:parent,root,descend,found,&count);
+ words[1]=(u16)(data>>16);words[2]=(u16)data;
+ for(i=0;i<count;i++){
+  w=win_get(found[i].hwnd);
+  if(!w||w->frame!=found[i].frame)continue;
+  /* Recheck executable memory after each callback, which can free a thunk. */
+  instance=task_callback_instance(cs,co);
+  if(!instance||w16_app_sp<18)return 0;
+  words[0]=w->hwnd;called=1;
+  if(!(u16)w16_call16(co,cs,instance,3,words))return 0;
+ }
+ return called;
+}
+
+u32 u_EnumWindows(u16 ss,u16 ap)
+{ return ap>0xfff8u?0:enum_windows(0,AW(4),AW(6),AL(0),0); }
+
+u32 u_EnumChildWindows(u16 ss,u16 ap)
+{ return ap>0xfff6u?0:enum_windows(AW(8),AW(4),AW(6),AL(0),1); }
+
 static u32 window_proc_value(struct wnd*w)
 {
     return w->ctl&&!w->procseg ? W16_NATIVE_CONTROL_PROC(w->ctl) :
@@ -1487,6 +1544,9 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     if (x < 0 || y < 0) GrMoveWindow(w->frame, x, y);
     w->client = GrNewWindow(w->frame, w->cx, w->cy, w->cw ? w->cw : 1, w->ch ? w->ch : 1, 0, bg, 0);
     if (!w->client) { GrDestroyWindow(w->frame); free(w->extra); w->extra=0; w->used = 0; return 0; }
+    /* Win3 appends a new ordinary child at the bottom of its siblings.
+     * Nano-X inserts new windows at the top, even while unmapped. */
+    if(pw && pw->cls!=CLASS_MDICLIENT)GrLowerWindow(w->frame);
     GrSelectEvents(w->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
                    GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP | GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_MOUSE_POSITION);
     GrSelectEvents(w->client, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
