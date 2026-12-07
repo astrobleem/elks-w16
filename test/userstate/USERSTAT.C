@@ -2,6 +2,8 @@
  * A zero WinMain exit code means success; nonzero names the failed check. */
 #include <windows.h>
 
+extern BOOL WINAPI IsTwoByteCharPrefix(BYTE);
+
 static char classname[] = "W16StateTest";
 static int check_click, click_step, stress_click;
 static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
@@ -466,6 +468,35 @@ static int keyboard_module_state(void)
     return 0;
 }
 
+static int popup_state(HINSTANCE inst)
+{
+    HWND owner, child, free_popup, owned;
+    if(AnyPopup())return 110;
+    owner=CreateWindow(classname,"Owner",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                       8,8,192,100,NULL,NULL,inst,NULL);
+    if(!owner)return 111;
+    child=CreateWindow(classname,"Child",WS_VISIBLE|WS_CHILD,
+                       4,4,64,32,owner,(HMENU)1,inst,NULL);
+    free_popup=CreateWindow(classname,"Unowned",WS_VISIBLE|WS_POPUP,
+                            8,8,64,32,NULL,NULL,inst,NULL);
+    owned=CreateWindow(classname,"Owned",WS_POPUP,
+                       8,8,64,32,owner,NULL,inst,NULL);
+    if(!child||!free_popup||!owned||AnyPopup())return 112;
+    ShowWindow(owned,SW_SHOW);
+    if(!AnyPopup())return 113;
+    ShowWindow(owned,SW_HIDE);
+    if(AnyPopup())return 114;
+    ShowWindow(owned,SW_SHOW);
+    DestroyWindow(owned);
+    if(AnyPopup())return 115;
+    owned=CreateWindow(classname,"Owned overlap",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                       8,8,64,42,owner,NULL,inst,NULL);
+    if(!owned||!AnyPopup())return 116;
+    DestroyWindow(owner);
+    DestroyWindow(free_popup);
+    return AnyPopup()?117:0;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -498,6 +529,11 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='P') return display_escape_state();
     if (*line=='F') return dialog_control_state(instance);
     if (*line=='Y') return keyboard_module_state();
+    if (*line=='A') {
+        int i;
+        for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;
+        return popup_state(instance);
+    }
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;

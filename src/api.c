@@ -47,7 +47,7 @@ u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
 u32 u_GetFocus(u16,u16),u_GetCapture(u16,u16),u_IsChild(u16,u16),u_IsWindowEnabled(u16,u16);
 u32 u_CountClipboardFormats(u16,u16),u_EnumClipboardFormats(u16,u16),u_IsClipboardFormatAvailable(u16,u16);
-u32 u_GetClipboardOwner(u16,u16);
+u32 u_GetClipboardOwner(u16,u16),u_AnyPopup(u16,u16),u_IsTwoByteCharPrefix(u16,u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
 u32 u_GetDlgItemText(u16,u16),u_SendDlgItemMessage(u16,u16);
@@ -286,6 +286,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,   6, W16_RO_STRING("PostQuitMessage"),   2, 0, H(u_PostQuitMessage) },
     { U,  33, W16_RO_STRING("GetClientRect"),     6, 0, H(u_GetClientRect) },
     { U,  48, W16_RO_STRING("IsChild"), 4, 0, H(u_IsChild) },
+    { U,  51, W16_RO_STRING("IsTwoByteCharPrefix"), 2, 0, H(u_IsTwoByteCharPrefix) },
+    { U,  52, W16_RO_STRING("AnyPopup"), 0, 0, H(u_AnyPopup) },
     { U,  39, W16_RO_STRING("BeginPaint"),        6, 0, H(u_BeginPaint) },
     { U,  40, W16_RO_STRING("EndPaint"),          6, 0, H(u_EndPaint) },
     { U,  41, W16_RO_STRING("CreateWindow"),     30, 0, H(u_CreateWindow) },

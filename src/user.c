@@ -137,6 +137,19 @@ u32 u_IsChild(u16 ss,u16 ap)
     return 0;
 }
 
+/* Check owned top-level windows in this Win16 session. Obscuring a
+ * visible window does not change its visibility for AnyPopup. */
+u32 u_AnyPopup(u16 ss,u16 ap)
+{
+    int i;
+    (void)ss; (void)ap;
+    for(i=0;i<MAXWIN;i++) {
+        struct wnd *w=&wins[i];
+        if(w->used && w->visible && !w->parent && w->owner) return 1;
+    }
+    return 0;
+}
+
 u32 u_IsWindowEnabled(u16 ss,u16 ap)
 {
     struct wnd *w;
