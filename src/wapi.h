@@ -99,7 +99,7 @@
 #define MAXWIN   32
 #if W16_RM_LARGE_WINDOWS
 # undef MAXWIN
-# define MAXWIN 40              /* applications with one child window per card */
+# define MAXWIN 48              /* main form and a secondary dialog */
 #endif
 #define MAXCLASS 8
 #define MAXDC    6

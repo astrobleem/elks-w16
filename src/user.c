@@ -1439,7 +1439,8 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     }
     if (!pw && c->menu[0] && !hmenu) {
         u16 mid = c->menu[0] == '#' ? (u16)atoi(c->menu + 1) : 0;
-        if (menu_load(w, mid ? 0 : c->menu, mid) && w->ch > MENUH) {
+        /* A small initial frame may grow later; reserve the menu inset now. */
+        if (menu_load(w, mid ? 0 : c->menu, mid)) {
             w->cy += MENUH;
             w->ch -= MENUH;
         }
@@ -3485,6 +3486,14 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m)
     switch (m.msg) {
     case WM_SYSKEYDOWN:
         if(m.wp==0x79){default_system_key(d,m.msg,m.wp,m.lp);break;}
+        /* Embedded forms have no system menu. Keep their own mnemonics,
+         * but let the containing application's menu use unclaimed Alt keys. */
+        if(d->parent && (m.lp&0x20000000UL)){
+            if(m.wp==0x73){default_system_key(d,m.msg,m.wp,m.lp);break;}
+            if(m.ch && !mnemonic_button(d,m.wp)){
+                default_system_key(d,WM_SYSCHAR,m.ch,m.lp);break;
+            }
+        }
         if(m.wp==0x73&&(m.lp&0x20000000UL)){dlg_command(d,IDCANCEL);break;}
         if(m.wp==0x20&&(m.lp&0x20000000UL)){menu_sys_open(d,1,0);break;}
         /* Alt mnemonics use the existing dialog button path. */
@@ -3580,12 +3589,16 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 {
     u16 hfocus = 0, k, prev_modal, prev_owner, hwnd;
     GR_WINDOW_ID frame;
-    struct wnd *d, *w;
+    struct wnd *d, *w, *parent = 0;
     struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
     u32 r;
 
+    if(modeless && (tmpl->style&WS_CHILD)){
+        parent=win_get(owner);
+        if(!parent)goto fail_template;
+    }
     if(!dialog_slots_available(tmpl->nitems)){
         wlog("w16: not enough window slots for complete dialog (%u controls)\n",tmpl->nitems);
         goto fail_template;
@@ -3612,7 +3625,8 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 
     d = win_alloc();
     if (!d) goto fail_template;
-    d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
+    if(parent)d->parent=parent->hwnd;
+    else d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
     d->isdialog = modeless ? 2 : 1;
     d->dlg_xnum=(u16)dbx_num;
     d->dlg_xden=(u16)dbx_den;
@@ -3625,7 +3639,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     strncpy(d->title, tmpl->caption, 100 - 1);
     d->x = x; d->y = y; d->w = W; d->h = H;
     d->cx = b; d->cy = b + cap; d->cw = W - 2 * b; d->ch = H - 2 * b - cap;
-    d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, GR_ROOT_WINDOW_ID, x, y, W, H,
+    d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, parent ? parent->client : GR_ROOT_WINDOW_ID, x, y, W, H,
                              GR_RGB(170, 170, 170));
     d->client = GrNewWindow(d->frame, d->cx, d->cy, d->cw, d->ch, 0, GR_RGB(255, 255, 255), 0);
     GrSelectEvents(d->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
