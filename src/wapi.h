@@ -34,6 +34,7 @@
 #define WM_LBUTTONUP     0x0202
 #define WM_RBUTTONDOWN   0x0204
 #define WM_RBUTTONUP     0x0205
+#define WM_MBUTTONDOWN   0x0207
 #define SC_CLOSE         0xF060
 
 #define WS_MINIMIZE      0x20000000ul

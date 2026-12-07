@@ -1,11 +1,25 @@
 /* Win16 integration test: exercise real USER imports, not the host mocks.
- * A zero WinMain exit code means success; 1..18 name the failed check. */
+ * A zero WinMain exit code means success; 1..23 name the failed check. */
 #include <windows.h>
 
 static char classname[] = "W16StateTest";
+static int check_click, click_step;
+static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
 
 LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (check_click && m==WM_PAINT) {
+        PAINTSTRUCT ps;
+        BeginPaint(h,&ps);
+        EndPaint(h,&ps);
+        return 0;
+    }
+    if (check_click && m==WM_TIMER) { PostQuitMessage(22); return 0; }
+    if (check_click && (m==WM_LBUTTONDOWN || m==WM_LBUTTONUP || m==WM_LBUTTONDBLCLK)) {
+        if (click_step>=4 || m!=click_messages[click_step]) PostQuitMessage(23);
+        else if (++click_step==4) PostQuitMessage(0);
+        return 0;
+    }
     return DefWindowProc(h, m, w, l);
 }
 
@@ -70,11 +84,18 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     WNDCLASS wc;
     HWND parent,child;
     int result;
-    (void)previous; (void)line; (void)show;
-    wc.style=0; wc.lpfnWndProc=state_proc; wc.cbClsExtra=0; wc.cbWndExtra=0;
+    MSG msg;
+    (void)previous; (void)show;
+    check_click=*line!=0;  /* optional mouse injection/interactive integration path */
+    wc.style=check_click?CS_DBLCLKS:0; wc.lpfnWndProc=state_proc; wc.cbClsExtra=0; wc.cbWndExtra=0;
     wc.hInstance=instance; wc.hIcon=NULL; wc.hCursor=NULL;
     wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1); wc.lpszMenuName=NULL;
     wc.lpszClassName=classname;
+    if (!GetDoubleClickTime()) return 19;
+    SetDoubleClickTime(230);
+    if (GetDoubleClickTime()!=230) return 20;
+    SetDoubleClickTime(0);
+    if (GetDoubleClickTime()!=500) return 21;
     if (!RegisterClass(&wc)) return 1;
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
@@ -83,6 +104,15 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
                        8, 8, 100, 60, parent, (HMENU)100, instance, NULL);
     result=child?window_state(parent,child):2;
     if (!result) result=clipboard_state(parent);
+    if (!result && check_click) {
+        UINT timer=SetTimer(parent,1,6000,NULL);
+        if (!timer) result=22;
+        else {
+            while (GetMessage(&msg,NULL,0,0)) DispatchMessage(&msg);
+            result=msg.wParam;
+            KillTimer(parent,timer);
+        }
+    }
     DestroyWindow(parent);
     return result;
 }

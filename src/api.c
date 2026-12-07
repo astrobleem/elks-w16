@@ -76,6 +76,7 @@ u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
+u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
 u32 k_LocalAlloc(u16, u16), k_LocalFree(u16, u16), k_LocalLock(u16, u16), k_LocalUnlock(u16, u16), k_LocalSize(u16, u16);
 u32 k_DirectResAlloc(u16,u16),k_GetHeapSpaces(u16,u16);
@@ -256,6 +257,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  18, W16_RO_STRING("SetCapture"),        2, 0, H(u_SetCapture) },
     { U,  19, W16_RO_STRING("ReleaseCapture"),    0, 0, H(u_ReleaseCapture) },
     { U, 236, W16_RO_STRING("GetCapture"), 0, 0, H(u_GetCapture) },
+    { U,  20, W16_RO_STRING("SetDoubleClickTime"),2, 0, H(u_SetDoubleClickTime) },
+    { U,  21, W16_RO_STRING("GetDoubleClickTime"),0, 0, H(u_GetDoubleClickTime) },
     { U,  22, W16_RO_STRING("SetFocus"),          2, 0, H(u_SetFocus) },
     { U,  23, W16_RO_STRING("GetFocus"), 0, 0, H(u_GetFocus) },
     { U,  29, W16_RO_STRING("ScreenToClient"),    6, 0, H(u_ScreenToClient) },

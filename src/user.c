@@ -642,14 +642,57 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp);
 static struct wnd *find_ctl(u16 hdlg,u16 id);
 static u32 list_message(struct wnd *w,u16 msg,u16 wp,u32 lp);
 
-static void post_button(struct wnd *w, int down, u16 changed, u16 buttons, int x, int y, int rx, int ry)
+/* Client-area double clicks are opt-in per registered window class.
+ * Keep the event timestamp, not the time the slower client paints. */
+#define DBLCLICK_DEFAULT 500
+#define DBLCLICK_SIZE 4
+#define CS_DBLCLKS 0x0008
+static u16 double_time=DBLCLICK_DEFAULT, click_seq;
+static struct {u32 time;u16 hwnd,seq,msg;GR_WINDOW_ID frame;int x,y;u8 released;} last_click;
+
+u32 u_SetDoubleClickTime(u16 ss,u16 ap)
 {
-    u16 msg = (changed & MWBUTTON_R) ? (down ? WM_RBUTTONDOWN : WM_RBUTTONUP) : (down ? WM_LBUTTONDOWN : WM_LBUTTONUP);
-    u16 mk = (buttons & MWBUTTON_L ? 1 : 0) | (buttons & MWBUTTON_R ? 2 : 0);
-    post(w->hwnd, msg, mk, ((u32)(u16)y << 16) | (u16)x, rx, ry);
-    if (opt_verbose)
-        wlog("w16: button %s at %d,%d -> %s\n", down ? "down" : "up", x, y,
-             msg == WM_LBUTTONDOWN ? "WM_LBUTTONDOWN" : msg == WM_LBUTTONUP ? "WM_LBUTTONUP" : "right button");
+    u16 value;
+    if(ap>0xfffeu)return 0;
+    value=AW(0);
+    double_time=value?value:DBLCLICK_DEFAULT;
+    last_click.hwnd=0;
+    return 0;                            /* Win16: VOID */
+}
+
+u32 u_GetDoubleClickTime(u16 ss,u16 ap)
+{
+    (void)ss;(void)ap;return double_time;
+}
+
+static void post_button(struct wnd *w,int down,u16 changed,u16 buttons,int x,int y,int rx,int ry,u32 time)
+{
+    u16 msg, mk;
+    if(changed&MWBUTTON_R)msg=WM_RBUTTONDOWN;
+    else if(changed&MWBUTTON_L)msg=WM_LBUTTONDOWN;
+    else if(changed&MWBUTTON_M)msg=WM_MBUTTONDOWN;
+    else return;
+    if(down && w->cls>=0 && w->cls<MAXCLASS && (classes[w->cls].style&CS_DBLCLKS)){
+        i32 dx=(i32)rx-last_click.x,dy=(i32)ry-last_click.y;
+        if(last_click.hwnd==w->hwnd && last_click.frame==w->frame &&
+           last_click.msg==msg && last_click.released &&
+           (u16)(click_seq-last_click.seq)==1 && time-last_click.time<=double_time &&
+           dx>=-DBLCLICK_SIZE/2 && dx<=DBLCLICK_SIZE/2 &&
+           dy>=-DBLCLICK_SIZE/2 && dy<=DBLCLICK_SIZE/2){
+            msg+=2;                       /* second DOWN becomes DBLCLK */
+            last_click.hwnd=0;
+        }else{
+            last_click.time=time;last_click.hwnd=w->hwnd;last_click.seq=click_seq;last_click.frame=w->frame;
+            last_click.msg=msg;last_click.x=rx;last_click.y=ry;last_click.released=0;
+        }
+    }else if(!down){
+        if(last_click.hwnd==w->hwnd && last_click.msg==msg)
+            last_click.released=1;
+        msg++;
+    }
+    mk=(buttons&MWBUTTON_L?1:0)|(buttons&MWBUTTON_R?2:0)|(buttons&MWBUTTON_M?16:0);
+    mk|=(key_mods&MWKMOD_SHIFT?4:0)|(key_mods&MWKMOD_CTRL?8:0);
+    post(w->hwnd,msg,mk,((u32)(u16)y<<16)|(u16)x,rx,ry);
 }
 
 /* Input to a system-modal window includes its children and owned popups.
@@ -727,9 +770,10 @@ static void translate_event(GR_EVENT *ev)
     struct wnd *w;
     int isclient = 0;
 
-    if (ev->type == GR_EVENT_TYPE_BUTTON_DOWN)
+    if (ev->type == GR_EVENT_TYPE_BUTTON_DOWN){
+        click_seq++;
         lat_input("click");
-    else if (ev->type == GR_EVENT_TYPE_KEY_DOWN)
+    }else if (ev->type == GR_EVENT_TYPE_KEY_DOWN)
         lat_input("key");
     async_observe(ev);
     pointer_event(ev);
@@ -800,7 +844,7 @@ static void translate_event(GR_EVENT *ev)
                 client_origin(cw, &ox, &oy);
                 post_button(cw, down, ev->button.changebuttons, ev->button.buttons,
                             ev->button.rootx - ox, ev->button.rooty - oy,
-                            ev->button.rootx, ev->button.rooty);
+                            ev->button.rootx, ev->button.rooty, ev->button.time);
                 break;
             }
         }
@@ -816,7 +860,7 @@ static void translate_event(GR_EVENT *ev)
         }
         if(w->ctl&&w->procseg) {
             post_button(w,down,ev->button.changebuttons,ev->button.buttons,ev->button.x,ev->button.y,
-                        ev->button.rootx,ev->button.rooty);
+                        ev->button.rootx,ev->button.rooty,ev->button.time);
             break;
         }
         if(w->ctl==CTL_LIST && down && w->list){
@@ -846,7 +890,7 @@ static void translate_event(GR_EVENT *ev)
             }
         } else if (isclient) {
             post_button(w, down, ev->button.changebuttons, ev->button.buttons, ev->button.x, ev->button.y,
-                        ev->button.rootx, ev->button.rooty);
+                        ev->button.rootx, ev->button.rooty, ev->button.time);
         } else if (down && w->hmenu && menu_bar_click(w, ev->button.x, ev->button.y)) {
             ;                               /* the menu bar opened or chose an item */
         } else if (down && (w->style & WS_SYSMENU)) {
@@ -3569,6 +3613,7 @@ u32 u_GetSystemMetrics(u16 ss, u16 ap)
     case 17: return scr_h - CAPH;   /* SM_CYFULLSCREEN */
     case 19: return 1;              /* SM_MOUSEPRESENT */
     case 22: return 0;              /* SM_DEBUG: retail */
+    case 36: case 37: return DBLCLICK_SIZE; /* SM_CXDOUBLECLK, SM_CYDOUBLECLK */
     case 38: return ICON_WIDTH;     /* SM_CXICONSPACING */
     case 39: return ICON_STEP_Y;    /* SM_CYICONSPACING */
     case 32: case 33: return 3;     /* SM_CXFRAME, SM_CYFRAME */
