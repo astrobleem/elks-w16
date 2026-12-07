@@ -45,6 +45,7 @@ struct wnd *win_get(u16 h){return h>=1&&h<=3?nodes+h-1:0;}
 static struct wnd *win_by_nx(unsigned h,int *client){*client=1;return win_get(h);}
 static int blocked(struct wnd*w){(void)w;return 0;}
 static int post(u16 h,u16 m,u16 p,u32 l,int x,int y){struct qmsg*q;assert(qcount<QSIZE);q=&queue[(qhead+qcount++)%QSIZE];memset(q,0,sizeof(*q));q->hwnd=h;q->msg=m;q->wp=p;q->lp=l;q->x=x;q->y=y;q->time=++msgclock;return 1;}
+static int menu_sys_allows_close(struct wnd *w){(void)w;return 1;}
 int menu_key(struct wnd*w,GR_KEY ch,u32 mods){assert(w==nodes&&w->hmenu==9);assert((mods&MWKMOD_ALT)||ch==MWKEY_F10);menus++;lastchar=ch;return 1;}
 int menu_sys_open(struct wnd*w,int keyboard,u32 hilite){assert(w==nodes&&keyboard&&!hilite);systems++;return 1;}
 static int cancels;

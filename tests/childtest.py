@@ -69,6 +69,7 @@ void fzero(u16 s,u16 o,u16 n){memset(host_ptr(s,o,n),0,n);}
 u16 fstrncpy_in(char*d,u16 s,u16 o,u16 n){strncpy(d,(char*)host_ptr(s,o,1),n);d[n-1]=0;return strlen(d);}
 ''' + func('find_class').replace('    if (!seg) {','    if (!seg && !off)return 0;\n    if (!seg) {',1) + '''
 static int menu_key(struct wnd*w,unsigned key,u32 mods){(void)w;(void)key;(void)mods;abort();}
+static int menu_sys_allows_close(struct wnd *w){(void)w;return 1;}
 static int menu_sys_open(struct wnd*w,int select,u32 time){(void)w;(void)select;(void)time;abort();}
 static int menu_load(struct wnd*w,const char*n,u16 id){(void)w;(void)n;(void)id;abort();}
 static int menu_attach(struct wnd*w,u16 h){(void)w;(void)h;abort();}
@@ -159,7 +160,7 @@ if(mdi_default_commands && (m==WM_CLOSE||m==WM_SYSCOMMAND) && w->parent && wins[
  wr32(0x1000,0x400,l);wr16(0x1000,0x404,p);wr16(0x1000,0x406,m);wr16(0x1000,0x408,w->hwnd);return u_DefMDIChildProc(0x1000,0x400);}
 senthw=w->hwnd;sentm=lastmsg=m;sentp=p;sentl=lastlp=l;msgcount++;return m==0x400?0xface1234UL:0;}
 static void scrollbar_draw(struct wnd*w){(void)w;}
-void scrollbar_forget(u16 w){(void)w;}\nvoid caret_destroy(u16 w){(void)w;} void menu_close_for(u16 w){(void)w;} void kill_timers(u16 w){(void)w;}
+void scrollbar_forget(u16 w){(void)w;}\nvoid caret_destroy(u16 w){(void)w;} void menu_close_for(u16 w){(void)w;} void menu_release_system(struct wnd *w){(void)w;} void kill_timers(u16 w){(void)w;}
 void menu_free(u16 w){(void)w;}void purge(u16 w){(void)w;}
 static void filelist_clear(struct filelist*l){(void)l;}
 static unsigned native_calls,callback_calls;

@@ -28,7 +28,7 @@ u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_Hide
 u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16);
-u32 u_AppendMenu(u16,u16);
+u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
@@ -268,6 +268,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  35, W16_RO_STRING("IsWindowEnabled"), 2, 0, H(u_IsWindowEnabled) },
     { U,  28, W16_RO_STRING("ClientToScreen"),    6, 0, H(u_ClientToScreen) },
     { U,  31, W16_RO_STRING("IsIconic"),          2, 0, H(u_IsIconic) },
+    { U, 156, W16_RO_STRING("GetSystemMenu"), 4, 0, H(u_GetSystemMenu) },
     { U, 196, W16_RO_STRING("TabbedTextOut"), 20, 0, H(u_TabbedTextOut) },
     { U, 197, W16_RO_STRING("GetTabbedTextExtent"), 14, 0, H(u_GetTabbedTextExtent) },
     { U, 222, W16_RO_STRING("GetKeyboardState"), 4, 0, H(u_GetKeyboardState) },

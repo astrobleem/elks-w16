@@ -1878,6 +1878,7 @@ static void destroy_window(struct wnd *w)
     win_send(w, WM_NCDESTROY, 0, 0);
     caret_destroy(hwnd);
     menu_close_for(hwnd);
+    menu_release_system(w);
     GrDestroyWindow(w->frame);          /* also destroys the Nano-X windows of its controls */
     kill_timers(hwnd);
     if (capture_hwnd == hwnd)
@@ -2082,7 +2083,8 @@ static u32 default_system_key(struct wnd *w,u16 msg,u16 key,u32 lp)
   if(key==' ')return menu_sys_open(w,1,0);
   return w->hmenu?menu_key(w,key,MWKMOD_ALT):0;
  }
- if(msg==WM_SYSKEYDOWN && key==0x73 && (lp&0x20000000UL))return win_send(w,WM_SYSCOMMAND,SC_CLOSE,0);
+ if(msg==WM_SYSKEYDOWN && key==0x73 && (lp&0x20000000UL))
+   return menu_sys_allows_close(w)?win_send(w,WM_SYSCOMMAND,SC_CLOSE,0):0;
  if(msg==WM_SYSKEYDOWN && key==0x79){f10_default=w->hwnd;return 0;}
  if(msg==WM_SYSKEYUP && key==0x79) {
   int open=f10_default==w->hwnd;f10_default=0;if(!open)return 0;
@@ -3483,6 +3485,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     modal_hwnd = prev_modal; modal_owner = prev_owner;
     vlog("w16: dialog ended with result %u\n", (u16)r);
     win_send(d, WM_DESTROY, 0, 0);
+    menu_release_system(d);
     GrDestroyWindow(d->frame);
     purge(d->hwnd);
     free_controls(d->hwnd);
@@ -3831,6 +3834,7 @@ void user_shutdown(void)
         }
     for (i = 0; i < MAXWIN; i++)
         if (wins[i].used && !wins[i].ctl) {
+            menu_release_system(&wins[i]);
             if (!wins[i].parent) GrDestroyWindow(wins[i].frame);
             free_controls(wins[i].hwnd);
             wins[i].used = 0;

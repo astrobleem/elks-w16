@@ -282,6 +282,8 @@ int       menu_event(GR_EVENT *ev);                            /* events while a
 int       menu_key(struct wnd *w, GR_KEY ch, u32 modifiers);   /* F10 / Alt+letter; 1 if taken */
 int       menu_ready_lines(char *buf, int size);                /* "button" lines for the open popup */
 void      menu_close_for(u16 hwnd);
+void      menu_release_system(struct wnd *w);
+int       menu_sys_allows_close(struct wnd *w);
 int       menu_sys_open(struct wnd *w, int sel_first, u32 click_time);   /* 0 if w has no system menu box */
 void      nc_sysbox(struct wnd *w, int open);  /* the caption's system menu box, highlighted while open */
 void      menu_census(u16 *nmenus);

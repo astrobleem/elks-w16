@@ -46,7 +46,19 @@ struct wnd *win_get(u16 hwnd)
             return &wins[i];
     return 0;
 }
-u32 win_send(struct wnd *w, u16 msg, u16 wp, u32 lp) { return 0; }
+static u16 init_handle,popup_handle,popup_flags;
+static int reset_in_init;
+u32 win_send(struct wnd *w, u16 msg, u16 wp, u32 lp)
+{
+    if(msg==WM_INITMENU) {
+        init_handle=wp;
+        if(reset_in_init) {
+            wr16(0,0,1);wr16(0,2,w->hwnd);u_GetSystemMenu(0,0);
+        }
+    }
+    if(msg==WM_INITMENUPOPUP){popup_handle=wp;popup_flags=(u16)(lp>>16);}
+    return 0;
+}
 void w16_post(u16 hwnd, u16 msg, u16 wp, u32 lp) { nposts++; post_hwnd = hwnd; post_msg = msg; post_wp = wp; }
 void win_invalidate_all(struct wnd *w,int erase) {}
 void res_name(u16 off,u16 seg,char *name,u16 *id) {name[0]=0;*id=off;}
@@ -104,6 +116,16 @@ static struct wnd *mkwin(int i, u16 hwnd)
     w->frame = 10 + i; w->client = 20 + i;
     return w;
 }
+static u16 system_handle(struct wnd *w,int reset)
+{
+    wr16(0,0,reset);wr16(0,2,w?w->hwnd:0);
+    return u_GetSystemMenu(0,0);
+}
+static u16 item_flags(u16 h,u16 id,u16 flags)
+{
+    wr16(0,0,flags);wr16(0,2,id);wr16(0,4,h);
+    return u_GetMenuState(0,0);
+}
 int main(void)
 {
     struct wnd *w = mkwin(0, 0x100), *box = mkwin(1, 0x102);
@@ -141,6 +163,41 @@ int main(void)
     menu_sys_open(box, 1, 0);
     key(MWKEY_F4, MWKMOD_ALT);
     check(nposts == 1 && post_hwnd == 0x102 && post_wp == SC_CLOSE, "a message box's system menu: SC_CLOSE to the box");
+
+    {
+        u16 h=system_handle(w,0),other=system_handle(box,0),fresh;
+        struct wnd *plain=mkwin(2,0x104);
+        plain->style=WS_CAPTION;
+        check(h&&other&&h!=other&&system_handle(w,0)==h,"system copies are stable and window-owned");
+        check(!system_handle(plain,0)&&!system_handle(0,0),"no handle for a window without a system menu");
+        check(item_flags(h,0,MF_BYPOSITION)==0,"first popup row is the default Close command");
+        check(!menu_attach(w,h),"system popup cannot become an application menu bar");
+        item_flags(h,SC_CLOSE,0);
+        wr16(0,0,MF_GRAYED);
+        check(!u_EnableMenuItem(0,0)&&!menu_sys_allows_close(w)&&menu_sys_allows_close(box),
+              "disabling Close is isolated to the owner");
+        menu_sys_open(w,1,0);nposts=0;
+        check(init_handle==h&&popup_handle==h&&popup_flags==1&&pop.sel==-1,
+              "init notifications identify the returned popup and reflect disabled Close");
+        key(MWKEY_F4,MWKMOD_ALT);
+        check(!nposts&&!pop.open,"Alt+F4 honors disabled Close in the popup");
+        strcpy((char*)fake_mem+100,"&Custom");
+        wr16(0,0,100);wr16(0,2,0);wr16(0,4,0x210);wr16(0,6,0);wr16(0,8,h);
+        check(u_AppendMenu(0,0)&&pop.open==0,"append a string to the system popup");
+        menu_sys_open(w,1,0);nposts=0;key('c',0);
+        check(nposts==1&&post_msg==WM_SYSCOMMAND&&post_wp==0x210&&post_hwnd==w->hwnd,
+              "private command dispatches WM_SYSCOMMAND to its owner");
+        check(!system_handle(w,1)&&item_flags(h,SC_CLOSE,0)==0xffff,"reset invalidates the previous menu");
+        fresh=system_handle(w,0);
+        check(fresh&&item_flags(fresh,SC_CLOSE,0)==0&&item_flags(fresh,0x210,0)==0xffff,
+              "reset restores defaults without the custom item");
+        nposts=0;reset_in_init=1;
+        check(!menu_sys_open(w,1,0)&&!pop.open&&!nposts,"reentrant reset during WM_INITMENU leaves no dangling popup");
+        reset_in_init=0;
+        menu_release_system(box);
+        check(item_flags(other,SC_CLOSE,0)==0xffff,"window teardown invalidates its menu handle");
+        plain->used=0;
+    }
 
     /* controls: Esc and a plain F4 close the popup without closing anything */
     nposts = 0;
