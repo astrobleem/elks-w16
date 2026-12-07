@@ -16,7 +16,7 @@ code='''#include "w16.h"
 #define HDC_BASE 0x200
 #define HOBJ_BASE 0x400
 #define DC_SAVE_DEPTH 4
-typedef int GR_WINDOW_ID;typedef int GR_GC_ID;
+typedef int GR_WINDOW_ID;typedef int GR_GC_ID;typedef int GR_SIZE;
 struct wnd;
 '''
 code+=re.search(r'struct dc \{.*?\n\};',h,re.S)[0]
@@ -27,11 +27,14 @@ static struct {int known,gc;} gcs[MAXDC];
 #define GS(d) (&gcs[((d)->hdc-HDC_BASE)>>1])
 static int nocache;
 void GrDestroyGC(int g){(void)g;}
+static void gdi_text_size(const char *s,int n,GR_SIZE *w,GR_SIZE *h,GR_SIZE *b)
+{ assert(n==1&&s[0]=='M');*w=8;*h=9;*b=7; }
 u16 bitmap_savedc(u16 h){(void)h;return 0;}
 u16 bitmap_restoredc(u16 h,i16 l){(void)h;(void)l;return 0;}
 u16 bitmap_rop2(u16 h,u16 m){(void)h;(void)m;return 0;}
 u8 host_mem[0x110000];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536);return host_mem+LIN(s,o);}
+void fcopy_in(void *dst,u16 s,u16 o,u16 n){memcpy(dst,host_ptr(s,o,n),n);}
 #define MAXOBJ 1
 #define OBJ_BRUSH 2
 #define BS_PATTERN 3
@@ -45,12 +48,26 @@ u16 bitmap_object(u16 dc,u16 type,u16 h){(void)dc;(void)type;(void)h;return 0;}
 int palette_delete(u16 h){return h==0xe00;}
 #define vlog(...) ((void)0)
 '''
-code+=''.join(func(n) for n in ('dc_get','saved_object','g_SaveDC','g_RestoreDC','g_GetROP2','dc_release','g_DeleteObject','u_SelectPalette','u_RealizePalette'))
+code+=''.join(func(n) for n in ('dc_get','released_screen_dc','g_GetTextExtent','saved_object','g_SaveDC','g_RestoreDC','g_GetROP2','dc_release','g_DeleteObject','u_SelectPalette','u_RealizePalette'))
 code+='''
 static u32 save(u16 h){wr16(0x1000,0,h);return g_SaveDC(0x1000,0);}
 static u32 restore(u16 h,i16 l){wr16(0x1000,0,l);wr16(0x1000,2,h);return g_RestoreDC(0x1000,0);}
+static u32 extent(u16 h){
+ wr8(0x2000,8,'M');
+ wr16(0x1000,0,1);wr16(0x1000,2,8);wr16(0x1000,4,0x2000);wr16(0x1000,6,h);
+ return g_GetTextExtent(0x1000,0);
+}
 int main(void){
  struct dc old;int i;
+ assert(!released_screen_dc(0)&&!released_screen_dc(HDC_BASE));
+ dcs[0].hdc=HDC_BASE;dcs[0].used=1;
+ assert(!released_screen_dc(HDC_BASE)&&extent(HDC_BASE)==0x90008ul);dc_release(HDC_BASE);
+ assert(released_screen_dc(HDC_BASE)&&!dc_get(HDC_BASE)&&extent(HDC_BASE)==0x90008ul);
+ assert(!released_screen_dc(HDC_BASE+1)&&!released_screen_dc(HDC_BASE+2));
+ dcs[0].used=1;dcs[0].paint=1;dc_release(HDC_BASE);
+ assert(!released_screen_dc(HDC_BASE));dcs[0].paint=0;
+ dcs[0].used=1;dcs[0].w=(struct wnd *)dcs;dc_release(HDC_BASE);
+ assert(!released_screen_dc(HDC_BASE)&&!extent(HDC_BASE));dcs[0].w=0;
  dcs[0].used=1;dcs[0].palette=0xe00;dcs[0].hdc=HDC_BASE;dcs[0].gc=99;dcs[0].pen=0x400;dcs[0].rop2=13;
  dcs[0].brush=0x401;dcs[0].font=0x402;dcs[0].brushx=-3;dcs[0].curx=55;dcs[0].bkcolor=0x123456;
  wr16(0x1000,0,0);wr16(0x1000,2,0x31e);wr16(0x1000,4,HDC_BASE);assert(u_SelectPalette(0x1000,0)==0xe00);

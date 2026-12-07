@@ -1009,6 +1009,15 @@ u32 g_PatBlt(u16 ss, u16 ap)
     return 1;
 }
 
+/* Windows 3.0 retains font measurement on a released screen DC until
+ * its cache slot is reused. Never make the released DC drawable again. */
+static int released_screen_dc(u16 hdc)
+{
+    u16 i = (u16)(hdc - HDC_BASE) >> 1;
+    return hdc >= HDC_BASE && !(hdc & 1) && i < MAXDC &&
+           dcs[i].hdc == hdc && !dcs[i].used && !dcs[i].w && !dcs[i].paint;
+}
+
 /* GetTextExtent(hDC, lpString, nCount): width in the low word, height in the high word */
 u32 g_GetTextExtent(u16 ss, u16 ap)
 {
@@ -1016,7 +1025,7 @@ u32 g_GetTextExtent(u16 ss, u16 ap)
     int n = (i16)AW(0);
     GR_SIZE w, h, b;
     struct dc *d = dc_get(AW(6));
-    if ((!d && !bitmap_rop2(AW(6),0)) || n <= 0)
+    if ((!d && !bitmap_rop2(AW(6),0) && !released_screen_dc(AW(6))) || n <= 0)
         return 0;
     if (n > (int)sizeof(buf))
         n = sizeof(buf);
