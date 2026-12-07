@@ -36,10 +36,12 @@ pre+='''static struct wclass classes[MAXCLASS];static u16 focus_hwnd;static int 
 static void GrRaiseWindow(int w){raised=w;}
 static void GrSetFocus(int w){focused=w;}
 static int blocked(struct wnd*w){(void)w;return modal;}
+static u32 window_message(u16,u16,u16,u32);
 static int mdi_activate(struct wnd*w,u16 h){(void)w;(void)h;assert(0);return 0;}
 '''
 code=pre+''.join(func(n) for n in ('win_get','find_class','window_name_matches','u_FindWindow','mdi_child','set_focus','u_BringWindowToTop'))
-code+='''int main(void){
+code+='''static u32 window_message(u16 hwnd,u16 msg,u16 wp,u32 lp){return win_send(win_get(hwnd),msg,wp,lp);}
+int main(void){
  u16 st=0x1000,str=0x2000;struct wnd*w=&wins[0];
  classes[0].used=1;strcpy(classes[0].name,"Mine");
  w->used=1;w->hwnd=HWND_BASE;w->visible=1;w->frame=10;w->client=11;strcpy(w->title,"Game");
