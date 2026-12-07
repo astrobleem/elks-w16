@@ -36,6 +36,14 @@ int main(void)
     assert(!enum_system_font(10,0x1000,7,0x1234,0x1234abcd,13,10,6,8));assert(calls==2);
     assert(!enum_system_font(0,0,7,0,0,13,10,6,8));
     w16_app_sp=100;assert(!enum_system_font(0,0,7,0x1234,0,13,10,6,8));
+    memset(ram+20,'*',10);
+    assert(w16_system_face(0x1000,20,1)==0&&ram[20]==0&&ram[21]=='*');
+    assert(w16_system_face(0x1000,20,4)==3&&!memcmp(ram+20,"Sys\0*",5));
+    assert(w16_system_face(0x1000,20,10)==6&&!memcmp(ram+20,"System\0*",8));
+    assert(w16_system_face(0x1000,20,0)==0&&ram[20]=='S');
+    assert(w16_system_face(0x1000,20,-1)==0&&ram[20]=='S');
+    assert(w16_system_face(0x1000,0xfffa,7)==0);
+    assert(w16_system_face(0xffff,0x0010,7)==0);
     puts("System font enumeration, ABI, real metrics, filtering and reentry passed");
     return 0;
 }

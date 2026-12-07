@@ -325,6 +325,7 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #define FOFF(f) ((u16)(u32)(f))
 #define FSEG(f) ((u16)((u32)(f) >> 16))
 #endif
+u16 w16_system_face(u16,u16,i16);
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
 extern struct ne_module *w16_mod, *w16_aux;
 void local_reset_for(struct ne_module *);

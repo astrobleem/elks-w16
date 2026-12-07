@@ -12,6 +12,7 @@ samples:
 	sh test/mbtest/build.sh
 	sh test/userstate/build.sh
 	sh test/bitmapdim/build.sh
+	sh test/fontface/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -20,6 +21,7 @@ test: test-input host samples
 	bash tests/hosttest.sh
 	./src/w16host test/userstate/USERSTAT.EXE
 	./src/w16host test/bitmapdim/BITDIM.EXE
+	./src/w16host test/fontface/FONTFACE.EXE
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py

@@ -107,7 +107,7 @@ u32 g_CreatePalette(u16,u16),g_GetPaletteEntries(u16,u16),g_GetNearestPaletteInd
 u32 u_SelectPalette(u16,u16),u_RealizePalette(u16,u16);
 u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
 u32 g_CreateFont(u16,u16),g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g_DeleteDC(u16, u16);
-u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
+u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_GetTextFace(u16,u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
 u32 k_GetModuleUsage(u16, u16);
@@ -380,6 +380,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  87, W16_RO_STRING("GetStockObject"),    2, 0, H(g_GetStockObject) },
     { G,  90, W16_RO_STRING("GetTextColor"),      2, 0, H(g_GetTextColor) },
     { G,  91, W16_RO_STRING("GetTextExtent"),     8, 0, H(g_GetTextExtent) },
+    { G,  92, W16_RO_STRING("GetTextFace"),       8, 0, H(g_GetTextFace) },
     { G,  93, W16_RO_STRING("GetTextMetrics"),    6, 0, H(g_GetTextMetrics) },
     { G, 119, W16_RO_STRING("AddFontResource"),   4, 0, H(g_AddFontResource) },
     { G, 136, W16_RO_STRING("RemoveFontResource"), 4, 0, H(g_RemoveFontResource) },

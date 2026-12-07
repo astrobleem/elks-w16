@@ -1,10 +1,11 @@
 /* EnumFonts exposes the one raster face actually drawn by this runtime.
  * Callback descriptors live on this invocation's guest stack, not scratch. */
 #include "w16.h"
+
+static const char face[]="System";
 u32 enum_system_font(u16 faceoff,u16 faceseg,u16 procoff,u16 procseg,u32 data,
                      u16 height,u16 ascent,u16 average,u16 maximum)
 {
-    static const char face[]="System";
     u16 save=w16_app_sp,ss=w16_app_ss,base,metric,words[7],i,result;
     if(!w16_mod || !procseg || save<128 || ascent>height ||
        ((u32)procseg<<4)+procoff>0xfffffUL) return 0;
@@ -34,4 +35,16 @@ u32 enum_system_font(u16 faceoff,u16 faceseg,u16 procoff,u16 procseg,u32 data,
     result=(u16)w16_call16(procoff,procseg,w16_mod->dgroup,7,words);
     w16_app_sp=save;
     return result;
+}
+
+/* Windows 3.0 counts characters copied, excluding the terminating NUL. */
+u16 w16_system_face(u16 seg,u16 off,i16 count)
+{
+    u16 i,n;
+    if(!seg||count<=0)return 0;
+    n=count>(i16)sizeof(face)?sizeof(face)-1:(u16)(count-1);
+    if((u32)off+n>0xffffUL||((u32)seg<<4)+off+n>0xfffffUL)return 0;
+    for(i=0;i<n;i++)wr8(seg,off+i,face[i]);
+    wr8(seg,off+n,0);
+    return n;
 }
