@@ -901,6 +901,29 @@ static struct menu_item *find_item(u16 h, u16 idpos, u16 flags, struct menu **pm
     return 0;
 }
 
+/* Win16 counts immediate entries, including separators and popups. */
+u32 u_GetMenuItemCount(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    int sub,k,n=0,parent;
+    if(ap>0xfffeu || !(mn=menu_of(AW(0),&sub)))return 0xffffu;
+    parent=sub<0?0xff:sub;
+    for(k=0;k<mn->t.n;k++)
+        if(mn->t.it[k].parent==parent)n++;
+    return (u16)n;
+}
+
+u32 u_GetMenuItemID(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    struct menu_item *it;
+    if(ap>0xfffcu)return 0xffffu;
+    it=find_item(AW(2),AW(0),MF_BYPOSITION,&mn);
+    if(!it || (it->flags & MF_POPUP))return 0xffffu;
+    if(it->flags & MF_SEPARATOR)return 0;
+    return it->id;
+}
+
 /* GetMenuState(hMenu,idOrPosition,flags). Popup count occupies high byte. */
 u32 u_GetMenuState(u16 ss,u16 ap)
 {

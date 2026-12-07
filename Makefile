@@ -16,6 +16,7 @@ samples:
 	sh test/caretblink/build.sh
 	sh test/windowenum/build.sh
 	sh test/justify/build.sh
+	sh test/menuquery/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -28,6 +29,7 @@ test: test-input host samples
 	./src/w16host test/caretblink/CARETIME.EXE
 	./src/w16host test/windowenum/WINENUM.EXE
 	./src/w16host test/justify/JUSTIFY.EXE
+	./src/w16host test/menuquery/MENUQ.EXE
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py

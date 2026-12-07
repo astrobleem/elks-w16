@@ -65,6 +65,18 @@ assert(u_GetMenuState(0x1000,0)==MF_CHECKED);
 wr16(0x1000,2,999);assert(u_GetMenuState(0x1000,0)==0xffff);
 wr16(0x1000,0,MF_BYPOSITION);wr16(0x1000,2,0);
 assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
+/* Immediate items only, invalid handles, and reference Win3 IDs. */
+wr16(0x1000,0,HMENU_BASE);assert(u_GetMenuItemCount(0x1000,0)==1);
+wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==2);
+wr16(0x1000,0,HMENU_BASE+4);assert(u_GetMenuItemCount(0x1000,0)==0xffff);
+assert(u_GetMenuItemCount(0x1000,0xffff)==0xffff);
+wr16(0x1000,0,0);wr16(0x1000,2,HMENU_BASE);
+assert(u_GetMenuItemID(0x1000,0)==0xffff);
+wr16(0x1000,2,HMENU_BASE+2);assert(u_GetMenuItemID(0x1000,0)==333);
+wr16(0x1000,0,1);assert(u_GetMenuItemID(0x1000,0)==0);
+wr16(0x1000,0,2);assert(u_GetMenuItemID(0x1000,0)==0xffff);
+wr16(0x1000,0,0xffff);assert(u_GetMenuItemID(0x1000,0)==0xffff);
+assert(u_GetMenuItemID(0x1000,0xfffd)==0xffff);
 /* Exercise AppendMenu's reallocation with a stable popup index and an
  * existing generated MDI tail. New ordinary item must precede the tail. */
 {
@@ -95,6 +107,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','append_menu','u_AppendMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','u_GetMenuItemID','append_menu','u_AppendMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

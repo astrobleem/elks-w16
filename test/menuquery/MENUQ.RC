@@ -1,0 +1,13 @@
+100 MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "&Open", 201
+    MENUITEM SEPARATOR
+    POPUP "&More"
+    BEGIN
+      MENUITEM "&Run", 301
+    END
+  END
+  MENUITEM "&Help", 101
+END
