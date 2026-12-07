@@ -24,6 +24,7 @@ test: test-input host samples
 	python3 tests/mappingtest.py
 	python3 tests/menucapacitytest.py
 	python3 tests/menustringtest.py
+	python3 tests/stringresourcetest.py
 	python3 tests/manysegtest.py
 	python3 tests/librarytest.py
 	python3 tests/localheaptest.py
