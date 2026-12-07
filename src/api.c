@@ -121,7 +121,7 @@ u32 u_PeekMessage(u16, u16), u_PostMessage(u16, u16), u_SetCapture(u16, u16), u_
 u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16);
 u32 u_SetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
-u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16),u_SetActiveWindow(u16,u16);
+u32 u_GetTopWindow(u16,u16),u_GetParent(u16,u16),u_GetWindow(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16),u_SetActiveWindow(u16,u16);
 u32 u_GetWindowWord(u16,u16),u_SetWindowWord(u16,u16);
 u32 u_CallWindowProc(u16,u16);
 u32 u_GetWindowLong(u16,u16),u_SetWindowLong(u16,u16);
@@ -553,6 +553,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 434, W16_RO_STRING("IsCharAlphaNumeric"), 2, 0, H(u_IsCharAlphaNumeric) },
     { U, 437, W16_RO_STRING("AnsiUpperBuff"), 6, 0, H(u_AnsiUpperBuff) },
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
+    { U, 229, W16_RO_STRING("GetTopWindow"), 2, 0, H(u_GetTopWindow) },
+    { U, 230, W16_RO_STRING("GetNextWindow"), 4, 0, H(u_GetWindow) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
     { K, 47, W16_RO_STRING("GetModuleHandle"), 4, 0, H(k_GetModuleHandle) },

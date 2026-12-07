@@ -200,6 +200,16 @@ static u16 window_relative(u16 hwnd,u16 cmd)
 u32 u_GetWindow(u16 ss,u16 ap)
 { return ap>0xfffcu?0:window_relative(AW(2),AW(0)); }
 
+/* GetTopWindow(NULL) starts at the desktop; unlike GW_HWNDFIRST the
+ * non-null parameter names the parent, not a sibling in the target list. */
+u32 u_GetTopWindow(u16 ss,u16 ap)
+{
+ u16 hwnd;
+ if(ap>0xfffeu)return 0;
+ hwnd=AW(0);
+ return window_relative(hwnd?hwnd:DESKTOP_HWND,5);
+}
+
 /* A callback may destroy or reorder windows or run a nested enumeration.
  * Collect identities, not pointers into the mutable window table. */
 struct enum_window { u16 hwnd; GR_WINDOW_ID frame; };

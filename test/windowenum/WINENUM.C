@@ -68,7 +68,17 @@ int PASCAL WinMain(HINSTANCE h,HINSTANCE prior,LPSTR cmd,int show)
     if(!rc&&(EnumChildWindows(s.a,(WNDENUMPROC)proc,ctx)||lstrcmp(s.seen,"1")))rc=7;
     reset(&s,0,0);
     if(!rc&&(EnumChildWindows(s.b,(WNDENUMPROC)proc,ctx)||s.n))rc=8;
+    if(!rc&&(GetTopWindow(s.a)!=s.first||GetTopWindow(s.first)!=s.grand||
+             GetTopWindow(s.b)||GetTopWindow(0)!=GetTopWindow(GetDesktopWindow())))rc=12;
+    if(!rc&&(GetNextWindow(s.first,GW_HWNDNEXT)!=s.second||
+             GetNextWindow(s.second,GW_HWNDPREV)!=s.first||
+             GetNextWindow(s.second,GW_HWNDFIRST)!=s.first||
+             GetNextWindow(s.first,GW_HWNDLAST)!=s.second||
+             GetNextWindow(s.first,GW_CHILD)!=s.grand||
+             GetNextWindow(s.p,GW_OWNER)!=s.a||
+             GetNextWindow(s.first,99)))rc=13;
     BringWindowToTop(s.second);
+    if(!rc&&GetTopWindow(s.a)!=s.second)rc=14;
     reset(&s,0,0);
     if(!rc&&(!EnumChildWindows(s.a,(WNDENUMPROC)proc,ctx)||lstrcmp(s.seen,"21G")))rc=9;
     reset(&s,0,1);
