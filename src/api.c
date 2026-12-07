@@ -66,7 +66,7 @@ u32 u_LoadBitmap(u16,u16), g_CreateCompatibleDC(u16,u16), g_BitBlt(u16,u16);
 u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
 u32 u_CopyRect(u16,u16),u_PtInRect(u16,u16),u_IntersectRect(u16,u16);
 u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
-u32 g_SetBitmapDimension(u16,u16);
+u32 g_GetBitmapDimension(u16,u16),g_SetBitmapDimension(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
@@ -426,6 +426,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 153, W16_RO_STRING("CreateIC"), 16, 0, H(g_CreateIC) },
     /* Discardability permits reclamation; retain these owned pixels until DeleteObject. */
     { G, 156, W16_RO_STRING("CreateDiscardableBitmap"), 6, 0, H(g_CreateCompatibleBitmap) },
+    { G, 162, W16_RO_STRING("GetBitmapDimension"), 2, 0, H(g_GetBitmapDimension) },
     { G, 163, W16_RO_STRING("SetBitmapDimension"), 6, 0, H(g_SetBitmapDimension) },
     { G, 360, W16_RO_STRING("CREATEPALETTE"), 4, 0, H(g_CreatePalette) },
     { G, 363, W16_RO_STRING("GETPALETTEENTRIES"), 10, 0, H(g_GetPaletteEntries) },

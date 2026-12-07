@@ -1501,9 +1501,12 @@ int main(int argc,char**argv){
  }
  if(argc>1)printf("LoadBitmap: %d real resource payloads passed\n",argc-1);
  bitmap_shutdown();b=bitmap_create(20,30,1,4,0,0);assert(b);
+ args[0]=b;assert(!g_GetBitmapDimension(0,0));
  args[2]=b;args[1]=209;args[0]=254;assert(g_SetBitmapDimension(0,0)==0);
  args[1]=17;args[0]=19;assert(g_SetBitmapDimension(0,0)==((u32)254<<16|209));
  assert(BITMAP(bi(b)).w==20&&BITMAP(bi(b)).h==30);
+ args[0]=b;assert(g_GetBitmapDimension(0,0)==((u32)19<<16|17));
+ args[0]=0xffff;assert(!g_GetBitmapDimension(0,0));
  args[2]=0xffff;assert(!g_SetBitmapDimension(0,0));
  args[3]=0x031e;args[2]=2;args[1]=9;args[0]=7;assert(g_GetObject(0,0)==2);
  bitmap_shutdown();clean();printf("bitmap glue: %d mono bits/padding plus color, cleanup, selection, clipping and GetObject far-write checks passed\n",checks);

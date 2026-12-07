@@ -764,6 +764,13 @@ u32 g_GetObject(u16 ss,u16 ap)
 }
 
 /* Physical size metadata in 0.1 mm; pixels and raster operations are unchanged. */
+u32 g_GetBitmapDimension(u16 ss,u16 ap)
+{
+ int i=bi(AW(0));
+ if(i<0)return 0;
+ return (u32)BITMAP(i).dimx|((u32)BITMAP(i).dimy<<16);
+}
+
 u32 g_SetBitmapDimension(u16 ss,u16 ap)
 {
  int i=bi(AW(4));u32 old;if(i<0)return 0;
