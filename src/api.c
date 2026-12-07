@@ -141,7 +141,7 @@ u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u1
 #if W16_RM_CLIP
 u32 g_IntersectClipRect(u16,u16),g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
 #endif
-u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
+u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreateBitmapIndirect(u16,u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
 u32 g_UnrealizeObject(u16, u16);
 #endif
 
@@ -365,6 +365,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  33, W16_RO_STRING("TextOut"),          12, 0, H(g_TextOut) },
     { G,  45, W16_RO_STRING("SelectObject"),      4, 0, H(g_SelectObject) },
     { G,  48, W16_RO_STRING("CreateBitmap"),     12, 0, H(g_CreateBitmap) },
+    { G,  49, W16_RO_STRING("CreateBitmapIndirect"), 4, 0, H(g_CreateBitmapIndirect) },
     { G,  53, W16_RO_STRING("CreateDC"),         16, 0, H(g_CreateDC) },
     { G,  56, W16_RO_STRING("CreateFont"),       30, 0, H(g_CreateFont) },
     { G,  57, W16_RO_STRING("CreateFontIndirect"), 4, 0, H(g_CreateFontIndirect) },

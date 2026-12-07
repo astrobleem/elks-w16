@@ -187,9 +187,9 @@ static int ddb_oversize(u16 w,u16 h)
  return w16_pm ? w>4096||h>4096 : w>640||h>DDB_HEIGHT_LIMIT;
 }
 /* All owned pixels use bounded far storage, never the server near heap. */
-static int allocate_bitmap(u16 w,u16 h,u16 bpp)
+static int allocate_bitmap_stride(u16 w,u16 h,u16 bpp,u16 stride)
 {
- int i;u16 stride=((w*bpp+15)/16)*2;
+ int i;
  if(!w||!h||ddb_oversize(w,h)||(bpp!=1&&bpp!=4))return -1;
  i=bitmap_slot();if(i<0)return -1;
 #if W16_RM_RESOURCE_BITMAPS
@@ -199,6 +199,8 @@ static int allocate_bitmap(u16 w,u16 h,u16 bpp)
  BITMAP(i).w=w;BITMAP(i).h=h;BITMAP(i).stride=stride;BITMAP(i).bpp=bpp;
  return i;
 }
+static int allocate_bitmap(u16 w,u16 h,u16 bpp)
+{ return allocate_bitmap_stride(w,h,bpp,((w*bpp+15)/16)*2); }
 #if !W16_RM_RESOURCE_BITMAPS
 static u8 bitmap_byte(struct bitmap*b,u32 at)
 {
@@ -759,7 +761,7 @@ u32 g_GetObject(u16 ss,u16 ap)
  memset(out,0,sizeof(out));bpp=BITMAP(i).bpp;
  out[2]=BITMAP(i).w;out[3]=BITMAP(i).w>>8;
  out[4]=BITMAP(i).h;out[5]=BITMAP(i).h>>8;
- {u16 stride=((BITMAP(i).w*bpp+15)/16)*2;out[6]=stride;out[7]=stride>>8;}
+ out[6]=BITMAP(i).stride;out[7]=BITMAP(i).stride>>8;
  out[8]=1;out[9]=bpp;fcopy_out(seg,off,out,14);return 14;
 }
 
@@ -840,16 +842,17 @@ u32 g_CreateCompatibleBitmap(u16 ss,u16 ap)
 
 /* General 1-plane DDBs; small monochrome brush patterns retain their old path.
  * lpBits is a bounded single far span, WORD-aligned rows, top row first. */
-u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
+static u16 create_ddb(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off,u16 stride)
 {
- int i,j;u16 stride,x,y;u32 bytes;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
+ int i,j;u16 x,y;u32 bytes;GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
  if(opt_trace)wlog("bitmap: CreateBitmap %ux%u planes=%u bpp=%u bits=%04x:%04x\n",w,h,planes,bpp,seg,off);
  planes=(u8)planes; bpp=(u8)bpp;
  if(planes!=1||(bpp!=1&&bpp!=4)||!w||!h||ddb_oversize(w,h))return 0;
- stride=((w*bpp+15)/16)*2;bytes=(u32)stride*h;
+ if((stride&1)||stride<((w*bpp+15)/16)*2)return 0;
+ bytes=(u32)stride*h;
  if((seg||off)&&((u32)off+bytes>65536UL||((u32)seg<<4)+off+bytes>0x100000UL))return 0;
  if(bpp==4){memset(p,0,sizeof(*p));GrGetSystemPalette(p);if(p->count<1||p->count>16)return 0;}
- i=allocate_bitmap(w,h,bpp);if(i<0)return 0;
+ i=allocate_bitmap_stride(w,h,bpp,stride);if(i<0)return 0;
  if(bpp==4)for(j=0;j<16;j++){
   BITMAP(i).palette[j].r=p->palette[j].r;BITMAP(i).palette[j].g=p->palette[j].g;BITMAP(i).palette[j].b=p->palette[j].b;
  }
@@ -858,6 +861,20 @@ u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
   bitmap_write(&BITMAP(i),(u32)y*stride+x,&v,1);
  }
  BITMAP(i).used=1;return BBASE+2*i;
+}
+
+u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off)
+{ return create_ddb(w,h,planes,bpp,seg,off,((w*(u8)bpp+15)/16)*2); }
+
+/* Win16 BITMAP is packed to 14 bytes. Its WORD-aligned stride is part of
+ * the input, not always the minimum stride implied by its pixel width. */
+u32 g_CreateBitmapIndirect(u16 ss,u16 ap)
+{
+ u16 seg=AW(2),off=AW(0);
+ if(!seg||(u32)off+14>65536UL||((u32)seg<<4)+off+14>0x100000UL||
+    rd16(seg,off))return 0;
+ return create_ddb(rd16(seg,off+2),rd16(seg,off+4),rd8(seg,off+8),rd8(seg,off+9),
+                   rd16(seg,off+12),rd16(seg,off+10),rd16(seg,off+6));
 }
 
 int bitmap_brushorg(u16 h,i16 x,i16 y,u32 *old)

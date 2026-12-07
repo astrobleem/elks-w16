@@ -19,7 +19,8 @@ near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
 # stay in the third bank. The compiler selected far calls between sections.
 cold = {
     'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt',
-               'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension'),
+               'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension',
+               'create_ddb', 'g_CreateBitmapIndirect'),
     'user': ('u_DlgDirList', 'u_DlgDirSelect', 'u_GetDlgItemText',
              'u_SendDlgItemMessage', 'u_GetDlgItemInt', 'u_SetDlgItemInt'),
 }

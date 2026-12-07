@@ -1508,6 +1508,29 @@ int main(int argc,char**argv){
  args[0]=b;assert(g_GetBitmapDimension(0,0)==((u32)19<<16|17));
  args[0]=0xffff;assert(!g_GetBitmapDimension(0,0));
  args[2]=0xffff;assert(!g_SetBitmapDimension(0,0));
+
+ /* A 9-pixel DDB can deliberately pad each 2-byte row to four bytes. */
+ {
+  static const u8 data[]={0x80,0x80,0x55,0x66,0x01,0,0x77,0x88};
+  int live;
+  bitmap_shutdown();clean();
+  memset(output,0,14);wr16(99,2,9);wr16(99,4,2);wr16(99,6,4);
+  output[8]=1;output[9]=1;wr16(99,10,32);wr16(99,12,99);
+  memcpy(output+32,data,sizeof(data));args[1]=99;args[0]=0;
+  b=g_CreateBitmapIndirect(0,0);assert(b&&BITMAP(bi(b)).stride==4);
+  memset(output+32,0,sizeof(data));assert(bitmap_bits(b,8,99,32,0)==8);
+  assert(!memcmp(output+32,data,sizeof(data)));
+  assert(bitmap_index(&BITMAP(bi(b)),0,0)==1&&bitmap_index(&BITMAP(bi(b)),8,0)==1);
+  assert(bitmap_index(&BITMAP(bi(b)),0,1)==0&&bitmap_index(&BITMAP(bi(b)),7,1)==1);
+  args[3]=b;args[2]=14;args[1]=99;args[0]=100;
+  assert(g_GetObject(0,0)==14&&rd16(99,106)==4);
+  live=seglive;args[1]=99;args[0]=0;
+  wr16(99,6,3);assert(!g_CreateBitmapIndirect(0,0)&&seglive==live);
+  wr16(99,6,0);assert(!g_CreateBitmapIndirect(0,0)&&seglive==live);
+  wr16(99,6,4);wr16(99,10,0xfffa);assert(!g_CreateBitmapIndirect(0,0)&&seglive==live);
+  args[0]=0xfff3;assert(!g_CreateBitmapIndirect(0,0)&&seglive==live);
+  args[0]=0;args[1]=0;assert(!g_CreateBitmapIndirect(0,0)&&seglive==live);
+ }
  args[3]=0x031e;args[2]=2;args[1]=9;args[0]=7;assert(g_GetObject(0,0)==2);
  bitmap_shutdown();clean();printf("bitmap glue: %d mono bits/padding plus color, cleanup, selection, clipping and GetObject far-write checks passed\n",checks);
  return 0;
