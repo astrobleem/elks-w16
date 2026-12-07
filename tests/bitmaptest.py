@@ -189,6 +189,24 @@ static void library_bitmap_test(void){
  assert(bitmap_delete(h)==1);
  required_module=0;clean();
 }
+static void oem_arrow_test(void){
+ u16 a,b,c;int x,y;
+ setup(9,2,1);args[2]=0;
+ args[0]=32761;assert(!u_LoadBitmap(0,0));clean();
+ args[0]=32762;args[1]=1;assert(!u_LoadBitmap(0,0));args[1]=0;
+ segfail=1;assert(!u_LoadBitmap(0,0));clean();segfail=0;
+ a=u_LoadBitmap(0,0);b=u_LoadBitmap(0,0);args[0]=32763;c=u_LoadBitmap(0,0);
+ assert(a&&b&&c&&a!=b&&a!=c&&b!=c);
+ assert(BITMAP(bi(a)).w==23&&BITMAP(bi(a)).h==9);
+ assert(BITMAP(bi(a)).stride==4&&BITMAP(bi(a)).bpp==1);
+ for(y=0;y<9;y++)for(x=0;x<23;x++){
+  assert(bitmap_index(&BITMAP(bi(a)),x,y)==bitmap_index(&BITMAP(bi(b)),x,y));
+  assert(bitmap_index(&BITMAP(bi(a)),x,y)==bitmap_index(&BITMAP(bi(c)),22-x,y));
+ }
+ assert(bitmap_index(&BITMAP(bi(a)),4,4)==0&&bitmap_index(&BITMAP(bi(c)),4,4)==0);
+ assert(bitmap_index(&BITMAP(bi(a)),4,3)==1&&bitmap_index(&BITMAP(bi(c)),4,3)==0);
+ assert(bitmap_delete(a)==1&&bitmap_delete(b)==1&&bitmap_delete(c)==1);clean();
+}
 static void rle4_resource_test(void){
  static const u8 stream[]={3,0x12,0,5,0x34,0x56,0x70,0,1,0x80,0,0,
   0,2,2,0,3,0xab,0,0,0,4,0xc1,0xd2,0,1};
@@ -871,7 +889,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();
+ library_bitmap_test();oem_arrow_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif

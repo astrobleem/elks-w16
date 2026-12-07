@@ -367,12 +367,28 @@ static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;
 static void put_rle4_pixel(void *out,u16 x,u16 y,u8 index)
 { bitmap_put(out,x,y,index); }
 #endif
+/* Make our own monochrome OEM arrows at the legacy DDB dimensions.
+ * Each call returns an independently owned object, like resource bitmaps. */
+static u16 load_oem_arrow(u16 id)
+{
+ int i,x,y;
+ if(id!=32762&&id!=32763)return 0;
+ i=allocate_bitmap(23,9,1);if(i<0)return 0;
+ for(y=0;y<9;y++)for(x=0;x<23;x++){
+  int a=id==32762?x:22-x;
+  int d=y<4?4-y:y-4;
+  if(!((a>=4+d&&a<=10&&d<=3)||(a>=10&&a<=18&&d<=1)))
+   bitmap_put(&BITMAP(i),x,y,1);
+ }
+ BITMAP(i).used=1;return BBASE+2*i;
+}
 u32 u_LoadBitmap(u16 ss,u16 ap)
 {
  struct resource r;struct dib_info d;char name[34];u16 id,x,y,n,j,bpp;u8 pixels[32];int i;
 #if W16_RM_RLE4
  int rle=0;
 #endif
+ if(!AW(4))return AW(2)?0:load_oem_arrow(AW(0));
  r.module=task_instance_module(AW(4));if(!r.module)return 0;
  res_name(AW(0),AW(2),name,&id);
  if(ne_res_find(r.module,2,name[0]?name:0,id,&r.off,&r.len))return 0;
