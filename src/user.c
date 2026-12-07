@@ -562,8 +562,10 @@ u32 u_SetTimer(u16 ss, u16 ap)
     timers[i].procoff = poff; timers[i].procseg = pseg;
     timers[i].period = ms ? ms : 1;
     timers[i].due = now_ms() + timers[i].period;
-    vlog("w16: SetTimer(%04x, %u, %u ms%s) -> %u\n", hwnd, id, ms, pseg ? ", callback" : "", id);
-    return id;
+    /* Win3 returns a timer cookie, not the window's event ID. For a
+     * windowless timer the cookie is also its allocated event ID. */
+    vlog("w16: SetTimer(%04x, %u, %u ms%s)\n", hwnd, id, ms, pseg ? ", callback" : "");
+    return (u16)(0x100+i);
 }
 
 /* KillTimer(hWnd, nIDEvent) */

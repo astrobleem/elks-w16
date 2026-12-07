@@ -230,16 +230,39 @@ static int idle_timer_state(HINSTANCE inst)
     if(!timer){DestroyWindow(hwnd);return 52;}
     start=last=GetTickCount();
     while(n<8 && steps++<100 && GetMessage(&m,NULL,0,0)){
-        if(m.hwnd==hwnd && m.message==WM_TIMER && m.wParam==timer){
+        if(m.hwnd==hwnd && m.message==WM_TIMER && m.wParam==17){
             tm=(DWORD)GetMessageTime();
             if(tm!=m.time || (DWORD)(tm-last)<50 || (DWORD)(tm-last)>400){rc=53;break;}
             last=tm;
             ++n;
         }
     }
-    KillTimer(hwnd,timer);
+    KillTimer(hwnd,17);
     DestroyWindow(hwnd);
     return rc?rc:(n==8 && (DWORD)(last-start)>=440 ? 0 : 54);
+}
+
+/* Windows 3.0 separates the SetTimer cookie from the window's event ID. */
+static int timer_cookie_state(HINSTANCE inst)
+{
+    HWND w=CreateWindow(classname,"Timer cookies",WS_OVERLAPPED,10,10,120,70,NULL,NULL,inst,NULL);
+    MSG m;
+    UINT a,b,c,d;
+    int seen=0,n=0,rc=0;
+    if(!w)return 128;
+    a=SetTimer(w,0,40,NULL);b=SetTimer(w,17,50,NULL);
+    c=SetTimer(w,17,55,NULL);d=SetTimer(NULL,0,60,NULL);
+    if(!a||!b||!d||a==b||c!=b||d==a||d==b||SetTimer((HWND)0x1234,19,10,NULL))rc=129;
+    while(!rc&&seen!=7&&n++<16&&GetMessage(&m,NULL,0,0)){
+        if(m.message!=WM_TIMER)continue;
+        if(m.hwnd==w&&m.wParam==0)seen|=1;
+        else if(m.hwnd==w&&m.wParam==17)seen|=2;
+        else if(!m.hwnd&&m.wParam==d)seen|=4;
+        else rc=130;
+    }
+    if(!KillTimer(w,0)||!KillTimer(w,17)||!KillTimer(NULL,d)||KillTimer(w,0))rc=131;
+    DestroyWindow(w);
+    return rc?rc:seen==7?0:132;
 }
 
 static int global_capacity(void)
@@ -316,7 +339,7 @@ static int raw_keyboard_state(HINSTANCE inst)
             ++chars;
         }else DispatchMessage(&m);
     }
-    KillTimer(hwnd,timer);
+    KillTimer(hwnd,21);
     DestroyWindow(hwnd);
     return rc?rc:(down==2 && up==2 && chars==2 ? 0 : 71);
 }
@@ -567,6 +590,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (!RegisterClass(&wc)) return 1;
     if (*line=='M') return message_state(instance);
     if (*line=='T') return idle_timer_state(instance);
+    if (*line=='J') return timer_cookie_state(instance);
     if (*line=='G') return global_capacity();
     if (*line=='K') return raw_keyboard_state(instance);
     if (*line=='H') return reserved_heap();
@@ -603,7 +627,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
                 DispatchMessage(&msg);
             }
             if (!result) result=msg.wParam;
-            KillTimer(parent,timer);
+            KillTimer(parent,1);
         }
     }
     DestroyWindow(parent);
