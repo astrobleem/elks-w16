@@ -321,8 +321,20 @@ u32 k_OpenFile(u16 ss,u16 ap)
     } else if(read_name(AW(8),AW(6),name)) goto failed;
     if((style&0x048c) || ((style&0x70)>0x40) ||
        ((style&0x1000)&&(style&(0x200|0x4000)))) { errno=EINVAL;goto failed; }
-    if(local_path(name,path,(style&(0x1000|0x100))!=0)) goto failed;
-    if(style&0x100) { h=0;goto result; } /* OF_PARSE */
+    /* Win3 returns the fully qualified name even when only the final
+     * component is absent. Save dialogs can probe and then reuse it.
+     * Never retain a partial, ambiguous or unconfined path. */
+    if(style&0x100) { /* OF_PARSE never opens a file */
+        if(local_path(name,path,0)) {
+            if(errno!=ENOENT || local_path(name,path,1))goto failed;
+            err=2;
+        }
+        h=0;goto result;
+    }
+    if(local_path(name,path,(style&0x1000)!=0)) {
+        if(errno!=ENOENT || local_path(name,path,1))goto failed;
+        err=2;goto result;
+    }
     if(style&0x200) { h=remove_file(path)<0?-1:0; if(h<0)goto failed;goto result; }
     mode=access_mode(style&0x73);
     if(mode<0)goto failed;

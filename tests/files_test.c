@@ -170,8 +170,16 @@ int main(int argc,char **argv)
     assert(rd8(ofs,0)==136&&rd8(ofs,1)==1&&!rd16(ofs,2));
     fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\Mixed.BMP"));closeh(h);
     h=openfile("ignored",0x8000);assert(h!=0xffff);closeh(h);
-    assert(openfile("NoFile.bmp",0x100)==0&&!rd16(ofs,2));
+    assert(openfile("NoFile.bmp",0x100)==0&&rd16(ofs,2)==2);
+    fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\NoFile.bmp"));
     assert(openfile("NoFile.bmp",0)==0xffff&&rd16(ofs,2)==2);
+    fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\NoFile.bmp"));
+    assert(openfile("pictures\\NoFile.bmp",0x4000)==0xffff&&rd16(ofs,2)==2);
+    fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\Pictures\\NoFile.bmp"));
+    assert(openfile("absent\\NoFile.bmp",0x100)==0xffff&&rd16(ofs,2)==3&&!rd8(ofs,8));
+    assert(openfile("..\\NoFile.bmp",0x100)==0xffff&&rd16(ofs,2)==5&&!rd8(ofs,8));
+    assert(openfile("CASE.bmp",0x100)==0xffff&&rd16(ofs,2)==80&&!rd8(ofs,8));
+    assert(access("NoFile.bmp",F_OK)<0);
     h=openfile("Exists.BMP",0x1000);assert(h!=0xffff);closeh(h);
     assert(openfile("exists.bmp",0x4000)!=0xffff);
     assert(openfile("exists.bmp",0x200)==0);assert(openh("exists.bmp")==0xffff);
