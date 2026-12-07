@@ -77,6 +77,30 @@ u16 global_alloc(u32 bytes,u16 flags)
     return handle(i);
 }
 u32 k_GlobalAlloc(u16 ss,u16 ap) {return global_alloc(AL(0),AW(4));}
+/* ELKS cannot relocate real-mode segments or secretly discard guest blocks.
+ * Report the largest allocatable Win16 block in this constrained heap.
+ * Probe the allocator rather than treating total free memory as contiguous.
+ * The minimum argument is a compaction hint, not an allocation request. */
+u32 k_GlobalCompact(u16 ss,u16 ap)
+{
+    u16 lo=0,hi=0xfff0u>>4,mid,seg;
+    int i;
+    (void)ss;(void)ap;
+    for(i=0;i<GLOBAL_MAX && blocks[i].used;i++);
+    if(i==GLOBAL_MAX)return 0;
+    if(!seg_alloc(hi,&seg)){
+        seg_free(seg);
+        return 0xfff0UL;
+    }
+    --hi;
+    while(lo<hi){
+        mid=lo+(hi-lo+1)/2;
+        if(seg_alloc(mid,&seg))hi=mid-1;
+        else {seg_free(seg);lo=mid;}
+    }
+    return (u32)lo<<4;
+}
+
 u16 global_free(u16 h)
 {
     int i=lookup(h);

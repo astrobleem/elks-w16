@@ -36,7 +36,7 @@ u32 k_GlobalAlloc(u16,u16), k_GlobalFree(u16,u16), k_GlobalReAlloc(u16,u16), k_G
 u32 k_GetTempDrive(u16,u16),k_GetTempFileName(u16,u16);
 u32 k_OpenFile(u16,u16),k_lclose(u16,u16),k_lread(u16,u16),k_lcreat(u16,u16),k_llseek(u16,u16),k_lopen(u16,u16),k_lwrite(u16,u16);
 u32 k_LocalInit(u16,u16),k_LocalReAlloc(u16,u16);
-u32 k_GetFreeSpace(u16,u16);
+u32 k_GetFreeSpace(u16,u16), k_GlobalCompact(u16,u16);
 u32 k_GlobalNotify(u16,u16), k_GlobalLRUNewest(u16,u16);
 u32 u_SetDlgItemInt(u16,u16), u_GetDlgItemInt(u16,u16), sh_ShellAbout(u16,u16);
 u32 g_CreateDIBitmap(u16,u16),g_SetDIBitsToDevice(u16,u16);
@@ -430,6 +430,7 @@ const struct api W16_RO_FAR api_table[] = {
     { K,  95, W16_RO_STRING("LoadLibrary"), 4, 0, H(k_LoadLibrary) },
     { K,  96, W16_RO_STRING("FreeLibrary"), 2, 0, H(k_FreeLibrary) },
 
+    { K,  25, W16_RO_STRING("GlobalCompact"), 4, 0, H(k_GlobalCompact) },
     { K, 169, W16_RO_STRING("GetFreeSpace"), 2, 0, H(k_GetFreeSpace) },
     { P,   2, W16_RO_STRING("VCREATEBITMAP"), 0, API_MISSING, 0 },
     { P,   3, W16_RO_STRING("GETVCACHEDC"), 0, API_MISSING, 0 },

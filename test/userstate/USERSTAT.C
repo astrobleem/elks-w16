@@ -232,6 +232,51 @@ static int idle_timer_state(HINSTANCE inst)
     return rc?rc:(n==8 && (DWORD)(last-start)>=440 ? 0 : 54);
 }
 
+static int global_capacity(void)
+{
+    HGLOBAL marker,probe,large[8],slots[48];
+    DWORD n,after;
+    LPSTR text;
+    int i=0,j=0,result=0;
+    marker=GlobalAlloc(GMEM_MOVEABLE,32);
+    if(!marker)return 55;
+    text=(LPSTR)GlobalLock(marker);
+    if(!text){GlobalFree(marker);return 56;}
+    text[0]=0x5a;
+    n=GlobalCompact(0);
+    if(!n || n>65520UL || (n&15) || text[0]!=0x5a){result=57;goto end;}
+    while(i<8 && n==65520UL){
+        large[i]=GlobalAlloc(GMEM_MOVEABLE,n);
+        if(!large[i]){result=58;goto end;}
+        ++i;
+        n=GlobalCompact(0x100000UL);
+        if(n>65520UL || (n&15)){result=59;goto end;}
+    }
+    if(!n){ /* It may be completely exhausted; let one block go. */
+        if(!i){result=60;goto end;}
+        GlobalFree(large[--i]);
+        n=GlobalCompact(0);
+    }
+    probe=GlobalAlloc(GMEM_MOVEABLE,n);
+    if(!probe){result=61;goto end;}
+    GlobalFree(probe);
+    if(n<65520UL){
+        probe=GlobalAlloc(GMEM_MOVEABLE,n+16);
+        if(probe){GlobalFree(probe);result=62;goto end;}
+    }
+    while(j<48 && (slots[j]=GlobalAlloc(GMEM_MOVEABLE,0))!=NULL)++j;
+    if(!j || GlobalCompact(0)!=0){result=63;goto end;}
+    GlobalFree(slots[--j]);
+    after=GlobalCompact(0);
+    if(after!=n || text[0]!=0x5a)result=64;
+end:
+    while(j)GlobalFree(slots[--j]);
+    while(i)GlobalFree(large[--i]);
+    GlobalUnlock(marker);
+    GlobalFree(marker);
+    return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -257,6 +302,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (!RegisterClass(&wc)) return 1;
     if (*line=='M') return message_state(instance);
     if (*line=='T') return idle_timer_state(instance);
+    if (*line=='G') return global_capacity();
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
