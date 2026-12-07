@@ -474,7 +474,7 @@ static void close_popup(int redraw)
     if (redraw) {
         if (pop.mi < SYSMENU)
             redraw_bar(w);
-        GrSetFocus(w->client);
+        user_menu_restore_focus(w);
         ready_write();
     }
 }

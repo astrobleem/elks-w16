@@ -2581,6 +2581,18 @@ u32 u_GetFocus(u16 ss,u16 ap)
     return w&&w->hwnd==focus_hwnd?focus_hwnd:0;
 }
 
+/* The Nano-X popup owns temporary native focus, not Win16 focus.
+ * Return the native focus to the still-live child without sending a
+ * second WM_SETFOCUS. Programs can query it inside WM_COMMAND. */
+void user_menu_restore_focus(struct wnd *owner)
+{
+    struct wnd *child=win_get(focus_hwnd),*w=owner;
+    if(child && child->visible && !(child->style&WS_DISABLED) &&
+       !blocked(child) && top_window(child)==top_window(owner))
+        w=child;
+    GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);
+}
+
 /* SetFocus(hWnd): returns the window that had the focus */
 u32 u_SetFocus(u16 ss, u16 ap)
 {

@@ -254,6 +254,7 @@ void editmulti_paint(struct wnd *,int focused);
 void editmulti_click(struct wnd *,int x,int y);
 u32 editmulti_message(struct wnd *,u16 msg,u16 wp,u32 lp);
 int user_window_focused(u16 hwnd);
+void user_menu_restore_focus(struct wnd *owner);
 void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);

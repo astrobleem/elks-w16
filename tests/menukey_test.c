@@ -63,6 +63,7 @@ void w16_post(u16 hwnd, u16 msg, u16 wp, u32 lp) { nposts++; post_hwnd = hwnd; p
 void win_invalidate_all(struct wnd *w,int erase) {}
 void res_name(u16 off,u16 seg,char *name,u16 *id) {name[0]=0;*id=off;}
 void nc_sysbox(struct wnd *w, int open) {}
+void user_menu_restore_focus(struct wnd *w) { GrSetFocus(w->client); }
 void ready_write(void) {}
 void lat_shown(const char *what, int synced) {}
 int w16_dump_frame(const char *tag) { return 0; }

@@ -7,6 +7,9 @@ defs=[]
 for name in ('IsChild','IsWindowEnabled','GetCapture','GetFocus'):
  start=s.index('u32 u_'+name+'(');end=s.index('\n}',start)+2
  defs.append(s[start:end])
+for name,tag in (('top_window','static struct wnd *'),('user_menu_restore_focus','void ')):
+ start=s.index(tag+name+'(');end=s.index('\n}',start)+2
+ defs.append(s[start:end])
 c=r'''
 #include <stdint.h>
 #include <assert.h>
@@ -18,7 +21,7 @@ typedef uint16_t u16;typedef uint32_t u32;
 #define MAXWIN 3
 #define AW(x) (args[(x)/2]+0*ss)
 #define WS_MINIMIZE 0x20000000UL
-struct wnd {u16 hwnd;int ctl,frame,client;u32 style;u16 parent,mdi_active;} wins[3]={
+struct wnd {u16 hwnd;int ctl,frame,client,visible;u32 style;u16 parent,mdi_active;} wins[3]={
  {.hwnd=1,.frame=10,.client=11},{.hwnd=2,.frame=20,.client=21},
  {.hwnd=3,.ctl=1,.frame=30,.client=31}};
 static u16 focus_hwnd,capture_hwnd,native,redirect,args[2];static int count;static u16 msgs[8],owners[8],params[8];
@@ -49,6 +52,11 @@ int main(void){
  args[1]=3;assert(!u_IsChild(0,0));args[1]=0;assert(!u_IsChild(0,0));
  assert(!u_IsChild(0,0xfffe));assert(u_IsWindowEnabled(0,0));
  wins[2].style|=WS_DISABLED;assert(!u_IsWindowEnabled(0,0));args[0]=9;assert(!u_IsWindowEnabled(0,0));
+ wins[2].visible=1;wins[2].style=0;focus_hwnd=3;native=99;count=0;
+ user_menu_restore_focus(&wins[0]);assert(native==30&&u_GetFocus(0,0)==3&&count==0);
+ wins[2].style=WS_DISABLED;user_menu_restore_focus(&wins[0]);assert(native==11);
+ wins[2].style=0;wins[2].visible=0;user_menu_restore_focus(&wins[0]);assert(native==11);
+ wins[2].visible=1;wins[2].parent=0;user_menu_restore_focus(&wins[0]);assert(native==11);
  puts("focus: owner transitions, child redirection, repeat and NULL passed");
 }
 '''
