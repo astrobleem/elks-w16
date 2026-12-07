@@ -4,7 +4,7 @@ from pathlib import Path
 import re,subprocess,tempfile,os
 root=Path(__file__).resolve().parents[1];u=(root/'src/user.c').read_text()
 def fn(name):
- m=re.search(r'^(?:static )?(?:u32|u16|void|int) '+name+r'\([^;]*?\)\n\{',u,re.M);assert m,name
+ m=re.search(r'^(?:static )?(?:u32|u16|u8|void|int) '+name+r'\([^;]*?\)\n\{',u,re.M);assert m,name
  a=u.index('{',m.start());b=a+1;n=1
  while n:n+=(u[b]=='{')-(u[b]=='}');b+=1
  return u[m.start():b]+'\n'
@@ -32,7 +32,7 @@ enum{MWKEY_LEFT=256,MWKEY_UP,MWKEY_RIGHT,MWKEY_DOWN,MWKEY_DELETE,MWKEY_INSERT,MW
 #define QSIZE 24
 struct qmsg {u16 hwnd,msg,wp;u32 lp;i16 x,y;u32 time;u8 ch,input,buttons;u16 mods;};
 static struct qmsg queue[QSIZE];static int qhead,qcount,kcnext,keyup_pending;
-static struct{u32 time;u8 ch;}keychars[8];static u32 msgclock,keyup_lp;
+static struct qmsg keychars[8];static u32 msgclock,keyup_lp;
 static u16 keyup_hwnd,keyup_vk,f10_default,key_mods,keyup_mods;
 static u16 args[2];static u8 ram[512];
 #undef AW
@@ -56,8 +56,8 @@ u32 win_send(struct wnd*w,u16 msg,u16 key,u32 lp){callbacks++;if(intercept&&w==n
 """
 keys=u[u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'):u.index('    case GR_EVENT_TYPE_BUTTON_DOWN:',u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'))]
 pre='\n'.join(x for x in (root/'src/wapi.h').read_text().splitlines() if x.startswith(('#define WM_','#define WS_','#define SC_')))+'\n'+pre
-state=u[u.index('#define INPUT_KEY'):u.index('/* take the oldest queued message')]
-code=pre+state+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('dequeue')+fn('u_TranslateMessage')+fn('default_system_key')
+state=u[u.index('#define INPUT_KEY'):u.index('/* MSG.time is a real clock tick')]
+code=pre+state+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('u_TranslateMessage')+fn('default_system_key')
 modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
 modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(u16 key,u32 lp){struct{u16 msg,wp;u32 lp;}m={WM_SYSKEYDOWN,key,lp};struct wnd*d=nodes;switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
@@ -66,7 +66,7 @@ code+=r"""
 static void key(int type,int ch,unsigned mods){GR_EVENT e;memset(&e,0,sizeof(e));e.type=type;e.keystroke.wid=3;e.keystroke.ch=ch;e.keystroke.modifiers=mods;e.keystroke.scancode=17;event(&e);}
 static void ttykey(int type,int ch,unsigned mods){GR_EVENT e={type,{3,ch,mods,0}};event(&e);}
 static u16 state(u16 k){args[0]=k;return u_GetKeyState(0,0);}
-static void translate(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);args[0]=64;args[1]=1;assert(u_TranslateMessage(0,0));}
+static void translate(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);wr16(1,78,m->x);wr16(1,80,m->y);args[0]=64;args[1]=1;assert(u_TranslateMessage(0,0));}
 int main(void){struct qmsg m,c;
  nodes[0].hwnd=1;nodes[0].hmenu=9;nodes[1].hwnd=2;nodes[1].style=WS_CHILD;nodes[1].parent=1;nodes[2].hwnd=3;nodes[2].style=WS_CHILD;nodes[2].parent=2;
  key(GR_EVENT_TYPE_KEY_DOWN,'w',MWKMOD_ALT);dequeue(&m);assert(m.hwnd==3&&m.msg==WM_SYSKEYDOWN&&m.wp=='W'&&(m.lp&0x20000000UL)&&!menus);
@@ -83,6 +83,11 @@ int main(void){struct qmsg m,c;
  win_send(nodes+2,WM_SYSKEYUP,0x79,0xc0000001UL);assert(menus==1); /* handled down never armed default */
  win_send(nodes+2,WM_SYSKEYDOWN,0x79,1);assert(menus==1);win_send(nodes+2,WM_SYSKEYUP,0x79,0xc0000001UL);assert(menus==2&&lastchar==MWKEY_F10);
  nodes[0].hmenu=0;modal_down(0x79,1);win_send(nodes,WM_SYSKEYUP,0x79,0xc0000001UL);assert(systems==2);modal_down(0x73,0x20000001UL);assert(cancels==1);
+ /* Multiple keys can have identical real millisecond stamps. Match the full MSG. */
+ key(GR_EVENT_TYPE_KEY_DOWN,'x',0);dequeue(&m);msgclock--;
+ key(GR_EVENT_TYPE_KEY_DOWN,'y',0);dequeue(&c);
+ assert(m.time==c.time);translate(&m);dequeue(&c);assert(c.wp=='x');
+ key(GR_EVENT_TYPE_KEY_UP,'x',0);dequeue(&c);key(GR_EVENT_TYPE_KEY_UP,'y',0);dequeue(&c);
  assert(!state('W'));
  key(GR_EVENT_TYPE_KEY_DOWN,'w',MWKMOD_CAPS|MWKMOD_SHIFT);
  key(GR_EVENT_TYPE_KEY_UP,'w',MWKMOD_CAPS);

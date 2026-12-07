@@ -1,5 +1,5 @@
 /* Win16 integration test: exercise real USER imports, not the host mocks.
- * A zero WinMain exit code means success; 1..23 name the failed check. */
+ * A zero WinMain exit code means success; nonzero names the failed check. */
 #include <windows.h>
 
 static char classname[] = "W16StateTest";
@@ -143,6 +143,59 @@ static int tab_state(HWND owner)
     return result;
 }
 
+static void message_wait(void)
+{
+    DWORD begin=GetTickCount();
+    while ((DWORD)(GetTickCount()-begin)<120UL) {}
+}
+
+static int message_matches(MSG *m,int code,int x,int y)
+{
+    return m->message==WM_USER+7 && m->wParam==code && m->pt.x==x && m->pt.y==y &&
+           GetMessagePos()==MAKELONG(x,y) && (DWORD)GetMessageTime()==m->time;
+}
+
+/* Opt-in because it deliberately posts WM_QUIT and moves the guest cursor. */
+static int message_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"Message snapshot",WS_OVERLAPPED,
+                           10,10,120,70,NULL,NULL,inst,NULL);
+    MSG m;
+    DWORD first,second;
+    int rc=0;
+    if(!hwnd)return 39;
+    if(GetMessageTime() || GetMessagePos()){rc=40;goto end;}
+
+    SetCursorPos(30,40);
+    message_wait();
+    if(!PostMessage(hwnd,WM_USER+7,1,0)){rc=41;goto end;}
+    message_wait();
+    SetCursorPos(70,30);
+    if(!PostMessage(hwnd,WM_USER+7,2,0)){rc=42;goto end;}
+    message_wait();
+    SetCursorPos(100,50);
+    if(!PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_NOREMOVE) ||
+       !message_matches(&m,1,30,40)){rc=43;goto end;}
+    first=m.time;
+    if(!PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_REMOVE) ||
+       !message_matches(&m,1,30,40) || m.time!=first){rc=44;goto end;}
+    if(!GetMessage(&m,hwnd,WM_USER+7,WM_USER+7) ||
+       !message_matches(&m,2,70,30)){rc=45;goto end;}
+    second=m.time;
+    if((DWORD)(second-first)<100 || (DWORD)(GetTickCount()-second)<100){rc=46;goto end;}
+    if(PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_REMOVE) ||
+       (DWORD)GetMessageTime()!=second || GetMessagePos()!=MAKELONG(70,30)){rc=47;goto end;}
+    PostQuitMessage(7);
+    if(!PeekMessage(&m,NULL,0,0,PM_NOREMOVE) || m.message!=WM_QUIT ||
+       m.wParam!=7 || m.time!=second || GetMessagePos()!=MAKELONG(70,30)){rc=48;goto end;}
+    if(GetMessage(&m,NULL,0,0) || m.message!=WM_QUIT || m.wParam!=7 ||
+       m.time!=second || m.pt.x!=70 || m.pt.y!=30 ||
+       (DWORD)GetMessageTime()!=second || GetMessagePos()!=MAKELONG(70,30))rc=49;
+end:
+    DestroyWindow(hwnd);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -165,6 +218,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     SetDoubleClickTime(0);
     if (GetDoubleClickTime()!=500) return 21;
     if (!RegisterClass(&wc)) return 1;
+    if (*line=='M') return message_state(instance);
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
@@ -179,8 +233,15 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
         UINT timer=SetTimer(parent,1,6000,NULL);
         if (!timer) result=22;
         else {
-            while (GetMessage(&msg,NULL,0,0)) DispatchMessage(&msg);
-            result=msg.wParam;
+            while (GetMessage(&msg,NULL,0,0)) {
+                if (msg.message>=WM_MOUSEMOVE && msg.message<=WM_MBUTTONDBLCLK &&
+                    ((DWORD)GetMessageTime()!=msg.time || GetMessagePos()!=MAKELONG(msg.pt.x,msg.pt.y))) {
+                    result=50;
+                    break;
+                }
+                DispatchMessage(&msg);
+            }
+            if (!result) result=msg.wParam;
             KillTimer(parent,timer);
         }
     }

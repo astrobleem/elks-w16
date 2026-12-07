@@ -66,10 +66,10 @@ static struct qmsg queue[QSIZE];
 static int qhead, qcount;
 static int quit_pending;
 static u16 quit_code;
-static u32 msgclock;
+static u32 last_msg_time, last_msg_pos;
 /* characters of the key-down messages most recently handed to the program, for TranslateMessage;
  * the character travels in the queue entry until then, so a burst of keys cannot overwrite it */
-static struct { u32 time; u8 ch; } keychars[8];
+static struct qmsg keychars[8];
 static int kcnext;
 static u16 keyup_hwnd, keyup_vk, f10_default;
 static u32 keyup_lp;
@@ -417,7 +417,11 @@ static int post(u16 hwnd, u16 msg, u16 wp, u32 lp, int x, int y)
     }
     m = &queue[(qhead + qcount++) % QSIZE];
     m->hwnd = hwnd; m->msg = msg; m->wp = wp; m->lp = lp; m->x = x; m->y = y; m->ch = 0;
-    m->time = ++msgclock; m->input = 0;
+    m->time = now_ms()-w16_t0; m->input = 0;
+    if (!x && !y) {
+        u32 pos=pointer_message_position();
+        m->x=(i16)pos; m->y=(i16)(pos>>16);
+    }
     return 1;
 }
 
@@ -461,18 +465,42 @@ static void post_tty_keyup(void)
         queue_input(INPUT_KEY,keyup_mods & ~(MWKMOD_SHIFT|MWKMOD_CTRL|MWKMOD_ALT),0);
 }
 
-/* take the oldest queued message; a key-down's character is kept for TranslateMessage */
+/* MSG.time is a real clock tick, not a unique key ID. Match the rest of
+ * the envelope as well, newest first for repeated identical key messages. */
+static void remember_key(const struct qmsg *m)
+{
+    if (m->msg==WM_KEYDOWN || m->msg==WM_SYSKEYDOWN) {
+        keychars[kcnext] = *m;
+        kcnext = (kcnext+1)&7;
+    }
+}
+
+static u8 key_message_char(const struct qmsg *m)
+{
+    int i;
+    for (i=1;i<=8;i++) {
+        const struct qmsg *k=&keychars[(kcnext+8-i)&7];
+        if (k->time==m->time && k->hwnd==m->hwnd && k->msg==m->msg &&
+            k->wp==m->wp && k->lp==m->lp && k->x==m->x && k->y==m->y)
+            return k->ch;
+    }
+    return 0;
+}
+
+static void remember_message(const struct qmsg *m)
+{
+    if (m->msg==WM_QUIT) return;
+    last_msg_time=m->time;
+    last_msg_pos=(u16)m->x|((u32)(u16)m->y<<16);
+}
+
 static void dequeue(struct qmsg *m)
 {
     *m = queue[qhead];
     qhead = (qhead + 1) % QSIZE;
     qcount--;
     queue_key_state(m);
-    if (m->msg == WM_KEYDOWN || m->msg == WM_SYSKEYDOWN) {
-        keychars[kcnext].time = m->time;
-        keychars[kcnext].ch = m->ch;
-        kcnext = (kcnext + 1) & 7;
-    }
+    remember_key(m);
 }
 
 void w16_post(u16 hwnd, u16 msg, u16 wp, u32 lp)
@@ -626,8 +654,23 @@ static void purge(u16 hwnd)
     qhead = 0; qcount = k;
 }
 
+static void read_msg(u16 seg,u16 off,struct qmsg *m)
+{
+    m->hwnd=rd16(seg,off); m->msg=rd16(seg,off+2); m->wp=rd16(seg,off+4);
+    m->lp=rd32(seg,off+6); m->time=rd32(seg,off+10);
+    m->x=(i16)rd16(seg,off+14); m->y=(i16)rd16(seg,off+16);
+}
+
+static void synthetic_msg(struct qmsg *m, u16 msg, u32 ms, u32 pos)
+{
+    memset(m,0,sizeof(*m));
+    m->msg=msg; m->time=ms;
+    m->x=(i16)pos; m->y=(i16)(pos>>16);
+}
+
 static void write_msg(u16 seg, u16 off, struct qmsg *m)
 {
+    remember_message(m);
     wr16(seg, off + 0, m->hwnd);
     wr16(seg, off + 2, m->msg);
     wr16(seg, off + 4, m->wp);
@@ -974,6 +1017,7 @@ static void translate_event(GR_EVENT *ev)
             queue[(qhead + qcount - 1) % QSIZE].hwnd == t->hwnd) {
             struct qmsg *m = &queue[(qhead + qcount - 1) % QSIZE];
             m->wp = mk; m->lp = ((u32)(u16)y << 16) | (u16)x; m->x = ev->mouse.rootx; m->y = ev->mouse.rooty;
+            m->time = now_ms()-w16_t0;
             queue_input(INPUT_MOUSE,ev->mouse.modifiers,mouse_buttons);
         } else if(post(t->hwnd, WM_MOUSEMOVE, mk, ((u32)(u16)y << 16) | (u16)x, ev->mouse.rootx, ev->mouse.rooty))
             queue_input(INPUT_MOUSE,ev->mouse.modifiers,mouse_buttons);
@@ -2196,8 +2240,8 @@ static int next_msg(struct qmsg *m, int block)
             return 1;
         }
         if (quit_pending) {
-            memset(m, 0, sizeof(*m));
-            m->msg = WM_QUIT; m->wp = quit_code; m->time = ++msgclock;
+            synthetic_msg(m,WM_QUIT,last_msg_time,last_msg_pos);
+            m->wp=quit_code;
             quit_pending = 0;
             return 1;
         }
@@ -2213,8 +2257,8 @@ static int next_msg(struct qmsg *m, int block)
             }
         for (i = 0; i < MAXWIN; i++)
             if (wins[i].used && wins[i].visible && wins[i].invalid) {
-                memset(m, 0, sizeof(*m));
-                m->hwnd = wins[i].hwnd; m->msg = WM_PAINT; m->time = ++msgclock;
+                synthetic_msg(m,WM_PAINT,now_ms()-w16_t0,pointer_message_position());
+                m->hwnd=wins[i].hwnd;
                 return 1;
             }
         {                               /* timers: one WM_TIMER per elapsed timer, after paints, like Windows */
@@ -2230,10 +2274,9 @@ static int next_msg(struct qmsg *m, int block)
                 if (left <= 0) {
                     timers[t].due = now + timers[t].period;
                     rr = t + 1;
-                    memset(m, 0, sizeof(*m));
-                    m->hwnd = timers[t].hwnd; m->msg = WM_TIMER; m->wp = timers[t].id;
-                    m->lp = ((u32)timers[t].procseg << 16) | timers[t].procoff;
-                    m->time = ++msgclock;
+                    synthetic_msg(m,WM_TIMER,now-w16_t0,pointer_message_position());
+                    m->hwnd=timers[t].hwnd; m->wp=timers[t].id;
+                    m->lp=((u32)timers[t].procseg<<16)|timers[t].procoff;
                     return 1;
                 }
                 if ((u32)left < wait)
@@ -2276,6 +2319,7 @@ int user_drag_next(u16 h,GR_WINDOW_ID frame,struct drag_event *out)
   if((m.msg>=0x0200&&m.msg<=0x0209)||(m.msg>=0x00a0&&m.msg<=0x00a9)){
    out->x=m.x;out->y=m.y;out->released=m.msg==0x0202||m.msg==0x00a2;return 1;
   }
+  remember_message(&m);
   dispatch(m.hwnd,m.msg,m.wp,m.lp);
  }
  return 0;
@@ -2338,16 +2382,15 @@ u32 u_PeekMessage(u16 ss, u16 ap)
             translate_event(&ev);
         }
         if (qcount) {
+            remember_key(&queue[qhead]);
             write_msg(seg, off, &queue[qhead]);
             return 1;
         }
         if (!quit_pending)
             return 0;
         /* A PeekMessage(PM_NOREMOVE) loop must see WM_QUIT without consuming it. */
-        memset(&m, 0, sizeof(m));
-        m.msg = WM_QUIT;
-        m.wp = quit_code;
-        m.time = msgclock + 1;
+        synthetic_msg(&m,WM_QUIT,last_msg_time,last_msg_pos);
+        m.wp=quit_code;
         write_msg(seg, off, &m);
         return 1;
     }
@@ -2355,6 +2398,16 @@ u32 u_PeekMessage(u16 ss, u16 ap)
         return 0;
     write_msg(seg, off, &m);
     return 1;
+}
+
+u32 u_GetMessagePos(u16 ss,u16 ap)
+{
+    (void)ss; (void)ap; return last_msg_pos;
+}
+
+u32 u_GetMessageTime(u16 ss,u16 ap)
+{
+    (void)ss; (void)ap; return last_msg_time;
 }
 
 /* Shared synchronous dispatch preserves custom window procedures. Dialog
@@ -2614,17 +2667,14 @@ u16 user_key_mods(void) { return key_mods; }
 /* TranslateMessage preserves ordinary/system character class and key context. */
 u32 u_TranslateMessage(u16 ss, u16 ap)
 {
-    u16 off = AW(0), seg = AW(2), msg = rd16(seg, off + 2);
-    u32 t = rd32(seg, off + 10);
-    int i;
-    if (msg != WM_KEYDOWN && msg != WM_SYSKEYDOWN)
-        return 0;
-    for (i = 0; i < 8; i++)
-        if (keychars[i].time == t && keychars[i].ch) {
-            post(rd16(seg, off), msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR, keychars[i].ch, rd32(seg, off + 6), 0, 0);
-            return 1;
-        }
-    return 0;
+    u16 off=AW(0), seg=AW(2);
+    struct qmsg m;
+    u8 ch;
+    if (!valid_coords(seg,off,18)) return 0;
+    read_msg(seg,off,&m);
+    if (m.msg!=WM_KEYDOWN && m.msg!=WM_SYSKEYDOWN) return 0;
+    ch=key_message_char(&m);
+    return ch && post(m.hwnd,m.msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR,ch,m.lp,m.x,m.y);
 }
 
 /* DispatchMessage(lpMsg) */
@@ -3409,13 +3459,13 @@ u32 u_IsDialogMessage(u16 ss, u16 ap)
     if (ap > 0xfffau) return 0;
     off=AW(0); seg=AW(2); d=win_get(AW(4));
     if (!d || !d->isdialog || !d->visible || !valid_coords(seg,off,18)) return 0;
-    m.hwnd=rd16(seg,off); m.msg=rd16(seg,off+2); m.wp=rd16(seg,off+4);
+    read_msg(seg,off,&m);
     if (m.msg==WM_QUIT || !(w=win_get(m.hwnd))) return 0;
     for(p=w,n=0;p && p!=d && n<MAXWIN;n++) p=win_get(p->parent);
     if (p!=d) return 0;
-    m.lp=rd32(seg,off+6); m.time=rd32(seg,off+10); m.ch=0;
+    m.ch=0;
     if (m.msg==WM_KEYDOWN || m.msg==WM_SYSKEYDOWN)
-        for(n=0;n<8;n++) if(keychars[n].time==m.time){m.ch=keychars[n].ch;break;}
+        m.ch=key_message_char(&m);
     dialog_message(d,w,m);
     return 1;
 }
@@ -3537,6 +3587,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
             d->result = 0xFFFF;
             break;
         }
+        remember_message(&m);
         w = win_get(m.hwnd);
         if (!w) {
             if (m.msg == WM_TIMER)
@@ -3867,6 +3918,7 @@ int user_init(void)
         return -1;
     }
     GrGetScreenInfo(&si);
+    pointer_note_position(si.xpos,si.ypos);
     vlog("w16: Nano-X screen %dx%d, %ld colours\n", si.cols, si.rows, (long)si.ncolors);
     if (si.cols > 0 && si.rows > 0) {
         scr_w = si.cols;

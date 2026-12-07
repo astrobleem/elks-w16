@@ -181,6 +181,7 @@ void fcopy_in(void*p,u16 s,u16 o,u16 n){memcpy(p,host_ptr(s,o,n),n);}
 void fcopy_out(u16 s,u16 o,const void*p,u16 n){memcpy(host_ptr(s,o,n),p,n);}
 static struct qmsg input_messages[12];static int input_n,input_at,dispatched;
 static int quit_pending;static u16 quit_code;
+static void remember_message(const struct qmsg*m){(void)m;}
 static int next_msg(struct qmsg*m,int block){assert(block&&input_at<input_n);*m=input_messages[input_at++];return 1;}
 static u32 dispatch(u16 h,u16 m,u16 p,u32 l){(void)h;(void)m;(void)p;(void)l;dispatched++;return 0;}
 static int cursor_active,cursor_failed,cursor_choices,bells;

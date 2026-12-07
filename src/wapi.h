@@ -220,6 +220,8 @@ int       cursor_class_uses(u16 h);
 void      cursor_class(GR_WINDOW_ID frame,GR_WINDOW_ID client,u16 h);
 void      cursor_attach(GR_WINDOW_ID frame, GR_WINDOW_ID client);
 void      pointer_event(GR_EVENT *ev);
+void      pointer_note_position(int x,int y);
+u32       pointer_message_position(void);
 void      cursor_census(u16 *n);
 
 /* GDI */

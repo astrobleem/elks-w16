@@ -77,6 +77,7 @@ u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
 u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
+u32 u_GetMessagePos(u16,u16),u_GetMessageTime(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
@@ -454,7 +455,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 100, W16_RO_STRING("DlgDirList"), 12, 0, H(u_DlgDirList) },
     { U, 104, W16_RO_STRING("MESSAGEBEEP"), 0, API_MISSING, 0 },
     { U, 111, W16_RO_STRING("SendMessage"), 10, 0, H(u_SendMessage) },
-    { U, 119, W16_RO_STRING("GETMESSAGEPOS"), 0, API_MISSING, 0 },
+    { U, 119, W16_RO_STRING("GetMessagePos"), 0, 0, H(u_GetMessagePos) },
+    { U, 120, W16_RO_STRING("GetMessageTime"), 0, 0, H(u_GetMessageTime) },
     { U, 130, W16_RO_STRING("SetClassWord"), 6, 0, H(u_SetClassWord) },
     { U, 133, W16_RO_STRING("GetWindowWord"), 4, 0, H(u_GetWindowWord) },
     { U, 134, W16_RO_STRING("SetWindowWord"), 6, 0, H(u_SetWindowWord) },
