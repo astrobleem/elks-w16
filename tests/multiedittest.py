@@ -55,6 +55,7 @@ u16 local_alloc_for(struct ne_module*m,u16 n,u16 flags){
  return o;
 }
 u16 local_resize_for(struct ne_module*m,u16 h,u16 n,u16 flags){(void)m;(void)h;(void)n;(void)flags;return 0;}
+u16 local_offset_for(struct ne_module*m,u16 h){assert(m==&mod);return h;}
 u16 local_size_for(struct ne_module*m,u16 h){unsigned j;assert(m==&mod);
  for(j=0;j<count;++j)if(allocs[j].used&&allocs[j].off==h)return allocs[j].cap;
  return 0;}

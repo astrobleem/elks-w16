@@ -415,9 +415,28 @@ static struct ne_module *local_caller(u16 ss,u16 ap)
     return ap>=8 ? task_instance_module(rd16(ss,ap-8)) : 0;
 }
 
+/* Movable HLOCALs use odd values; arena payload offsets are always even.
+ * Keep the handle alive when its payload is discarded or moved. */
+static struct local_move *lh_movable(struct ne_module *m,u16 h)
+{
+    struct local_move *v;
+    if(m && (h&1))for(v=m->local_moves;v;v=v->next)
+        if(v->handle==h)return v;
+    return 0;
+}
+
+u16 local_offset_for(struct ne_module *m,u16 h)
+{
+    struct local_move *v;
+    if(!(h&1))return h;
+    v=lh_movable(m,h);
+    return v?v->off:0;
+}
+
 static void lheap_init(struct ne_module *m)
 {
     u16 lh_start=m->heap_start, lh_end=m->dgroup_size & ~1u;
+    local_reset_for(m);
     if ((u32)lh_end < (u32)lh_start + 4) {
         m->local_start = m->local_end = 0;
         return;
@@ -491,6 +510,7 @@ u32 k_LocalInit(u16 ss,u16 ap)
     }
     if((start&1) || (end&1) || start<m->heap_start ||
        (u32)start+4>end || end>m->dgroup_size) return 0;
+    local_reset_for(m);
     m->local_start=start; m->local_end=end;
     wr16(ds,start,end-start);
     return 1;
@@ -537,12 +557,30 @@ u16 local_alloc_for(struct ne_module *m,u16 bytes,u16 flags)
 
 /* LocalAlloc(wFlags, wBytes) */
 u32 k_LocalAlloc(u16 ss, u16 ap)
-{ return local_alloc_for(local_caller(ss,ap),AW(0),AW(2)); }
+{
+    struct ne_module *m=local_caller(ss,ap);
+    u16 bytes=AW(0),flags=AW(2),h,first;
+    struct local_move *v;
+    if(!(flags&2))return local_alloc_for(m,bytes,flags);
+    if(!m || !m->local_start)return 0;
+    first=h=(m->local_next+2)|1;
+    while(lh_movable(m,h)){
+        h+=2;
+        if(h==first)return 0;
+    }
+    v=malloc(sizeof(*v));
+    if(!v)return 0;
+    v->off=bytes?local_alloc_for(m,bytes,flags):0;
+    if(bytes && !v->off){free(v);return 0;}
+    v->handle=m->local_next=h;v->locks=0;
+    v->next=m->local_moves;m->local_moves=v;
+    return h;
+}
 
 /* LocalReAlloc(hMem,bytes,flags). Local handles are fixed offsets here.
  * Grow only into adjacent free storage: neither a retained pointer nor a DLL's
  * DS can be invalidated. Failure leaves both the block and free list intact. */
-u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
+static u16 lh_resize_fixed(struct ne_module *m,u16 h,u16 bytes,u16 flags)
 {
     u16 b,old,size,need,next,rest;
     if(!m || !bytes || bytes>0xfff0u || (flags&~0x0042u)) return 0;
@@ -569,15 +607,52 @@ u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
     return h;
 }
 
-u32 k_LocalReAlloc(u16 ss, u16 ap)
-{ return local_resize_for(local_caller(ss,ap),AW(4),AW(2),AW(0)); }
-
-u16 local_free_for(struct ne_module *m,u16 h)
+static u16 lh_free_fixed(struct ne_module *m,u16 h)
 {
     u16 b=lh_walk(m,h,0,0);
     if(!b)return h;
     wr16(m->dgroup,b,rd16(m->dgroup,b)&~1u);
     return 0;
+}
+
+u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
+{
+    struct local_move *v=lh_movable(m,h);
+    u16 to,n;
+    if(!v)return lh_resize_fixed(m,h,bytes,flags);
+    if(bytes>0xfff0u || (flags&~0x0042u))return 0;
+    if(!bytes){
+        if(v->locks || !(flags&2))return 0;
+        if(v->off && lh_free_fixed(m,v->off))return 0;
+        v->off=0;return h;
+    }
+    if(v->off && lh_resize_fixed(m,v->off,bytes,flags))return h;
+    if(v->locks)return 0;
+    n=v->off?local_size_for(m,h):0;
+    if(v->off && !n)return 0;
+    to=local_alloc_for(m,bytes,flags);
+    if(!to)return 0;
+    if(n){
+        u16 i,limit=n<bytes?n:bytes;
+        for(i=0;i<limit;i++) wr8(m->dgroup,to+i,rd8(m->dgroup,v->off+i));
+        lh_free_fixed(m,v->off);
+    }
+    v->off=to;return h;
+}
+
+u32 k_LocalReAlloc(u16 ss, u16 ap)
+{ return local_resize_for(local_caller(ss,ap),AW(4),AW(2),AW(0)); }
+
+u16 local_free_for(struct ne_module *m,u16 h)
+{
+    struct local_move **p,*v;
+    if(!m || !(h&1))return lh_free_fixed(m,h);
+    for(p=&m->local_moves;(v=*p);p=&v->next){
+        if(v->handle!=h)continue;
+        if(v->off && lh_free_fixed(m,v->off))return h;
+        *p=v->next;free(v);return 0;
+    }
+    return h;
 }
 
 /* LocalFree(hMem): 0 on success, the handle on failure */
@@ -588,12 +663,25 @@ u32 k_LocalFree(u16 ss, u16 ap)
     return result;
 }
 
-u32 k_LocalLock(u16 ss, u16 ap)   { return lh_walk(local_caller(ss,ap),AW(0),0,0) ? AW(0) : 0; }
-u32 k_LocalUnlock(u16 ss, u16 ap) { (void)ss; (void)ap; return 0; }
+u32 k_LocalLock(u16 ss,u16 ap)
+{
+    struct ne_module *m=local_caller(ss,ap);
+    u16 h=AW(0);
+    struct local_move *v=lh_movable(m,h);
+    u16 off=v?v->off:h;
+    if(!off || !lh_walk(m,off,0,0))return 0;
+    if(v && v->locks<255)++v->locks;
+    return off;
+}
+u32 k_LocalUnlock(u16 ss,u16 ap)
+{
+    struct local_move *v=lh_movable(local_caller(ss,ap),AW(0));
+    return v && v->locks && --v->locks;
+}
 
 u16 local_size_for(struct ne_module *m,u16 h)
 {
-    u16 b=lh_walk(m,h,0,0);
+    u16 b=lh_walk(m,local_offset_for(m,h),0,0);
     return b?(rd16(m->dgroup,b)&~1u)-2:0;
 }
 u32 k_LocalSize(u16 ss, u16 ap)

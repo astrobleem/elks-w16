@@ -278,3 +278,13 @@ u32 k_GetFreeSpace(u16 ss,u16 ap)
     return (u32)mu.main_free<<10;
 }
 #endif
+
+void local_reset_for(struct ne_module *m)
+{
+    while(m->local_moves){
+        struct local_move *v=m->local_moves;
+        m->local_moves=v->next;
+        free(v);
+    }
+    m->local_next=0;
+}

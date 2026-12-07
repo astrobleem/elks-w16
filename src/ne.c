@@ -907,6 +907,7 @@ void ne_free(struct ne_module *m)
 {
     int i;
     m->loaded = 0;
+    local_reset_for(m);
     for (i = 0; m->seg && i < m->nseg; i++)
         if (m->seg[i].paras) {
             seg_free(m->seg[i].sel);

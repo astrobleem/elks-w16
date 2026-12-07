@@ -30,8 +30,10 @@ static int cap(struct multi_edit *e)
     u16 n=local_size_for(e->m,e->handle);
     return n && n>=e->len+1u;
 }
+static inline u16 buf(struct multi_edit *e)
+{ return e->handle&1 ? local_offset_for(e->m,e->handle) : e->handle; }
 static u8 byte(struct multi_edit *e,u16 at)
-{ return rd8(e->m->dgroup,e->handle+at); }
+{ return rd8(e->m->dgroup,buf(e)+at); }
 static int span(u16 s,u16 o,u16 n)
 {
     return (s||o) && (u32)o+n<=0x10000ul && ((u32)s<<4)+o+n<=0x100000ul;
@@ -177,7 +179,7 @@ static int reserve(struct multi_edit *e,u16 need)
     h=local_alloc_for(e->m,(u16)want,0);
     if(!h)h=local_alloc_for(e->m,need,0);
     if(!h)return 0;
-    far_move(e->m->dgroup,h,e->m->dgroup,e->handle,e->len+1u);
+    far_move(e->m->dgroup,h,e->m->dgroup,buf(e),e->len+1u);
     local_free_for(e->m,e->handle);
     e->handle=h;
     return 1;
@@ -190,16 +192,16 @@ static int splice(struct multi_edit *e,u16 start,u16 stop,u16 s,u16 off,
     if(!cap(e) || total>EDIT_MAX || (total>e->limit && total>=e->len))return 0;
     newlen=(u16)total;
     /* A guest may send an overlapping string inside its own edit allocation. */
-    if(n && !direct && s==dg && (u32)off+n>e->handle &&
-       off<(u32)e->handle+local_size_for(e->m,e->handle)){
+    if(n && !direct && s==dg && (u32)off+n>buf(e) &&
+       off<(u32)buf(e)+local_size_for(e->m,e->handle)){
         temp=local_alloc_for(e->m,n,0);
         if(!temp)return 0;
         far_move(dg,temp,s,off,n);off=temp;
     }
     if(!reserve(e,newlen+1u)){if(temp)local_free_for(e->m,temp);return 0;}
-    far_move(dg,e->handle+start+n,dg,e->handle+stop,e->len-stop+1u);
-    if(n){if(direct)fcopy_out(dg,e->handle+start,direct,n);
-          else far_move(dg,e->handle+start,s,off,n);}
+    far_move(dg,buf(e)+start+n,dg,buf(e)+stop,e->len-stop+1u);
+    if(n){if(direct)fcopy_out(dg,buf(e)+start,direct,n);
+          else far_move(dg,buf(e)+start,s,off,n);}
     if(temp)local_free_for(e->m,temp);
     e->len=newlen;e->anchor=e->caret=start+n;
     if(e->top>start)e->top=bol(e,start);
@@ -226,7 +228,7 @@ static int edit_splice(struct multi_edit *e,u16 a,u16 b,u16 seg,u16 off,
     if(!typed&&combined){
         old=malloc(combined);
         if(old){
-            fcopy_in(old,e->m->dgroup,e->handle+a,remove);
+            fcopy_in(old,e->m->dgroup,buf(e)+a,remove);
             if(back&&e->undo_removed)memcpy(old+remove,e->undo_text,e->undo_removed);
         }
     }
@@ -247,7 +249,7 @@ static int apply_undo(struct multi_edit *e)
     if(n){
         redo=malloc(n);
         if(!redo)return 0;
-        fcopy_in(redo,e->m->dgroup,e->handle+a,n);
+        fcopy_in(redo,e->m->dgroup,buf(e)+a,n);
     }
     e->limit=EDIT_MAX;
     if(!splice(e,a,a+n,0,0,e->undo_text,len)){
@@ -375,7 +377,7 @@ static void draw_from(struct wnd *w,int focused,u16 first,int one)
                 else if(at<b && b<st)st=b;
                 if(at<clip && clip<st)st=clip;
                 n=st-at;if(n>sizeof(part))n=sizeof(part);
-                fcopy_in(part,e->m->dgroup,e->handle+at,(u16)n);
+                fcopy_in(part,e->m->dgroup,buf(e)+at,(u16)n);
                 {unsigned j;for(j=0;j<n;j++)if(part[j]=='\t')part[j]=' ';}
                 gdi_text_size(part,n,&tw,&th,&tb);
                 if(at>=a && at<b){gdi_fill(w->frame,select,x,y,tw,font_h);gdi_fg(white);}
@@ -440,9 +442,9 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     if(msg==EM(12)){
         /* The previous buffer becomes the caller's responsibility. */
         n=local_size_for(e->m,wp);
-        if(!n || !(wp>=e->m->local_start))return 0;
+        if(!n)return 0;
         for(q=edits;q;q=q->next)if(q!=e && q->m==e->m && q->handle==wp)return 0;
-        p=bounded_len(e->m->dgroup,wp,n);
+        p=bounded_len(e->m->dgroup,local_offset_for(e->m,wp),n);
         if(p==0xffff||p>EDIT_MAX)return 0;
         clear_undo(e);
         e->handle=wp;e->len=p;e->anchor=e->caret=e->top=e->left=e->modified=0;
@@ -458,7 +460,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         if(!wp)return 0;
         n=earlier(e->len,wp-1);
         if(!span(s,o,n+1))return 0;
-        far_move(s,o,e->m->dgroup,e->handle,n);wr8(s,o+n,0);return n;
+        far_move(s,o,e->m->dgroup,buf(e),n);wr8(s,o+n,0);return n;
     case 0x000e: return e->len;
     case EM(0): return lo(e)|((u32)hi(e)<<16);
     case EM(1):
@@ -492,7 +494,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         if(p==0xffff||!span(s,o,2))return 0;
         n=earlier(rd16(s,o),eol(e,p)-p);
         if(!span(s,o,n))return 0;
-        far_move(s,o,e->m->dgroup,e->handle+p,n);return n;
+        far_move(s,o,e->m->dgroup,buf(e)+p,n);return n;
     case EM(21): e->limit=wp?earlier(wp,EDIT_MAX):EDIT_MAX;return 0;
     case EM(22): return e->undo_valid;
     case EM(29): clear_undo(e);return 0;
@@ -505,13 +507,13 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     case EM(30): return line_number(e,e->top);
     case 0x0301: /* WM_COPY */
         a=lo(e);b=hi(e);
-        if(b>a)clipboard_copy_text(w->hwnd,e->m->dgroup,e->handle+a,b-a);
+        if(b>a)clipboard_copy_text(w->hwnd,e->m->dgroup,buf(e)+a,b-a);
         return 0;
     case 0x0300: /* WM_CUT */
     case 0x0303: /* WM_CLEAR */
         a=lo(e);b=hi(e);
         if((w->style&ES_READONLY)||a==b)return 0;
-        if(msg==0x0300 && !clipboard_copy_text(w->hwnd,e->m->dgroup,e->handle+a,b-a))return 0;
+        if(msg==0x0300 && !clipboard_copy_text(w->hwnd,e->m->dgroup,buf(e)+a,b-a))return 0;
         if(!edit_splice(e,a,b,0,0,0,0,0))return 0;
         break;
     case 0x0302: { /* WM_PASTE */

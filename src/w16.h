@@ -142,6 +142,11 @@ struct ne_seg {
     u16 paras;          /* allocated paragraphs */
 };
 
+struct local_move {
+    struct local_move *next;
+    u16 handle, off;
+    u8 locks;
+};
 struct ne_module {
     u32 discard_notify; /* registered far callback; no task-driven discard/compaction yet */
     const char *path;
@@ -171,7 +176,8 @@ struct ne_module {
     u16  dgroup_size;           /* bytes, including stack and local heap */
     u16  init_sp;
     u16  heap_start;
-    u16  local_start, local_end;
+    u16  local_start, local_end, local_next;
+    struct local_move *local_moves;
     u16  psp, envseg;
     u16  nreloc, nimport, npatched;
     u32  total_bytes;           /* all memory allocated for the module */
@@ -321,6 +327,8 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #endif
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
 extern struct ne_module *w16_mod, *w16_aux;
+void local_reset_for(struct ne_module *);
+u16 local_offset_for(struct ne_module *,u16 handle);
 u16 local_alloc_for(struct ne_module *,u16 bytes,u16 flags);
 u16 local_resize_for(struct ne_module *,u16 handle,u16 bytes,u16 flags);
 u16 local_free_for(struct ne_module *,u16 handle);
