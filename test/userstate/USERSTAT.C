@@ -277,6 +277,40 @@ end:
     return result;
 }
 
+static int raw_keyboard_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"W16 raw keyboard",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+                           10,10,200,90,NULL,NULL,inst,NULL);
+    MSG m;
+    UINT timer;
+    int down=0,up=0,chars=0,rc=0;
+    if(!hwnd)return 65;
+    SetFocus(hwnd);
+    timer=SetTimer(hwnd,21,8000,NULL);
+    if(!timer){DestroyWindow(hwnd);return 66;}
+    while((down<2 || up<2 || chars<2) && GetMessage(&m,NULL,0,0)){
+        if(m.message==WM_TIMER){rc=67;break;}
+        if(m.message==WM_KEYDOWN && (m.wParam=='N'||m.wParam=='X')){
+            if(m.wParam!=(down==0?'N':'X') || !(GetKeyState(m.wParam)&0x8000)){
+                rc=68;break;
+            }
+            ++down;
+            TranslateMessage(&m);
+        }else if(m.message==WM_KEYUP && (m.wParam=='N'||m.wParam=='X')){
+            if(m.wParam!=(up==0?'N':'X') || (GetKeyState(m.wParam)&0x8000)){
+                rc=69;break;
+            }
+            ++up;
+        }else if(m.message==WM_CHAR){
+            if(m.wParam!=(chars==0?'n':'x')){rc=70;break;}
+            ++chars;
+        }else DispatchMessage(&m);
+    }
+    KillTimer(hwnd,timer);
+    DestroyWindow(hwnd);
+    return rc?rc:(down==2 && up==2 && chars==2 ? 0 : 71);
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -303,6 +337,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='M') return message_state(instance);
     if (*line=='T') return idle_timer_state(instance);
     if (*line=='G') return global_capacity();
+    if (*line=='K') return raw_keyboard_state(instance);
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
