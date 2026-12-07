@@ -799,6 +799,14 @@ u32 g_MoveTo(u16 ss, u16 ap)
     return prev;
 }
 
+/* GetCurrentPosition queries the logical point without changing it. */
+u32 g_GetCurrentPosition(u16 ss,u16 ap)
+{
+    u16 h=AW(0);
+    struct dc *d=dc_get(h);
+    return d?((u32)(u16)d->cury<<16)|(u16)d->curx:bitmap_currentpos(h);
+}
+
 /* LineTo(hdc, x, y). Windows draws from the current position up to but not including (x, y), so a
  * zero-length line draws nothing and joined segments never touch their shared corner twice. The
  * patched Nano-X server leaves the end point out itself (GR_MODE_EXCLUDEENDPOINT, probed at
@@ -1018,6 +1026,13 @@ static int released_screen_dc(u16 hdc)
            dcs[i].hdc == hdc && !dcs[i].used && !dcs[i].w && !dcs[i].paint;
 }
 
+u32 g_SetTextJustification(u16 ss,u16 ap)
+{
+    u16 h=AW(4);
+    struct dc *d=dc_get(h);
+    return text_justify_set(d?&d->justify:bitmap_justify_state(h),(i16)AW(2),(i16)AW(0));
+}
+
 /* GetTextExtent(hDC, lpString, nCount): width in the low word, height in the high word */
 u32 g_GetTextExtent(u16 ss, u16 ap)
 {
@@ -1025,13 +1040,17 @@ u32 g_GetTextExtent(u16 ss, u16 ap)
     int n = (i16)AW(0);
     GR_SIZE w, h, b;
     struct dc *d = dc_get(AW(6));
+    long width;
     if ((!d && !bitmap_rop2(AW(6),0) && !released_screen_dc(AW(6))) || n <= 0)
         return 0;
     if (n > (int)sizeof(buf))
         n = sizeof(buf);
     fcopy_in(buf, AW(4), AW(2), (u16)n);
     gdi_text_size(buf, n, &w, &h, &b);
-    return ((u32)(u16)h << 16) | (u16)w;
+    width=(long)w+text_justify_delta(d?&d->justify:bitmap_justify_state(AW(6)),buf,n);
+    if(width>32767L)width=32767L;
+    if(width<0)width=0;
+    return ((u32)(u16)h << 16) | (u16)width;
 }
 
 u32 g_UnrealizeObject(u16 ss, u16 ap) { (void)ss; (void)ap; return 1; }   /* pattern realization is computed per draw */
@@ -1045,10 +1064,36 @@ u32 g_UnrealizeObject(u16 ss, u16 ap) { (void)ss; (void)ap; return 1; }   /* pat
 #define ETO_OPAQUE    2
 #define ETO_CLIPPED   4
 
+/* Glyph runs already include their ordinary break space; emit the
+ * added opaque gap separately instead of redrawing text a pixel at a time. */
+static void justified_text(struct dc *d,long x,int y,const char *s,int n)
+{
+    int i,j;
+    for(i=j=0;i<n;i++)if(s[i]==' '||i+1==n){
+        GR_SIZE w,h,b;
+        int gap=s[i]==' '?text_justify_step(&d->justify):0, len=i-j+1;
+        if(x>=-32768L&&x<=32767L)
+            GrText(d->wid,d->gc,(int)x,y,(void*)(s+j),len,GR_TFASCII|GR_TFTOP);
+        gdi_text_size(s+j,len,&w,&h,&b);
+        x+=w;j=i+1;
+        if(gap>0&&d->bkmode==OPAQUE){
+            long l=x<0?0:x,r=x+gap;
+            if(r>32767L)r=32767L;
+            if(l<r){
+                gs_fg(GS(d),rgb_to_gr(d->bkcolor));
+                GrFillRect(d->wid,d->gc,(int)l,y,(int)(r-l),h);
+                gs_fg(GS(d),rgb_to_gr(d->textcolor));
+            }
+        }
+        x+=gap;
+    }
+}
+
 static void text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opts, const int *rc)
 {
     char buf[128];
     GR_SIZE tw = 0, th = fm_h, tb = fm_asc;
+    long xdraw,advance;
     if (n < 0)
         n = 0;
     if (n > (int)sizeof(buf))
@@ -1061,16 +1106,19 @@ static void text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 op
     }
     if (!n)
         return;
-    if (d->textalign & (TA_CENTER | TA_UPDATECP))
+    if ((d->textalign & (TA_CENTER | TA_UPDATECP))||d->justify.count)
         gdi_text_size(buf, n, &tw, &th, &tb);
     if (d->textalign & TA_UPDATECP) {
         x = d->curx;
         y = d->cury;
     }
+    xdraw=x;
+    advance=tw;
+    if(d->justify.count)advance+=text_justify_delta(&d->justify,buf,n);
     if ((d->textalign & TA_CENTER) == TA_CENTER)
-        x -= tw / 2;
+        xdraw -= advance / 2;
     else if (d->textalign & TA_RIGHT)
-        x -= tw;
+        xdraw -= advance;
     if ((d->textalign & TA_BASELINE) == TA_BASELINE)
         y -= fm_asc;
     else if (d->textalign & TA_BOTTOM)
@@ -1078,9 +1126,15 @@ static void text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 op
     gs_fg(GS(d), rgb_to_gr(d->textcolor));
     gs_bg(GS(d), rgb_to_gr(d->bkcolor));
     gs_usebg(GS(d), d->bkmode == OPAQUE);
-    GrText(d->wid, d->gc, x, y, buf, n, GR_TFASCII | GR_TFTOP);
-    if (d->textalign & TA_UPDATECP)
-        d->curx = (d->textalign & TA_RIGHT) ? d->curx - tw : d->curx + tw;
+    if(d->justify.count)justified_text(d,xdraw,y,buf,n);
+    else if(xdraw>=-32768L&&xdraw<=32767L)
+        GrText(d->wid,d->gc,(int)xdraw,y,buf,n,GR_TFASCII|GR_TFTOP);
+    if (d->textalign & TA_UPDATECP) {
+        /* Stock GDI measures the new current point after drawing advances the carry. */
+        advance=tw;
+        if(d->justify.count)advance+=text_justify_delta(&d->justify,buf,n);
+        d->curx=(i16)((d->textalign&TA_RIGHT)?(long)d->curx-advance:(long)d->curx+advance);
+    }
 }
 
 /* TextOut(hdc, x, y, lpString, nCount) */

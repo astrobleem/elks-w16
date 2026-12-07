@@ -8,6 +8,7 @@ def func(name):
  while n:n+=(s[e]=='{')-(s[e]=='}');e+=1
  return s[m.start():e]+'\n'
 code='''#include "w16.h"
+#include "textjustify.h"
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
@@ -32,6 +33,7 @@ static void gdi_text_size(const char *s,int n,GR_SIZE *w,GR_SIZE *h,GR_SIZE *b)
 u16 bitmap_savedc(u16 h){(void)h;return 0;}
 u16 bitmap_restoredc(u16 h,i16 l){(void)h;(void)l;return 0;}
 u16 bitmap_rop2(u16 h,u16 m){(void)h;(void)m;return 0;}
+struct text_justify *bitmap_justify_state(u16 h){(void)h;return 0;}
 u8 host_mem[0x110000];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536);return host_mem+LIN(s,o);}
 void fcopy_in(void *dst,u16 s,u16 o,u16 n){memcpy(dst,host_ptr(s,o,n),n);}
@@ -96,5 +98,5 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc','-DW16_HOST','-std=c99','-Wall','-Wextra','-Wno-misleading-indentation','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc','-DW16_HOST','-std=c99','-Wall','-Wextra','-Wno-misleading-indentation','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'t.c'),str(root/'src/textjustify.c'),'-o',str(p/'t')],check=True)
  subprocess.run([str(p/'t')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

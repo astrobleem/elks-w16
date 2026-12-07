@@ -6,13 +6,13 @@ s=Path(sys.argv[1]).read_text();needle='\n\t.data 0x30000'
 if s.count(needle)!=1:raise SystemExit('unsupported medium linker layout')
 head,tail=s.split(needle)
 head=head.replace('*(', '*(EXCLUDE_FILE (*bitmap.o *user.o) ')
-# Keep ANSI helpers and DIB decoding in bank two. Multiline edit code
-# uses unused space in the existing read-only bank; no sixth segment.
+# Keep DIB decoding in bank two. Multiline edit code and ANSI helpers
+# use unused space in the existing read-only bank; no sixth segment.
 partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
 far=far.replace("EXCLUDE_FILE (*bitmap.o *user.o)",
-                "EXCLUDE_FILE (*bitmap.o *user.o *editmulti.o)")
+                "EXCLUDE_FILE (*bitmap.o *user.o *editmulti.o *ansistr.o)")
 near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
                   '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o *caret.o *editmulti.o) ')
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
@@ -21,7 +21,7 @@ cold = {
     'textlayout': ('g_GetCharWidth',),
     'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt',
                'bitmap_restoredc', 'g_GetBitmapDimension', 'g_SetBitmapDimension',
-               'create_ddb', 'g_CreateBitmapIndirect'),
+               'create_ddb', 'g_CreateBitmapIndirect', 'bitmap_text'),
     'user': ('u_DlgDirList', 'u_DlgDirSelect', 'u_GetDlgItemText',
              'u_SendDlgItemMessage', 'u_GetDlgItemInt', 'u_SetDlgItemInt'),
 }
@@ -46,10 +46,13 @@ print(head+'''
  }
  .sharedconst 0x50000 : {
    *editmulti.o(".fartext!*" ".fartext.*!")
+   *ansistr.o(".fartext!*" ".fartext.*!")
    *(".farrodata!*" ".farrodata.*!")
    *editmulti.o(.fartext .fartext$* ".fartext.*[^&]")
+   *ansistr.o(.fartext .fartext$* ".fartext.*[^&]")
    *(.farrodata .farrodata$* ".farrodata.*[^&]")
    *editmulti.o(".fartext&*" ".fartext.*&")
+   *ansistr.o(".fartext&*" ".fartext.*&")
    *(".farrodata&*" ".farrodata.*&")
    . = ALIGN(0x10);
  }

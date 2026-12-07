@@ -9,6 +9,7 @@ code=r"""
 #include <string.h>
 #include <stdio.h>
 typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef int16_t i16;
+#include "textjustify.h"
 typedef int GR_WINDOW_ID;typedef int GR_GC_ID;
 typedef struct{int cols,rows,pixtype,ncolors;}GR_SCREEN_INFO;
 typedef struct{int count;struct{u8 r,g,b,pad;}palette[256];}GR_PALETTE;
@@ -1538,7 +1539,7 @@ int main(int argc,char**argv){
 """
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc', *(['-DW16_LAZY_BITMAPS'] if os.environ.get('W16_LAZY_BITMAPS') == '1' else []),'-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc','-DW16_HOST', *(['-DW16_LAZY_BITMAPS'] if os.environ.get('W16_LAZY_BITMAPS') == '1' else []),'-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),str(root/'src/textjustify.c'),'-o',str(p/'t')],check=True)
  args=[str(p/'t')]
  if 'SOL_EXE' in os.environ:
   data=Path(os.environ['SOL_EXE']).read_bytes()

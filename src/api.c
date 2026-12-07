@@ -72,7 +72,7 @@ u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
 u32 g_GetBkColor(u16,u16), g_Escape(u16,u16);
-u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
+u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16), g_GetCurrentPosition(u16,u16);
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
 u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
@@ -108,7 +108,7 @@ u32 g_CreatePalette(u16,u16),g_GetPaletteEntries(u16,u16),g_GetNearestPaletteInd
 u32 u_SelectPalette(u16,u16),u_RealizePalette(u16,u16);
 u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
 u32 g_CreateFont(u16,u16),g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g_DeleteDC(u16, u16);
-u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_GetTextFace(u16,u16), g_GetCharWidth(u16,u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
+u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_SetTextJustification(u16,u16), g_GetTextFace(u16,u16), g_GetCharWidth(u16,u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
 u32 k_GetModuleUsage(u16, u16);
@@ -177,6 +177,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,31,W16_RO_STRING("SetPixel"),10,0,H(g_SetPixel) },
     { G,35,W16_RO_STRING("StretchBlt"),24,0,H(g_StretchBlt) },
     { G,51,W16_RO_STRING("CreateCompatibleBitmap"),6,0,H(g_CreateCompatibleBitmap) },
+    { G,78,W16_RO_STRING("GetCurrentPosition"),2,0,H(g_GetCurrentPosition) },
     { G,79,W16_RO_STRING("GetDCOrg"),2,0,H(g_GetDCOrg) },
     { G,82,W16_RO_STRING("GetObject"),8,0,H(g_GetObject) },
     { G,83,W16_RO_STRING("GetPixel"),6,0,H(g_GetPixel) },
@@ -384,6 +385,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  87, W16_RO_STRING("GetStockObject"),    2, 0, H(g_GetStockObject) },
     { G,  90, W16_RO_STRING("GetTextColor"),      2, 0, H(g_GetTextColor) },
     { G,  91, W16_RO_STRING("GetTextExtent"),     8, 0, H(g_GetTextExtent) },
+    { G,  10, W16_RO_STRING("SetTextJustification"), 6, 0, H(g_SetTextJustification) },
     { G,  92, W16_RO_STRING("GetTextFace"),       8, 0, H(g_GetTextFace) },
     { G, 350, W16_RO_STRING("GetCharWidth"),      10, 0, H(g_GetCharWidth) },
     { G,  93, W16_RO_STRING("GetTextMetrics"),    6, 0, H(g_GetTextMetrics) },

@@ -10,6 +10,7 @@ def func(src,name):
  return src[m.start():e]+'\n'
 code='''#define W16_LAZY_UI
 #include "w16.h"
+#include "textjustify.h"
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
@@ -21,6 +22,7 @@ static u16 args[2];
 #define DBASE 0xc00
 #define ND 8
 #define NB 16
+#define BITMAP_LIMIT NB
 #define DC_SAVE_DEPTH 4
 #define MEMORY_SAVE_DEPTH 4
 typedef unsigned GR_WINDOW_ID;typedef unsigned GR_GC_ID;

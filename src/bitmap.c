@@ -43,7 +43,7 @@ static int bitmap_slot(void)
  return i<BITMAP_LIMIT?i:-1;
 }
 #endif
-struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;};
+struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;struct text_justify justify;};
 static struct memory_dc memory[ND];
 #define MEMORY_SAVE_DEPTH 4
 #ifdef W16_LAZY_UI
@@ -178,7 +178,7 @@ int bitmap_deletedc(u16 h){int i=di(h);if(i<0)return -1;
 #endif
 memset(&memory[i],0,sizeof(memory[i]));memory_saved_count[i]=0;return 1;}
 u16 bitmap_select(u16 dc,u16 h){int i=di(dc),j=bi(h);u16 old;if(i<0||(j<0&&h!=DEFAULT_BITMAP))return 0;if(bitmap_referenced(h,i))return 0;old=memory[i].bitmap;memory[i].bitmap=h;return old;}
-u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)&&di(src)<0)return 0;for(i=0;i<ND&&memory[i].used;i++);if(i==ND)return 0;memory_saved_count[i]=0;memory[i].wx=memory[i].wy=memory[i].vx=memory[i].vy=0;memory[i].used=1;memory[i].bkmode=2;memory[i].textalign=0;memory[i].rop2=13;memory[i].stretchmode=1;memory[i].pen=0x030e;memory[i].brush=0x0300;memory[i].font=0x031a;memory[i].palette=0x031e;memory[i].bitmap=DEFAULT_BITMAP;memory[i].bkcolor=0xffffffUL;return DBASE+2*i;}
+u32 g_CreateCompatibleDC(u16 ss,u16 ap){u16 src=AW(0);int i;if(src&&!dc_get(src)&&di(src)<0)return 0;for(i=0;i<ND&&memory[i].used;i++);if(i==ND)return 0;memory_saved_count[i]=0;memory[i].wx=memory[i].wy=memory[i].vx=memory[i].vy=0;memory[i].used=1;memory[i].justify.count=0;memory[i].bkmode=2;memory[i].textalign=0;memory[i].rop2=13;memory[i].stretchmode=1;memory[i].pen=0x030e;memory[i].brush=0x0300;memory[i].font=0x031a;memory[i].palette=0x031e;memory[i].bitmap=DEFAULT_BITMAP;memory[i].bkcolor=0xffffffUL;return DBASE+2*i;}
 /* SkiFree's protected-mode scratch DDBs need a longer axis. Real-mode
  * defaults retain the small atlas limit; the compact WEP profile can
  * already use taller bitmaps. All profiles share the byte/bank cap. */
@@ -274,6 +274,10 @@ u32 bitmap_moveto(u16 h,i16 x,i16 y)
  int m=di(h);u32 old;if(m<0)return 0;
  old=(u16)memory[m].curx|((u32)(u16)memory[m].cury<<16);
  memory[m].curx=x;memory[m].cury=y;return old;
+}
+u32 bitmap_currentpos(u16 h)
+{
+ int m=di(h);return m<0?0:(u16)memory[m].curx|((u32)(u16)memory[m].cury<<16);
 }
 int bitmap_lineto(u16 h,i16 x,i16 y,u32 color,u16 style,u16 width,int nullpen)
 {
@@ -1264,9 +1268,14 @@ u16 bitmap_textmode(u16 h,u16 value,int align)
  else{if(value!=1&&value!=2)return 0;old=memory[m].bkmode;memory[m].bkmode=value;}
  return old;
 }
+struct text_justify *bitmap_justify_state(u16 h)
+{
+ int m=di(h);return m<0?0:&memory[m].justify;
+}
 int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
 {
- struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,width=0,cw;
+ struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,cw,gap;
+ long width=0,basewidth=0;struct text_justify phase;
  u16 a;u8 fg,bg,c;long px,py,drawx,tx,ty;static int checked,compatible;
  if(m<0||(bb=bi(memory[m].bitmap))<0||n<0||n>128||(u32)off+n>65536UL)return 0;
  if(!checked){
@@ -1279,7 +1288,12 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
  }
  if(!compatible)return 0;
  d=&memory[m];b=&BITMAP(bb);a=d->textalign;
- for(k=0;k<n;k++){c=rd8(seg,off+k);width+=rasterfont_width(c);}
+ phase=d->justify;
+ for(k=0;k<n;k++){
+  c=rd8(seg,off+k);basewidth+=rasterfont_width(c);
+  if(c==' '&&phase.count)width+=text_justify_step(&phase);
+ }
+ width+=basewidth;
  if(a&1){x=d->curx;y=d->cury;}
  tx=x;ty=y;
  if((a&6)==6)tx-=width/2;else if(a&2)tx-=width;
@@ -1290,7 +1304,10 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
  if(n&&!bitmap_writable(b))return 0;
  fg=bitmap_nearest(b,d->textcolor);bg=bitmap_nearest(b,d->bkcolor);drawx=x;
  for(k=0;k<n;k++){
-  c=rd8(seg,off+k);if(c<32)c=32;cw=rasterfont_width(c);
+  c=rd8(seg,off+k);
+  gap=c==' '&&d->justify.count?text_justify_step(&d->justify):0;
+  if(c<32)c=32;
+  cw=rasterfont_width(c);
   for(row=0;row<13;row++){
    u16 bits=rasterfont_row(c,row);py=(long)y+row;
    if(py<0||py>=b->h)continue;
@@ -1298,9 +1315,19 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
     int ink=(bits&(0x8000u>>col))!=0;px=drawx+col;
     if(px>=0&&px<b->w&&(ink||d->bkmode==2))bitmap_put(b,(int)px,(int)py,ink?fg:bg);
    }
+   if(gap>0&&d->bkmode==2){
+    long left=drawx+cw,right=left+gap;
+    if(left<0)left=0;
+    if(right>b->w)right=b->w;
+    for(;left<right;left++)bitmap_put(b,(int)left,(int)py,bg);
+   }
   }
-  drawx+=cw;
+  drawx+=(long)cw+gap;
  }
- if(a&1)d->curx=(i16)((a&2)?(long)d->curx-width:(long)d->curx+width);
+ if(a&1){
+  width=basewidth;phase=d->justify;
+  if(phase.count)for(k=0;k<n;k++)if(rd8(seg,off+k)==' ')width+=text_justify_step(&phase);
+  d->curx=(i16)((a&2)?(long)d->curx-width:(long)d->curx+width);
+ }
  return 1;
 }

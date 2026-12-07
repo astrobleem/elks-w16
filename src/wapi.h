@@ -3,6 +3,7 @@
 #define WAPI_H
 #include "nano-X.h"
 #include "w16.h"
+#include "textjustify.h"
 
 /* Win16 message numbers used here */
 #define WM_CREATE        0x0001
@@ -171,6 +172,7 @@ struct dc {
     i16 wx,wy,vx,vy,wex,wey,vex,vey;
     int  curx, cury;
     i16 brushx, brushy;
+    struct text_justify justify;
 #if W16_RM_CLIP
     struct dcclip *clip;
 #endif
@@ -310,6 +312,7 @@ void      paint_done(struct wnd *w);
 void registered_reset(void);
 void bitmap_shutdown(void);
 u32 bitmap_moveto(u16 h,i16 x,i16 y);
+u32 bitmap_currentpos(u16 h);
 int bitmap_lineto(u16 h,i16 x,i16 y,u32 color,u16 style,u16 width,int nullpen);
 int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int np,u32 brush,u16 bs,int nb);
 u16 bitmap_object(u16 h,u16 type,u16 object);
@@ -318,6 +321,7 @@ int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style
 u16 bitmap_savedc(u16 h);
 u16 bitmap_restoredc(u16 h,i16 level);
 u16 bitmap_rop2(u16 h,u16 mode);
+struct text_justify *bitmap_justify_state(u16 h);
 u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off);
 int bitmap_brushorg(u16 dc,i16 x,i16 y,u32 *old);
 u32 bitmap_getpixel(u16 dc,i16 x,i16 y);
