@@ -45,7 +45,7 @@ typedef unsigned GR_CURSOR_ID, GR_WINDOW_ID;
 static struct {u16 dgroup;} app_module={1},*w16_mod=&app_module;
 static u8 icon_resource[744];static u16 icon_resource_len;
 static int icon_missing;
-static u16 args[4];
+static u16 args[9];
 #define AW(n) args[(n)/2]
 static u8 guest_resource[4096];static u16 guest_length,guest_locks;
 static u32 global_size(u16 h){return h==0xf000?guest_length:0;}
@@ -65,6 +65,12 @@ static int global_shared_image(u16 h,int take){int i=image_slot(h);if(i<0)return
 static u8 *image_snapshot(u16 h,u16 *len){u8*p;int i=image_slot(h);if(i>=0){*len=image_test[i].len;p=malloc(*len);memcpy(p,image_test[i].data,*len);return p;}if(!native_cursor_image||h!=0xf000)return NULL;*len=176;p=malloc(*len);memcpy(p,icon_resource,*len);return p;}
 static u16 rd16(u16 seg,u16 off){u8 p[2];fcopy_in(p,seg,off,2);return p[0]|((u16)p[1]<<8);}
 static int destroyed_cursors;
+static u16 bound_cursor;
+static int cursor_class_uses(u16 h){return h==bound_cursor;}
+u32 u_DestroyCursor(u16 s,u16 a){(void)s;(void)a;return image_destroy(AW(0));}
+static GR_BITMAP cursor_bits, cursor_mask;
+static int cursor_hotx,cursor_hoty;
+
 static void GrDestroyCursor(unsigned id){assert(id);destroyed_cursors++;}
 static struct { int used, ctl; unsigned frame, client; } wins[MAXWIN];
 static int new_calls, fail_new, short_data, missing, resource_reads, group_reads,bad_hot,bad_header,odd_height;
@@ -97,7 +103,7 @@ static u8 *res_load(u16 type,const char *name,u16 id,u16 *len) {
 }
 static unsigned GrNewCursor(int w,int h,int hx,int hy,unsigned fg,unsigned bg,
                             const GR_BITMAP *f,const GR_BITMAP *b) {
-    (void)hx;(void)hy;(void)fg;(void)bg;(void)f;(void)b;
+    (void)fg;(void)bg;cursor_hotx=hx;cursor_hoty=hy;cursor_bits=f[0];cursor_mask=b[0];
     assert((w==16&&h==16)||(w==1&&h==1)); new_calls++;
     return fail_new ? 0 : 100+new_calls;
 }
@@ -281,6 +287,29 @@ int main(void) {
      /* Do not silently turn unsupported XOR-only native cursor pixels black. */
      icon_resource[48+15*4]=0x80;icon_resource[112+15*4]=0x80;
      assert(!cursor_drag_start(&state,0xf000)&&!guest_locks);native_cursor_image=0;
+    }
+    {u16 owned;int before,freed=destroyed_cursors;
+     reset();cur_show=0;cur_hcur=0;cur_shown=(GR_CURSOR_ID)-1;
+     guest_length=256;memset(guest_resource,0xff,128);memset(guest_resource+128,0,128);
+     guest_resource[0]=0x77;guest_resource[128]=0x80; /* opaque white x0, opaque black x4 */
+     args[0]=128;args[1]=2;args[2]=0;args[3]=2;args[4]=args[5]=32;
+     args[6]=5;args[7]=7;args[8]=1;before=new_calls;
+     owned=u_CreateCursor(0,0);assert(owned&&new_calls==before+1);
+     assert(cursor_bits==0x8000&&cursor_mask==0xa000&&cursor_hotx==3&&cursor_hoty==2);
+     args[0]=owned;u_SetCursor(0,0);assert(!u_DestroyCursorHandle(0,0)); /* selected */
+     args[0]=0;assert(u_SetCursor(0,0)==owned);
+     args[0]=owned;bound_cursor=owned;assert(!u_DestroyCursorHandle(0,0));
+     bound_cursor=0;assert(u_DestroyCursorHandle(0,0)&&destroyed_cursors==freed+1);
+     assert(!u_DestroyCursorHandle(0,0)); /* released */
+     args[0]=128;guest_resource[128]=0xc0;before=new_calls;
+     assert(!u_CreateCursor(0,0)&&new_calls==before); /* a true inverting pixel */
+     guest_resource[128]=0x80;args[2]=0xfffd;assert(!u_CreateCursor(0,0)&&new_calls==before);
+     args[2]=0;args[7]=32;assert(!u_CreateCursor(0,0)&&new_calls==before);
+     args[7]=7;args[8]=2;assert(!u_CreateCursor(0,0)&&new_calls==before);
+     args[8]=1;assert(!u_CreateCursor(0,0xffef)&&new_calls==before);
+     fail_new=1;assert(!u_CreateCursor(0,0));fail_new=0;
+     assert(u_CreateCursor(0,0)==owned); /* server allocation failure did not leak a slot */
+     args[0]=owned;assert(u_DestroyCursorHandle(0,0));
     }
     puts("Shared icon/cursor DIB decoding, masked drawing, cursor reuse and failure checks passed");
     return 0;

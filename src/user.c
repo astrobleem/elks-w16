@@ -1173,6 +1173,13 @@ static int find_class(u16 off, u16 seg)
 
 /* SetClassWord(hWnd, GCW_HCURSOR, hCursor): all instances of this
  * registered class share the association. System controls have no entry. */
+int cursor_class_uses(u16 h)
+{
+    int i;
+    for(i=0;i<MAXCLASS;i++)if(classes[i].used && classes[i].hcursor==h)return 1;
+    return 0;
+}
+
 u32 u_SetClassWord(u16 ss,u16 ap)
 {
     struct wnd *w;struct wclass *c;u16 old,h;int i;

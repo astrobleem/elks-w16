@@ -59,7 +59,7 @@ u32 u_ValidateRect(u16, u16);
 u32 u_DispatchMessage(u16, u16), u_UpdateWindow(u16, u16), u_InvalidateRect(u16, u16), u_LoadCursor(u16, u16);
 u32 u_DrawIcon(u16,u16),u_CopyIcon(u16,u16),u_DestroyIcon(u16,u16);
 u32 u_GetIconId(u16,u16),u_LoadIconHandler(u16,u16);
-u32 u_CreateCursorIconIndirect(u16,u16),u_DumpIcon(u16,u16),u_DestroyCursor(u16,u16);
+u32 u_CreateCursor(u16,u16),u_CreateCursorIconIndirect(u16,u16),u_DumpIcon(u16,u16),u_DestroyCursorHandle(u16,u16);
 u32 u_LoadIcon(u16, u16), u_wsprintf(u16, u16);
 u32 u_LoadBitmap(u16,u16), g_CreateCompatibleDC(u16,u16), g_BitBlt(u16,u16);
 u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
@@ -526,8 +526,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 267, W16_RO_STRING("ShowScrollBar"), 6, 0, H(u_ShowScrollBar) },
     { K, 138, W16_RO_STRING("GetHeapSpaces"), 2, 0, H(k_GetHeapSpaces) },
     { K, 168, W16_RO_STRING("DirectResAlloc"), 6, 0, H(k_DirectResAlloc) },
+    { U, 406, W16_RO_STRING("CreateCursor"), 18, 0, H(u_CreateCursor) },
     { U, 408, W16_RO_STRING("CreateCursorIconIndirect"), 14, 0, H(u_CreateCursorIconIndirect) },
-    { U, 458, W16_RO_STRING("DestroyCursor"), 2, 0, H(u_DestroyCursor) },
+    { U, 458, W16_RO_STRING("DestroyCursor"), 2, 0, H(u_DestroyCursorHandle) },
     { U, 459, W16_RO_STRING("DumpIcon"), 16, 0, H(u_DumpIcon) },
     { U, 456, W16_RO_STRING("LoadIconHandler"), 4, 0, H(u_LoadIconHandler) },
     { U, 455, W16_RO_STRING("GetIconId"), 6, 0, H(u_GetIconId) },

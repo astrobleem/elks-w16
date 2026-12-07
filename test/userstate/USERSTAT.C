@@ -84,6 +84,21 @@ close:
     return result;
 }
 
+static int cursor_state(HINSTANCE instance)
+{
+    BYTE and_bits[128], xor_bits[128];
+    HCURSOR cur, previous;
+    int i;
+    for(i=0;i<128;i++){and_bits[i]=0xff;xor_bits[i]=0;}
+    if(CreateCursor(instance,32,0,32,32,and_bits,xor_bits))return 26;
+    cur=CreateCursor(instance,0,0,32,32,and_bits,xor_bits);
+    if(!cur)return 27;
+    previous=SetCursor(cur);
+    if(DestroyCursor(cur))return 28;
+    if(SetCursor(previous)!=cur || !DestroyCursor(cur) || DestroyCursor(cur))return 29;
+    return 0;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -113,6 +128,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
                        8, 8, 100, 60, parent, (HMENU)100, instance, NULL);
     result=child?window_state(parent,child):2;
     if (!result) result=clipboard_state(parent);
+    if (!result) result=cursor_state(instance);
     if (!result && check_click) {
         UINT timer=SetTimer(parent,1,6000,NULL);
         if (!timer) result=22;

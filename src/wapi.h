@@ -216,6 +216,7 @@ u16       message_box(const char *text, const char *caption, u16 type);
 u16       user_key_mods(void);        /* MWKMOD_* at the latest key event */
 
 /* cursors and accelerators (cursor.c) */
+int       cursor_class_uses(u16 h);
 void      cursor_class(GR_WINDOW_ID frame,GR_WINDOW_ID client,u16 h);
 void      cursor_attach(GR_WINDOW_ID frame, GR_WINDOW_ID client);
 void      pointer_event(GR_EVENT *ev);
