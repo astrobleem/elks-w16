@@ -2867,6 +2867,46 @@ static long dbx_num, dbx_den, dby_num, dby_den;
 #define DX(v) ((int)((long)(v) * dbx_num / dbx_den))
 #define DY(v) ((int)((long)(v) * dby_num / dby_den))
 
+/* The same measured base used by the dialog builder; high-resolution
+ * system dialogs use the Windows 3.0 VGA sizing profile. */
+static u16 dialog_alphabet_width(void)
+{
+    GR_SIZE w,h,b;
+    gdi_text_size("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",52,&w,&h,&b);
+    return w>0?(u16)w:52;
+}
+
+u32 u_GetDialogBaseUnits(u16 ss,u16 ap)
+{
+    u16 x,y;
+    (void)ss;(void)ap;
+    if(scr_w>=640 && scr_h>=480){x=8;y=16;}
+    else {x=(dialog_alphabet_width()+26u)/52u;y=font_h;}
+    return x|((u32)y<<16);
+}
+
+/* Win16 declares MapDialogRect as void. Convert four signed coordinates
+ * using the scale of this dialog (including any fit-to-screen shrink).
+ * Windows 3.0 adds half the denominator even for negative coordinates. */
+u32 u_MapDialogRect(u16 ss,u16 ap)
+{
+    struct wnd *d;
+    u16 seg,off,i;
+    i16 converted[4];
+    if(ap>0xfffau)return 0;
+    off=AW(0);seg=AW(2);d=win_get(AW(4));
+    if(!d || !d->isdialog || !d->dlg_xden || !d->dlg_yden || !valid_coords(seg,off,8))return 0;
+    for(i=0;i<4;i++){
+        u16 num=(i&1)?d->dlg_ynum:d->dlg_xnum;
+        u16 den=(i&1)?d->dlg_yden:d->dlg_xden;
+        long val=((long)(i16)rd16(seg,off+2*i)*num+den/2)/den;
+        if(val<-32768L||val>32767L)return 0;
+        converted[i]=(i16)val;
+    }
+    for(i=0;i<4;i++)wr16(seg,off+2*i,(u16)converted[i]);
+    return 0;
+}
+
 /* GROUP_ICON -> the image best suited to a 16-colour screen: 32x32 at 4 bits, then 1 bit */
 static u8 *load_icon(const char *name,u16 id,u16 *len,u16 *image_id)
 {
@@ -3484,7 +3524,6 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
-    GR_SIZE tw, th, tb;
     u32 r;
 
     if(!dialog_slots_available(tmpl->nitems)){
@@ -3494,8 +3533,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     /* Use Windows 3.0 VGA system-font base units for standard resource
        dialogs. The substitute Nano-X font still draws the text, but its
        narrower metrics would clip classic controls sized in pixels. */
-    gdi_text_size("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 52, &tw, &th, &tb);
-    dbx_num = tw; dbx_den = 52 * 4; dby_num = font_h; dby_den = 8;
+    dbx_num = dialog_alphabet_width(); dbx_den = 52 * 4; dby_num = font_h; dby_den = 8;
     if (pixels)
         dbx_num = dbx_den = dby_num = dby_den = 1;
     else if (scr_w >= 640 && scr_h >= 480 && !(tmpl->style & 0x40))
@@ -3516,6 +3554,10 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     if (!d) goto fail_template;
     d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
     d->isdialog = modeless ? 2 : 1;
+    d->dlg_xnum=(u16)dbx_num;
+    d->dlg_xden=(u16)dbx_den;
+    d->dlg_ynum=(u16)dby_num;
+    d->dlg_yden=(u16)dby_den;
     d->style = tmpl->style | ((tmpl->style & DS_MODALFRAME) ? WS_THICKFRAME : 0);
     d->hinst = hinst ? hinst : w16_mod->dgroup;
     d->procoff = procoff; d->procseg = procseg;

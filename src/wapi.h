@@ -141,6 +141,7 @@ struct wnd {
     u16  parent;                /* controls: the dialog */
     u8   ctl, pressed, isdialog, ended, checked;  /* isdialog: 1 modal, 2 modeless */
     u16  id, result, defid;
+    u16  dlg_xnum, dlg_xden, dlg_ynum, dlg_yden; /* resource-to-pixel scale */
     u8 edit_cursor, edit_anchor, edit_limit;
     u8  *extra;                 /* zeroed class cbWndExtra bytes */
     u8  *icon;                  /* SS_ICON: DIB of the chosen icon image (malloc) */

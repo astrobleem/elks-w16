@@ -112,6 +112,41 @@ static int test_modeless(HINSTANCE inst, DLGPROC proc)
     return 0;
 }
 
+static int test_dialog_map(HINSTANCE inst, DLGPROC proc)
+{
+    HWND first, fit;
+    RECT r, r2, client, small;
+    DWORD units;
+    int rc=0;
+    units=GetDialogBaseUnits();
+    if(!LOWORD(units)||!HIWORD(units))return 30;
+    first=CreateDialog(inst,"ModelDlg",NULL,proc);
+    if(!first)return 31;
+    SetRect(&r,0,-8,108,52);
+    MapDialogRect(first,&r);
+    GetClientRect(first,&client);
+    if(r.left!=0 || r.top!=1-(int)HIWORD(units) ||
+       r.right<client.right || r.right>client.right+1 ||
+       r.bottom<client.bottom || r.bottom>client.bottom+1){rc=32;goto done;}
+
+    fit=CreateDialog(inst,"FitDlg",first,proc);
+    if(!fit){rc=33;goto done;}
+    SetRect(&small,0,-8,108,52);
+    MapDialogRect(fit,&small);
+    if(small.right>=r.right || small.bottom>=r.bottom){rc=34;goto done;}
+
+    SetRect(&r2,0,-8,108,52);
+    MapDialogRect(first,&r2);
+    if(r.left!=r2.left || r.top!=r2.top || r.right!=r2.right || r.bottom!=r2.bottom){rc=35;goto done;}
+    SetRect(&r2,-4,-8,4,8);
+    MapDialogRect(GetDlgItem(first,ID_EDIT),&r2);
+    if(r2.left!=-4 || r2.top!=-8 || r2.right!=4 || r2.bottom!=8)
+        rc=36;
+done:
+    DestroyWindow(first); /* also destroys its fitted, owned dialog */
+    return rc;
+}
+
 int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, int nCmdShow)
 {
     FARPROC lpfn;
@@ -122,9 +157,9 @@ int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, in
     (void)nCmdShow;
     if (hPrevInstance)
         return 0;
-    if (lpszCmdLine && (*lpszCmdLine == 'M' || *lpszCmdLine == 'm')) {
+    if (lpszCmdLine && (*lpszCmdLine == 'M' || *lpszCmdLine == 'm' || *lpszCmdLine == 'F')) {
         lpfn = MakeProcInstance((FARPROC)ModelDlgProc, hInstance);
-        r = test_modeless(hInstance, (DLGPROC)lpfn);
+        r = *lpszCmdLine == 'F' ? test_dialog_map(hInstance, (DLGPROC)lpfn) : test_modeless(hInstance, (DLGPROC)lpfn);
         FreeProcInstance(lpfn);
         return r;
     }
