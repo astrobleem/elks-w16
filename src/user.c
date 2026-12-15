@@ -3081,6 +3081,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
     GR_SIZE tw, th, tb;
     int textw, lines, nb, bw = 44, bh = font_h + 8, gap = 8, W, H, bx, iw, ih = 28, tx, th2;
     int maxw;
+    u16 default_index = (type >> 8) & 3;
     struct dlg_tmpl *tmpl;
     if (kind > 5)
         kind = 0;
@@ -3092,6 +3093,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
     tx = gap + (icon ? iw + gap : 0);
     maxw = scr_w - 32 - (tx - gap);
     nb = nbtn[kind];
+    if (default_index >= nb) default_index = 0;
     tmpl = dlg_alloc(1 + nb + !!icon);
     if (!tmpl) return 0;
     strncpy(tmpl->caption, caption, sizeof(tmpl->caption) - 1);
@@ -3118,7 +3120,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
     for (k = 0; k < nb; k++) {
         struct dlg_item *it = &tmpl->item[1 + k];
         it->cls = 0x80;
-        it->style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == 0 ? 1 : 0);   /* first is BS_DEFPUSHBUTTON */
+        it->style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | (k == default_index); /* BS_DEFPUSHBUTTON */
         it->x = bx + k * (bw + gap); it->y = H - gap - bh; it->cx = bw; it->cy = bh;
         it->id = btn[kind][k];
         strcpy(it->text, bname[it->id]);
@@ -3222,8 +3224,10 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
             break;
         if (!hfocus && (it->style & WS_TABSTOP))
             hfocus = w->hwnd;
-        if (w->ctl == CTL_BUTTON && (it->style & 0xF) == 1)
+        if (w->ctl == CTL_BUTTON && (it->style & 0xF) == 1) {
             d->defid = it->id;
+            if (pixels) hfocus = w->hwnd;
+        }
     }
     if(k!=tmpl->nitems){
         GrDestroyWindow(d->frame);free_controls(d->hwnd);d->used=0;
@@ -3236,7 +3240,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     free(tmpl);  /* no template is live when WM_INITDIALOG can open a nested dialog */
 
     r = win_send(d, WM_INITDIALOG, hfocus, 0);
-    if(r && hfocus) focus_hwnd=hfocus;
+    if((pixels || r) && hfocus) focus_hwnd=hfocus;
     prev_owner = modal_owner; modal_owner = owner;
     prev_modal = modal_hwnd;
     modal_hwnd = d->hwnd;
@@ -3273,10 +3277,14 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
                 /* fall through */
             case WM_KEYDOWN:                    /* the dialog manager's keyboard interface */
                 if(m.wp==9){
+                    struct wnd *old = win_get(focus_hwnd);
                     u16 start=focus_hwnd?((focus_hwnd-HWND_BASE)/4):0,j;
                     for(j=1;j<=MAXWIN;j++){struct wnd *c=&wins[(start+((key_mods&MWKMOD_SHIFT)?MAXWIN-j:j))%MAXWIN];
                         if(c->used&&c->parent==d->hwnd&&c->visible&&(c->style&WS_TABSTOP)&&!(c->style&WS_DISABLED)){
-                            focus_hwnd=c->hwnd;GrSetFocus(c->frame);paint_control(c);break;}}
+                            focus_hwnd=c->hwnd;GrSetFocus(c->frame);
+                            if (pixels && old && old != c && old->parent == d->hwnd)
+                                paint_control(old);
+                            paint_control(c);break;}}
                     break;
                 }
                 {struct wnd *e=win_get(focus_hwnd);
@@ -3284,9 +3292,12 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
                  if(e&&e->parent==d->hwnd&&e->ctl==CTL_EDIT&&m.wp!=13&&m.wp!=27&&!(key_mods&MWKMOD_ALT)){
                     if(m.ch)window_message(e->hwnd,WM_CHAR,m.ch,0);else window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}}
 
-                if (m.wp == 0x0D)
-                    dlg_command(d, d->defid);
-                else if (m.wp == 0x1B)
+                if (m.wp == 0x0D) {
+                    struct wnd *button = pixels ? win_get(focus_hwnd) : 0;
+                    dlg_command(d, button && button->parent == d->hwnd &&
+                        button->ctl == CTL_BUTTON && button->visible &&
+                        !(button->style & WS_DISABLED) ? button->id : d->defid);
+                } else if (m.wp == 0x1B)
                     dlg_command(d, IDCANCEL);
                 else if ((w = mnemonic_button(d, m.wp)) != 0) {  /* a button's underlined letter */
                     toggle_button(w);
