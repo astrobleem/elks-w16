@@ -24,12 +24,10 @@ static u16 argument;
 #undef AW
 #define AW(n) argument
 #define QSIZE 24
-#define GR_TIMEOUT_POLL 0
 static void translate_event(GR_EVENT *);
 static int GrGetFocus(void){return focus;}
 static int win_by_nx(int w,int *client){*client=1;return w;}
-static void GrGetNextEventTimeout(GR_EVENT *e,int timeout){
- assert(!timeout);
+static void GrCheckNextEvent(GR_EVENT *e){
  if(at<end)*e=stream[at++];else e->type=GR_EVENT_TYPE_NONE;
 }
 static u16 vk_from_key(u16 ch,u8 *ascii){*ascii=0;return ch;}

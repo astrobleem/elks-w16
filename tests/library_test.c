@@ -32,6 +32,12 @@ int main(int argc,char **argv)
     assert(ne_reserve_library_heap(&dll,65535)==W16_EUNSUPP);
     assert(!ne_check_imports(&dll));
     assert(!ne_open(&app,argv[2]));
+    assert(app.heap==32 && app.heap_start==80 && app.init_sp==80 && app.dgroup_size==112);
+    assert(ne_reserve_program_heap(&dll,8192)==W16_EUNSUPP);
+    assert(ne_reserve_program_heap(&app,31)==W16_EUNSUPP);
+    assert(ne_reserve_program_heap(&app,65535)==W16_EUNSUPP);
+    assert(!ne_reserve_program_heap(&app,8191));
+    assert(app.heap==32 && app.init_sp==80 && app.dgroup_size==8272);
     assert(ne_bind_library(&app,0,&dll)==W16_EIMPORT);
     assert(!ne_load(&dll));
     assert(ne_reserve_library_heap(&dll,8192)==W16_EUNSUPP);
@@ -46,6 +52,8 @@ int main(int argc,char **argv)
     app.seg[0].minalloc=18;
     assert(!ne_check_imports(&app));
     assert(!ne_load(&app));
+    assert(ne_reserve_program_heap(&app,8192)==W16_EUNSUPP);
+    assert(!rd8(app.dgroup,8271));
     assert(rd16(app.seg[0].sel,4)==0);
     assert(rd16(app.seg[0].sel,6)==dll.seg[0].sel);
     assert(rd16(app.seg[0].sel,10)==0);

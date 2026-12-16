@@ -237,6 +237,7 @@ w16 mbtest.exe
 ```
 
 - `-p` keeps Nano-X alive between applications. Without it, the server exits when the client closes.
+- If a single real-mode application runs out of its declared local heap, try `w16 -H 8192 app.exe` to reserve at least 8 KiB before loading. This does not move memory, change the EXE, or bypass missing APIs.
 - Run **one Win16 application at a time**.
 - HELLO16 closes with Esc or Q; its exit code is the number of keys typed.
 - DLGTEST returns 1 for OK/Enter and 2 for Cancel/Esc. Those are application results, not loader errors.
@@ -279,7 +280,7 @@ Use a patched ELKS tree for the keyboard and headless-kernel checks. With `MWDIR
 ## If something fails
 
 - **`ia16-elf-gcc` not found:** build the ELKS toolchain and source its `env.sh` from Bash. Check that `$TOPDIR/cross/bin` is on `PATH`.
-- **Missing `libnano-X-medium.a`:** apply all three display patches and run `scripts/build-nanox.sh` before building `w16`.
+- **Missing `libnano-X-medium.a` or undefined `GrCheckNextEvent`:** rebuild the matching Nano-X archive with the applicable script above before building `w16`. The compact client needs the synchronous event reader; an older archive does not supply it.
 - **Patch failure:** confirm the correct ELKS branch or Microwindows revision and check whether the patch is already applied. Do not blindly reapply it or accept partial hunks.
 - **No colour display or refused framebuffer:** check the target kernel, memory layout and video reservation. The Tandy boot option and PCjr build selection are different mechanisms.
 - **Alt shortcuts missing:** rebuild both the patched ELKS kernel and the patched Nano-X server.

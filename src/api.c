@@ -36,7 +36,7 @@ u32 k_GlobalAlloc(u16,u16), k_GlobalFree(u16,u16), k_GlobalReAlloc(u16,u16), k_G
 u32 k_GetTempDrive(u16,u16),k_GetTempFileName(u16,u16);
 u32 k_OpenFile(u16,u16),k_lclose(u16,u16),k_lread(u16,u16),k_lcreat(u16,u16),k_llseek(u16,u16),k_lopen(u16,u16),k_lwrite(u16,u16);
 u32 k_LocalInit(u16,u16),k_LocalReAlloc(u16,u16);
-u32 k_GetFreeSpace(u16,u16);
+u32 k_GetFreeSpace(u16,u16), k_GlobalCompact(u16,u16);
 u32 k_GlobalNotify(u16,u16), k_GlobalLRUNewest(u16,u16);
 u32 u_SetDlgItemInt(u16,u16), u_GetDlgItemInt(u16,u16), sh_ShellAbout(u16,u16);
 u32 g_CreateDIBitmap(u16,u16),g_SetDIBitsToDevice(u16,u16);
@@ -76,6 +76,10 @@ u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
+u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
+u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
+u32 u_GetClassName(u16,u16);
+u32 u_GetMessagePos(u16,u16),u_GetMessageTime(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
@@ -285,6 +289,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  53, W16_RO_STRING("DestroyWindow"),     2, 0, H(u_DestroyWindow) },
     { U,  37, W16_RO_STRING("SetWindowText"),     6, 0, H(u_SetWindowText) },
     { U,  57, W16_RO_STRING("RegisterClass"),     4, 0, H(u_RegisterClass) },
+    { U,  58, W16_RO_STRING("GetClassName"),      8, 0, H(u_GetClassName) },
     { U,  69, W16_RO_STRING("SetCursor"),         2, 0, H(u_SetCursor) },
     { U, 16, W16_RO_STRING("ClipCursor"), 4, 0, H(u_ClipCursor) },
     { U, 17, W16_RO_STRING("GetCursorPos"), 4, 0, H(u_GetCursorPos) },
@@ -301,6 +306,10 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  87, W16_RO_STRING("DialogBox"),        12, 0, H(u_DialogBox) },
     { U,  88, W16_RO_STRING("EndDialog"),         4, 0, H(u_EndDialog) },
     { U, 101, W16_RO_STRING("SendDlgItemMessage"), 12, 0, H(u_SendDlgItemMessage) },
+    { U, 103, W16_RO_STRING("MapDialogRect"),     6, 0, H(u_MapDialogRect) },
+    { U, 243, W16_RO_STRING("GetDialogBaseUnits"),0, 0, H(u_GetDialogBaseUnits) },
+    { U,  89, W16_RO_STRING("CreateDialog"),     12, 0, H(u_CreateDialog) },
+    { U,  90, W16_RO_STRING("IsDialogMessage"),   6, 0, H(u_IsDialogMessage) },
     { U,  91, W16_RO_STRING("GetDlgItem"),        4, 0, H(u_GetDlgItem) },
     { U,  92, W16_RO_STRING("SetDlgItemText"),    8, 0, H(u_SetDlgItemText) },
     { U, 107, W16_RO_STRING("DefWindowProc"),    10, 0, H(u_DefWindowProc) },
@@ -423,6 +432,7 @@ const struct api W16_RO_FAR api_table[] = {
     { K,  95, W16_RO_STRING("LoadLibrary"), 4, 0, H(k_LoadLibrary) },
     { K,  96, W16_RO_STRING("FreeLibrary"), 2, 0, H(k_FreeLibrary) },
 
+    { K,  25, W16_RO_STRING("GlobalCompact"), 4, 0, H(k_GlobalCompact) },
     { K, 169, W16_RO_STRING("GetFreeSpace"), 2, 0, H(k_GetFreeSpace) },
     { P,   2, W16_RO_STRING("VCREATEBITMAP"), 0, API_MISSING, 0 },
     { P,   3, W16_RO_STRING("GETVCACHEDC"), 0, API_MISSING, 0 },
@@ -451,7 +461,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 100, W16_RO_STRING("DlgDirList"), 12, 0, H(u_DlgDirList) },
     { U, 104, W16_RO_STRING("MESSAGEBEEP"), 0, API_MISSING, 0 },
     { U, 111, W16_RO_STRING("SendMessage"), 10, 0, H(u_SendMessage) },
-    { U, 119, W16_RO_STRING("GETMESSAGEPOS"), 0, API_MISSING, 0 },
+    { U, 119, W16_RO_STRING("GetMessagePos"), 0, 0, H(u_GetMessagePos) },
+    { U, 120, W16_RO_STRING("GetMessageTime"), 0, 0, H(u_GetMessageTime) },
     { U, 130, W16_RO_STRING("SetClassWord"), 6, 0, H(u_SetClassWord) },
     { U, 133, W16_RO_STRING("GetWindowWord"), 4, 0, H(u_GetWindowWord) },
     { U, 134, W16_RO_STRING("SetWindowWord"), 6, 0, H(u_SetWindowWord) },

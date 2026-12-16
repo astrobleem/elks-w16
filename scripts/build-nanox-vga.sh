@@ -63,13 +63,13 @@ if test "${W16_PRIVATE_SOCKET:-0}" = 1; then
 fi
 # Normalize already-applied extensions in reverse dependency order, then verify
 # and apply all forward. Partial/conflicting patch sets fail rather than guessing.
-for name in nanox-childclip.patch nanox-capturepixels.patch nanox-screenand.patch nanox-readpixel.patch; do
+for name in nanox-checkevent.patch nanox-childclip.patch nanox-capturepixels.patch nanox-screenand.patch nanox-readpixel.patch; do
     patchfile="$ROOT/patches/$name"
     if patch --force --reverse --dry-run -d "$WORK" -p1 < "$patchfile" >/dev/null 2>&1; then
         patch --force --reverse -d "$WORK" -p1 < "$patchfile"
     fi
 done
-for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patch nanox-childclip.patch; do
+for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patch nanox-childclip.patch nanox-checkevent.patch; do
     patchfile="$ROOT/patches/$name"
     if ! patch --batch --forward --dry-run -d "$WORK" -p1 < "$patchfile" >/dev/null 2>&1; then
         printf 'Cannot apply or verify %s; refusing an incompatible checkout\n' "$name" >&2
@@ -85,6 +85,12 @@ if test "${NANOX_VGA_WORDMASK:-0}" = 1 && test "$SCREEN_TANDY" = n; then
 fi
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
 ROOT="$ROOT" MWDIR="$WORK" ELKS_KBD="${ELKS_KBD:-tty}" sh "$ROOT/scripts/elks-keyboard.sh"
+if test "$SCREEN_TANDY" = n && test "${ELKS_KBD:-tty}" = scancode; then
+    patchfile="$ROOT/patches/nanox-vga-raw-lock.patch"
+    if ! patch --fuzz=0 --force --reverse --dry-run -d "$WORK" -p1 < "$patchfile" >/dev/null 2>&1; then
+        patch --fuzz=0 --batch --forward -d "$WORK" -p1 < "$patchfile"
+    fi
+fi
 if test "${W16_OPTIONAL_COM1:-0}" = 1; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-ept-com1-optional.patch"
 fi

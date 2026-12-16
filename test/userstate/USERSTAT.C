@@ -1,9 +1,9 @@
 /* Win16 integration test: exercise real USER imports, not the host mocks.
- * A zero WinMain exit code means success; 1..23 name the failed check. */
+ * A zero WinMain exit code means success; nonzero names the failed check. */
 #include <windows.h>
 
 static char classname[] = "W16StateTest";
-static int check_click, click_step;
+static int check_click, click_step, stress_click;
 static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
 
 LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -21,6 +21,16 @@ LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         GetKeyboardState(keys);
         if (!!(keys[VK_LBUTTON]&0x80)!=down ||
             !!(GetKeyState(VK_LBUTTON)&0x8000)!=down) { PostQuitMessage(24); return 0; }
+        if (stress_click) {
+            if ((!down && (click_step&1)==0) || (down && (click_step&1)!=0)) {
+                PostQuitMessage(23);
+                return 0;
+            }
+            InvalidateRect(h,NULL,TRUE);
+            UpdateWindow(h);
+            if (++click_step==48) PostQuitMessage(0);
+            return 0;
+        }
         if (click_step>=4 || m!=click_messages[click_step]) PostQuitMessage(23);
         else if (++click_step==4) PostQuitMessage(0);
         return 0;
@@ -30,6 +40,9 @@ LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 static int window_state(HWND parent, HWND child)
 {
+    char found[24];
+    if(GetClassName(child,found,sizeof(found))!=sizeof(classname)-1 ||
+       lstrcmp(found,classname))return 75;
     if (!IsChild(parent, child) || IsChild(child, parent) ||
         IsChild(parent, parent)) return 3;
     if (!IsWindowEnabled(child) || IsWindowEnabled(NULL)) return 4;
@@ -143,6 +156,173 @@ static int tab_state(HWND owner)
     return result;
 }
 
+static void message_wait(void)
+{
+    DWORD begin=GetTickCount();
+    while ((DWORD)(GetTickCount()-begin)<120UL) {}
+}
+
+static int message_matches(MSG *m,int code,int x,int y)
+{
+    return m->message==WM_USER+7 && m->wParam==code && m->pt.x==x && m->pt.y==y &&
+           GetMessagePos()==MAKELONG(x,y) && (DWORD)GetMessageTime()==m->time;
+}
+
+/* Opt-in because it deliberately posts WM_QUIT and moves the guest cursor. */
+static int message_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"Message snapshot",WS_OVERLAPPED,
+                           10,10,120,70,NULL,NULL,inst,NULL);
+    MSG m;
+    DWORD first,second;
+    int rc=0;
+    if(!hwnd)return 39;
+    if(GetMessageTime() || GetMessagePos()){rc=40;goto end;}
+
+    SetCursorPos(30,40);
+    message_wait();
+    if(!PostMessage(hwnd,WM_USER+7,1,0)){rc=41;goto end;}
+    message_wait();
+    SetCursorPos(70,30);
+    if(!PostMessage(hwnd,WM_USER+7,2,0)){rc=42;goto end;}
+    message_wait();
+    SetCursorPos(100,50);
+    if(!PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_NOREMOVE) ||
+       !message_matches(&m,1,30,40)){rc=43;goto end;}
+    first=m.time;
+    if(!PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_REMOVE) ||
+       !message_matches(&m,1,30,40) || m.time!=first){rc=44;goto end;}
+    if(!GetMessage(&m,hwnd,WM_USER+7,WM_USER+7) ||
+       !message_matches(&m,2,70,30)){rc=45;goto end;}
+    second=m.time;
+    if((DWORD)(second-first)<100 || (DWORD)(GetTickCount()-second)<100){rc=46;goto end;}
+    if(PeekMessage(&m,hwnd,WM_USER+7,WM_USER+7,PM_REMOVE) ||
+       (DWORD)GetMessageTime()!=second || GetMessagePos()!=MAKELONG(70,30)){rc=47;goto end;}
+    PostQuitMessage(7);
+    if(!PeekMessage(&m,NULL,0,0,PM_NOREMOVE) || m.message!=WM_QUIT ||
+       m.wParam!=7 || m.time!=second || GetMessagePos()!=MAKELONG(70,30)){rc=48;goto end;}
+    if(GetMessage(&m,NULL,0,0) || m.message!=WM_QUIT || m.wParam!=7 ||
+       m.time!=second || m.pt.x!=70 || m.pt.y!=30 ||
+       (DWORD)GetMessageTime()!=second || GetMessagePos()!=MAKELONG(70,30))rc=49;
+end:
+    DestroyWindow(hwnd);
+    return rc;
+}
+
+/* Timer delivery must continue without a Nano-X input event or repaint. */
+static int idle_timer_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"Idle timer",WS_OVERLAPPED,
+                           10,10,120,70,NULL,NULL,inst,NULL);
+    MSG m;
+    DWORD start,last,tm;
+    UINT timer;
+    int n=0,steps=0,rc=0;
+    if(!hwnd)return 51;
+    timer=SetTimer(hwnd,17,60,NULL);
+    if(!timer){DestroyWindow(hwnd);return 52;}
+    start=last=GetTickCount();
+    while(n<8 && steps++<100 && GetMessage(&m,NULL,0,0)){
+        if(m.hwnd==hwnd && m.message==WM_TIMER && m.wParam==timer){
+            tm=(DWORD)GetMessageTime();
+            if(tm!=m.time || (DWORD)(tm-last)<50 || (DWORD)(tm-last)>400){rc=53;break;}
+            last=tm;
+            ++n;
+        }
+    }
+    KillTimer(hwnd,timer);
+    DestroyWindow(hwnd);
+    return rc?rc:(n==8 && (DWORD)(last-start)>=440 ? 0 : 54);
+}
+
+static int global_capacity(void)
+{
+    HGLOBAL marker,probe,large[8],slots[48];
+    DWORD n,after;
+    LPSTR text;
+    int i=0,j=0,result=0;
+    marker=GlobalAlloc(GMEM_MOVEABLE,32);
+    if(!marker)return 55;
+    text=(LPSTR)GlobalLock(marker);
+    if(!text){GlobalFree(marker);return 56;}
+    text[0]=0x5a;
+    n=GlobalCompact(0);
+    if(!n || n>65520UL || (n&15) || text[0]!=0x5a){result=57;goto end;}
+    while(i<8 && n==65520UL){
+        large[i]=GlobalAlloc(GMEM_MOVEABLE,n);
+        if(!large[i]){result=58;goto end;}
+        ++i;
+        n=GlobalCompact(0x100000UL);
+        if(n>65520UL || (n&15)){result=59;goto end;}
+    }
+    if(!n){ /* It may be completely exhausted; let one block go. */
+        if(!i){result=60;goto end;}
+        GlobalFree(large[--i]);
+        n=GlobalCompact(0);
+    }
+    probe=GlobalAlloc(GMEM_MOVEABLE,n);
+    if(!probe){result=61;goto end;}
+    GlobalFree(probe);
+    if(n<65520UL){
+        probe=GlobalAlloc(GMEM_MOVEABLE,n+16);
+        if(probe){GlobalFree(probe);result=62;goto end;}
+    }
+    while(j<48 && (slots[j]=GlobalAlloc(GMEM_MOVEABLE,0))!=NULL)++j;
+    if(!j || GlobalCompact(0)!=0){result=63;goto end;}
+    GlobalFree(slots[--j]);
+    after=GlobalCompact(0);
+    if(after!=n || text[0]!=0x5a)result=64;
+end:
+    while(j)GlobalFree(slots[--j]);
+    while(i)GlobalFree(large[--i]);
+    GlobalUnlock(marker);
+    GlobalFree(marker);
+    return result;
+}
+
+static int raw_keyboard_state(HINSTANCE inst)
+{
+    HWND hwnd=CreateWindow(classname,"W16 raw keyboard",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+                           10,10,200,90,NULL,NULL,inst,NULL);
+    MSG m;
+    UINT timer;
+    int down=0,up=0,chars=0,rc=0;
+    if(!hwnd)return 65;
+    SetFocus(hwnd);
+    timer=SetTimer(hwnd,21,8000,NULL);
+    if(!timer){DestroyWindow(hwnd);return 66;}
+    while((down<2 || up<2 || chars<2) && GetMessage(&m,NULL,0,0)){
+        if(m.message==WM_TIMER){rc=67;break;}
+        if(m.message==WM_KEYDOWN && (m.wParam=='N'||m.wParam=='X')){
+            if(m.wParam!=(down==0?'N':'X') || !(GetKeyState(m.wParam)&0x8000)){
+                rc=68;break;
+            }
+            ++down;
+            TranslateMessage(&m);
+        }else if(m.message==WM_KEYUP && (m.wParam=='N'||m.wParam=='X')){
+            if(m.wParam!=(up==0?'N':'X') || (GetKeyState(m.wParam)&0x8000)){
+                rc=69;break;
+            }
+            ++up;
+        }else if(m.message==WM_CHAR){
+            if(m.wParam!=(chars==0?'n':'x')){rc=70;break;}
+            ++chars;
+        }else DispatchMessage(&m);
+    }
+    KillTimer(hwnd,timer);
+    DestroyWindow(hwnd);
+    return rc?rc:(down==2 && up==2 && chars==2 ? 0 : 71);
+}
+
+/* Requires w16 -H 8192. The EXE's linked minimum is only 1 KiB. */
+static int reserved_heap(void)
+{
+    HLOCAL h=LocalAlloc(LMEM_FIXED|LMEM_ZEROINIT,4096);
+    if(!h)return 73;
+    if(LocalSize(h)<4096 || LocalFree(h))return 74;
+    return 0;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -155,6 +335,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     GetKeyboardState(keys);
     if (keys['A'] || GetKeyState('A')) return 25;
     check_click=*line!=0;  /* optional mouse injection/interactive integration path */
+    stress_click=*line=='R';
     wc.style=check_click?CS_DBLCLKS:0; wc.lpfnWndProc=state_proc; wc.cbClsExtra=0; wc.cbWndExtra=0;
     wc.hInstance=instance; wc.hIcon=NULL; wc.hCursor=NULL;
     wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1); wc.lpszMenuName=NULL;
@@ -165,6 +346,11 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     SetDoubleClickTime(0);
     if (GetDoubleClickTime()!=500) return 21;
     if (!RegisterClass(&wc)) return 1;
+    if (*line=='M') return message_state(instance);
+    if (*line=='T') return idle_timer_state(instance);
+    if (*line=='G') return global_capacity();
+    if (*line=='K') return raw_keyboard_state(instance);
+    if (*line=='H') return reserved_heap();
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
@@ -176,11 +362,18 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (!result) result=tab_state(parent);
     if (!result) result=system_menu_state(parent,instance);
     if (!result && check_click) {
-        UINT timer=SetTimer(parent,1,6000,NULL);
+        UINT timer=SetTimer(parent,1,stress_click?20000UL:6000UL,NULL);
         if (!timer) result=22;
         else {
-            while (GetMessage(&msg,NULL,0,0)) DispatchMessage(&msg);
-            result=msg.wParam;
+            while (GetMessage(&msg,NULL,0,0)) {
+                if (msg.message>=WM_MOUSEMOVE && msg.message<=WM_MBUTTONDBLCLK &&
+                    ((DWORD)GetMessageTime()!=msg.time || GetMessagePos()!=MAKELONG(msg.pt.x,msg.pt.y))) {
+                    result=50;
+                    break;
+                }
+                DispatchMessage(&msg);
+            }
+            if (!result) result=msg.wParam;
             KillTimer(parent,timer);
         }
     }

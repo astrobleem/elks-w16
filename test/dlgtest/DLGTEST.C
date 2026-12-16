@@ -10,6 +10,7 @@
 #include "dlgtest.h"
 
 static char szInfo[80];
+static BOOL auto_modal;
 
 BOOL CALLBACK __export TestDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -17,6 +18,7 @@ BOOL CALLBACK __export TestDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lP
     switch (msg) {
     case WM_INITDIALOG:
         SetDlgItemText(hDlg, ID_INFO, szInfo);
+        if (auto_modal) PostMessage(hDlg, WM_COMMAND, IDOK, 0);
         return TRUE;
     case WM_COMMAND:
         if (wParam == IDOK || wParam == IDCANCEL) {
@@ -28,6 +30,134 @@ BOOL CALLBACK __export TestDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lP
     return FALSE;
 }
 
+static UINT commands, result, initializations, destroys, bad;
+static BOOL destroy_in_init;
+static HWND initial_edit;
+
+BOOL CALLBACK __export ModelDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_INITDIALOG:
+        ++initializations;
+        initial_edit = (HWND)wp;
+        if (destroy_in_init) {
+            DestroyWindow(dlg);
+            return FALSE;
+        }
+        SetDlgItemText(dlg, ID_EDIT, "init");
+        return TRUE;
+    case WM_COMMAND:
+        if (wp != IDOK && wp != IDCANCEL) return FALSE;
+        ++commands;
+        if (LOWORD(lp) != GetDlgItem(dlg, wp) || HIWORD(lp) != BN_CLICKED) bad = 2;
+        result = wp;
+        if (wp == IDOK) DestroyWindow(dlg);
+        return TRUE;
+    case WM_DESTROY:
+        ++destroys;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL test_msg(HWND dlg, HWND target, UINT msg, WPARAM wp, LPARAM lp)
+{
+    MSG m;
+    m.hwnd = target; m.message = msg; m.wParam = wp; m.lParam = lp;
+    m.time = 0; m.pt.x = m.pt.y = 0;
+    return IsDialogMessage(dlg, &m);
+}
+
+static int test_modeless(HINSTANCE inst, DLGPROC proc)
+{
+    HWND dlg, hidden, edit, ok, cancel;
+    MSG msg;
+    char buf[12];
+    if (CreateDialog(inst, "NotAResource", NULL, proc)) return 10;
+    dlg = CreateDialog(inst, "ModelDlg", NULL, proc);
+    if (!dlg || initializations != 1 || !IsWindowVisible(dlg)) return 11;
+    edit = GetDlgItem(dlg, ID_EDIT);
+    ok = GetDlgItem(dlg, IDOK);
+    cancel = GetDlgItem(dlg, IDCANCEL);
+    if (!edit || !ok || !cancel || edit != initial_edit || GetFocus() != edit) return 12;
+    hidden = CreateDialog(inst, "HiddenDlg", dlg, proc);
+    if (!hidden || !IsWindow(dlg) || !IsWindowEnabled(dlg) || IsWindowVisible(hidden)) return 13;
+    if (test_msg(hidden, GetDlgItem(hidden, ID_EDIT), WM_KEYDOWN, VK_TAB, 0)) return 14;
+    if (test_msg(dlg, hidden, WM_KEYDOWN, VK_TAB, 0) ||
+        test_msg(dlg, dlg, WM_QUIT, 0, 0) || IsDialogMessage(dlg, 0)) return 15;
+    EndDialog(dlg, IDCANCEL);
+    if (!IsWindow(dlg)) return 16;
+    if (!test_msg(dlg, edit, WM_CHAR, 'Z', 1) ||
+        GetDlgItemText(dlg, ID_EDIT, buf, sizeof(buf)) != 5 || buf[4] != 'Z') return 17;
+    if (!test_msg(dlg, edit, WM_KEYDOWN, VK_TAB, 0) || GetFocus() != ok) return 18;
+    if (!test_msg(dlg, dlg, WM_COMMAND, IDCANCEL, MAKELONG(cancel, BN_CLICKED)) ||
+        commands != 1 || result != IDCANCEL || bad) return 19;
+    if (!test_msg(dlg, ok, WM_KEYDOWN, VK_RETURN, 0) ||
+        commands != 2 || result != IDOK || bad) return 20;
+    if (IsWindow(dlg) || IsWindow(edit) || IsWindow(hidden) || destroys != 2) return 21;
+    destroy_in_init = TRUE;
+    if (CreateDialog(inst, "ModelDlg", NULL, proc) || initializations != 3 || destroys != 3) return 22;
+
+    destroy_in_init = FALSE;
+    dlg = CreateDialog(inst, "ModelDlg", NULL, proc);
+    if (!dlg || !PostMessage(dlg, WM_KEYDOWN, VK_ESCAPE, 1) ||
+        !PostMessage(dlg, WM_KEYDOWN, VK_RETURN, 1)) return 24;
+    while (IsWindow(dlg) && GetMessage(&msg, NULL, 0, 0)) {
+        if (!IsDialogMessage(dlg, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
+    }
+    if (IsWindow(dlg) || commands != 4 || result != IDOK || destroys != 4 || bad) return 25;
+    return 0;
+}
+
+static int test_dialog_map(HINSTANCE inst, DLGPROC proc)
+{
+    HWND first, fit;
+    RECT r, r2, client, small;
+    char name[10];
+    DWORD units;
+    int rc=0;
+    units=GetDialogBaseUnits();
+    if(!LOWORD(units)||!HIWORD(units))return 30;
+    first=CreateDialog(inst,"ModelDlg",NULL,proc);
+    if(!first)return 31;
+    if(GetClassName(first,name,sizeof(name))!=6 || lstrcmp(name,"#32770") ||
+       GetClassName(GetDesktopWindow(),name,sizeof(name))!=6 || lstrcmp(name,"#32769") ||
+       GetClassName(GetDlgItem(first,ID_EDIT),name,sizeof(name))!=4 || lstrcmp(name,"Edit")){
+        rc=37;goto done;
+    }
+    name[4]='X';
+    if(GetClassName(GetDlgItem(first,IDOK),name,4)!=3 || lstrcmp(name,"But") ||
+       name[4]!='X' || GetClassName(GetDlgItem(first,IDOK),name,1) || name[0]){
+        rc=38;goto done;
+    }
+    SetRect(&r,0,-8,108,52);
+    MapDialogRect(first,&r);
+    GetClientRect(first,&client);
+    if(r.left!=0 || r.top!=1-(int)HIWORD(units) ||
+       r.right<client.right || r.right>client.right+1 ||
+       r.bottom<client.bottom || r.bottom>client.bottom+1){rc=32;goto done;}
+
+    fit=CreateDialog(inst,"FitDlg",first,proc);
+    if(!fit){rc=33;goto done;}
+    SetRect(&small,0,-8,108,52);
+    MapDialogRect(fit,&small);
+    if(small.right>=r.right || small.bottom>=r.bottom){rc=34;goto done;}
+
+    SetRect(&r2,0,-8,108,52);
+    MapDialogRect(first,&r2);
+    if(r.left!=r2.left || r.top!=r2.top || r.right!=r2.right || r.bottom!=r2.bottom){rc=35;goto done;}
+    SetRect(&r2,-4,-8,4,8);
+    MapDialogRect(GetDlgItem(first,ID_EDIT),&r2);
+    if(r2.left!=-4 || r2.top!=-8 || r2.right!=4 || r2.bottom!=8)
+        rc=36;
+done:
+    DestroyWindow(first); /* also destroys its fitted, owned dialog */
+    return rc;
+}
+
 int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, int nCmdShow)
 {
     FARPROC lpfn;
@@ -35,9 +165,16 @@ int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, in
     WORD ver;
     int r;
 
-    (void)lpszCmdLine; (void)nCmdShow;
+    (void)nCmdShow;
     if (hPrevInstance)
         return 0;
+    if (lpszCmdLine && (*lpszCmdLine == 'M' || *lpszCmdLine == 'm' || *lpszCmdLine == 'F')) {
+        lpfn = MakeProcInstance((FARPROC)ModelDlgProc, hInstance);
+        r = *lpszCmdLine == 'F' ? test_dialog_map(hInstance, (DLGPROC)lpfn) : test_modeless(hInstance, (DLGPROC)lpfn);
+        FreeProcInstance(lpfn);
+        return r;
+    }
+    auto_modal = lpszCmdLine && *lpszCmdLine == 'A';
     LockSegment((UINT)-1);
     ver = LOWORD(GetVersion());
     flags = GetWinFlags();
@@ -49,5 +186,5 @@ int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, in
     lpfn = MakeProcInstance((FARPROC)TestDlgProc, hInstance);
     r = DialogBox(hInstance, "TestDlg", NULL, (DLGPROC)lpfn);
     FreeProcInstance(lpfn);
-    return r;
+    return auto_modal ? (r == IDOK ? 0 : 23) : r;
 }

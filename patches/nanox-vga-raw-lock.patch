@@ -1,0 +1,37 @@
+--- a/src/drivers/scr_vga.c
++++ b/src/drivers/scr_vga.c
+@@ -41,0 +42,5 @@
++#if ELKS_RAWKBD
++#include <fcntl.h>
++#include <unistd.h>
++static int vga_console_fd = -1;
++#endif
+@@ -111,3 +116,13 @@
+-#if ELKS
+-	/* disallow console switching while in graphics mode*/
+-	//ioctl(2, DCGET_GRAPH);
++#if ELKS && ELKS_RAWKBD
++	/* The stock raw keyboard ioctl requires the graphics lock on this tty. */
++	{
++		const char *console = getenv("CONSOLE");
++		if (vga_console_fd >= 0) return NULL;
++		vga_console_fd = open(console ? console : "/dev/tty1", O_WRONLY | O_NONBLOCK);
++		if (vga_console_fd < 0) return NULL;
++		if (ioctl(vga_console_fd, DCGET_GRAPH, 0) < 0) {
++			close(vga_console_fd);
++			vga_console_fd = -1;
++			return NULL;
++		}
++	}
+@@ -146,3 +160,0 @@
+-#if ELKS
+-	//ioctl(2, DCREL_GRAPH); /* allow console switching again*/
+-#endif
+@@ -152,0 +165,7 @@
++#endif
++#if ELKS && ELKS_RAWKBD
++	if (vga_console_fd >= 0) {
++		ioctl(vga_console_fd, DCREL_GRAPH, 0);
++		close(vga_console_fd);
++		vga_console_fd = -1;
++	}

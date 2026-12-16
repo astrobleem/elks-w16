@@ -139,8 +139,9 @@ struct wnd {
     u16  mdi_active;            /* active child HWND, MDICLIENT only */
     u16  owner;                 /* owned top-level window; distinct from a child parent */
     u16  parent;                /* controls: the dialog */
-    u8   ctl, pressed, isdialog, ended, checked;
+    u8   ctl, pressed, isdialog, ended, checked;  /* isdialog: 1 modal, 2 modeless */
     u16  id, result, defid;
+    u16  dlg_xnum, dlg_xden, dlg_ynum, dlg_yden; /* resource-to-pixel scale */
     u8 edit_cursor, edit_anchor, edit_limit;
     u8  *extra;                 /* zeroed class cbWndExtra bytes */
     u8  *icon;                  /* SS_ICON: DIB of the chosen icon image (malloc) */
@@ -220,6 +221,8 @@ int       cursor_class_uses(u16 h);
 void      cursor_class(GR_WINDOW_ID frame,GR_WINDOW_ID client,u16 h);
 void      cursor_attach(GR_WINDOW_ID frame, GR_WINDOW_ID client);
 void      pointer_event(GR_EVENT *ev);
+void      pointer_note_position(int x,int y);
+u32       pointer_message_position(void);
 void      cursor_census(u16 *n);
 
 /* GDI */

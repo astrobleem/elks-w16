@@ -16,7 +16,7 @@ near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
 cold = {
-    'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject'),
+    'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject', 'g_StretchBlt'),
     # These independent, already-far USER entry points leave room for dialog
     # handling in the third bank, including the region + large-window profile.
     'user': ('u_IsWindow', 'u_IsWindowVisible', 'u_IsChild', 'u_IsWindowEnabled',

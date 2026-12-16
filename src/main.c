@@ -212,9 +212,11 @@ int  task_setup(struct ne_module *m, const char *path, int argc, char **argv);
 u16  W16_CDECL w16_start16(const u16 *regs);
 void W16_CDECL w16_thunk_done(void);
 
+static u16 program_heap_min;
+
 static void usage(void)
 {
-    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-l MODULE=DLL] [-L AUX.DLL] PROGRAM.EXE [ARGS...]\n", stderr);
+    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-H HEAPBYTES] [-l MODULE=DLL] [-L AUX.DLL] PROGRAM.EXE [ARGS...]\n", stderr);
     exit(2);
 }
 
@@ -232,6 +234,16 @@ int main(int argc, char **argv)
         char *o = argv[i] + 1;
         if (!strcmp(o, "d") && i + 1 < argc) { strncpy(opt_dump, argv[++i], sizeof(opt_dump) - 1); continue; }
         if (!strcmp(o, "q") && i + 1 < argc) { opt_quit_s = atoi(argv[++i]); continue; }
+        if (!strcmp(o,"H") && i+1<argc && !program_heap_min) {
+            const char *arg=argv[++i];
+            char *end;
+            unsigned long bytes;
+            if(*arg<'0' || *arg>'9')usage();
+            bytes=strtoul(arg,&end,10);
+            if(*end || bytes<4 || bytes>0xfff0UL)usage();
+            program_heap_min=(u16)bytes;
+            continue;
+        }
         if (!strcmp(o,"L") && !auxpath && i+1<argc) { auxpath=argv[++i]; continue; }
         if (!strcmp(o,"l") && i+1<argc) {
             const char *arg=argv[++i], *eq=strchr(arg,'=');
@@ -263,6 +275,10 @@ int main(int argc, char **argv)
     path = argv[i];
 
     w16_pm_init();
+    if(program_heap_min && (w16_pm || tasks)){
+        wlog("w16: -H is for a single real-mode program\n");
+        exit(2);
+    }
     if (w16_pm && !checkonly && (tasks || dllpath || auxpath)) {
         wlog("w16: protected-mode shared tasks and external DLLs are not supported\n");
         exit(1);
@@ -291,6 +307,10 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     }
     dll.fd=aux.fd=-1;
     e = ne_open(&m, path);
+    if(!e && program_heap_min>m.heap){
+        e=ne_reserve_program_heap(&m,program_heap_min);
+        if(e)wlog("w16: requested local heap plus data and stack exceeds the segment limit\n");
+    }
 #ifdef W16_STARTUP_TRACE
     wlog("w16: NE header %d; GrOpen next\n", e);
 #endif

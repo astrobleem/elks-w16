@@ -83,6 +83,10 @@ int ne_open_library(struct ne_module *m, const char *p) {
 int ne_reserve_library_heap(struct ne_module *m, u16 n) {
     (void)m; (void)n; return stage("dll_heap");
 }
+int ne_reserve_program_heap(struct ne_module *m, u16 n) {
+    assert(!m->library && !m->loaded && !connected && n==8192);
+    return stage("exe_heap");
+}
 int ne_check_imports(struct ne_module *m) {
     return stage(m->library ? "dll_imports" : "exe_imports");
 }
@@ -152,8 +156,10 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
                     '-fno-pie', '-no-pie', str(c), '-o', str(exe)], check=True)
 
-    def run(failure='', check=False, dll=True, pm=False, tasks=False, aux=False):
+    def run(failure='', check=False, dll=True, pm=False, tasks=False, aux=False, heap=None):
         args = [str(exe)] + (['-n'] if check else [])
+        if heap is not None:
+            args += ['-H', str(heap)]
         if tasks:
             args += ['-T']
         if dll:
@@ -171,7 +177,8 @@ with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run(args, env=env, text=True, capture_output=True)
         events = result.stdout.splitlines()
         pm_refused = pm and not check and (tasks or dll or aux)
-        expected = (1 if pm_refused or failure in ('connect', 'thunk_init', 'user_init', 'pm_route')
+        heap_refused = heap is not None and (pm or tasks or heap!=8192)
+        expected = (2 if heap_refused else 1 if pm_refused or failure in ('connect', 'thunk_init', 'user_init', 'pm_route')
                     else 7 if failure else 0)
         assert result.returncode == expected, (failure, check, result.returncode, events, result.stderr)
         return events
@@ -191,6 +198,14 @@ with tempfile.TemporaryDirectory() as tmp:
         if dll:
             assert events.index('free_dll') < events.index('thunk_done')
 
+    events=run(heap=8192,dll=False)
+    assert events.index('metadata') < events.index('exe_heap') < events.index('connect')
+    events=run('exe_heap',heap=8192,dll=False)
+    assert 'connect' not in events and events[-2:] == ['thunk_done', 'libc_exit:7']
+    events=run(heap=8192,check=True,dll=False)
+    assert 'exe_heap' in events and 'connect' not in events
+    assert run(heap=8192,pm=True,dll=False)==['libc_exit:2']
+    assert run(heap=65521,dll=False)==['libc_exit:2']
     assert run('thunk_init') == ['thunk_init', 'libc_exit:1']
     events = run('metadata')
     assert not set(events) & {'connect', 'close', 'dll_metadata', 'exe_load'}
