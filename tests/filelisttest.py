@@ -66,6 +66,15 @@ code+=r'''int main(void){struct wnd*w=&wins[1];struct filelist l;char out[128];u
  assert(list_message(w,0x403,0,0)==0&&l.selected==-1);
  assert(list_message(w,0x403,0,0)==0xffff);
 
+ filelist_clear(&l);w->style=2;
+ strcpy((char*)host_ptr(0x2000,0,124),"z");assert(list_message(w,0x401,0,0x20000000)==0);
+ strcpy((char*)host_ptr(0x2000,0,124),"m");assert(list_message(w,0x401,0,0x20000000)==0);
+ assert(list_message(w,0x407,1,0)==1);
+ strcpy((char*)host_ptr(0x2000,0,124),"a");assert(list_message(w,0x402,0xffff,0x20000000)==2);
+ strcpy((char*)host_ptr(0x2000,0,124),"t");assert(list_message(w,0x402,0,0x20000000)==0);
+ assert(l.count==4&&l.selected==1&&!strcmp(l.text[0],"t")&&!strcmp(l.text[1],"m"));
+ assert(!strcmp(l.text[2],"z")&&!strcmp(l.text[3],"a"));
+ assert(list_message(w,0x402,99,0x20000000)==0xffff&&l.count==4);
  filelist_clear(&l);for(i=0;i<FILELIST_MAX;i++)assert(filelist_add(&l,"name",0)>=0);
  assert(filelist_add(&l,"overflow",0)==-2);filelist_clear(&l);assert(l.count==0&&l.selected==-1);
  puts("Actual directory enumeration, list selection, DOS path and dialog ABI checks passed");return 0;}

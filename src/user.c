@@ -3753,10 +3753,12 @@ static u32 list_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         n=strlen(l->text[wp]);
         if((!seg&&!off)||(u32)off+n+1>65536UL||((u32)seg<<4)+off+n+1>0x100000UL)return 0xffff;
         fcopy_out(seg,off,l->text[wp],n+1);return n;
-    case 0x401:case 0x40e:
+    case 0x401:case 0x402:case 0x40e:
         if(!seg||(u32)off+sizeof(text)>65536UL||((u32)seg<<4)+off+sizeof(text)>0x100000UL)return 0xffff;
+        if(msg==0x402&&(w->style&0x30)&&!(w->style&0x40))return 0xffff;
         fstrncpy_in(text,seg,off,sizeof(text));
-        i=msg==0x401?filelist_add(l,text,(w->style&2)!=0):list_directory(w,text,wp,0);
+        if(msg==0x402)i=filelist_insert(l,wp,text);
+        else i=msg==0x401?filelist_add(l,text,(w->style&2)!=0):list_directory(w,text,wp,0);
         paint_control(w);return (u16)i;
     case WM_KEYDOWN:
         i=l->selected;

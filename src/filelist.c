@@ -23,13 +23,21 @@ void filelist_clear(struct filelist *l)
     unsigned i;for(i=0;i<l->count;i++)free(l->text[i]);
     memset(l,0,sizeof(*l));l->selected=-1;
 }
+int filelist_insert(struct filelist *l,u16 index,const char *text)
+{
+    unsigned n=strlen(text);char *p;
+    if(index==0xffff)index=l->count;
+    if(index>l->count)return -1;
+    if(l->count>=FILELIST_MAX||n>=124)return -2;
+    p=malloc(n+1);if(!p)return -2;memcpy(p,text,n+1);
+    memmove(l->text+index+1,l->text+index,(l->count-index)*sizeof(l->text[0]));
+    l->text[index]=p;l->count++;return index;
+}
 int filelist_add(struct filelist *l,const char *text,int sorted)
 {
-    unsigned i=l->count,n=strlen(text);char *p;
-    if(i>=FILELIST_MAX||n>=124)return -2;
-    p=malloc(n+1);if(!p)return -2;memcpy(p,text,n+1);
-    if(sorted)while(i&&strcmp(l->text[i-1],p)>0){l->text[i]=l->text[i-1];i--;}
-    l->text[i]=p;l->count++;return i;
+    u16 i=l->count;
+    if(sorted)while(i&&strcmp(l->text[i-1],text)>0)i--;
+    return filelist_insert(l,i,text);
 }
 int filelist_delete(struct filelist *l,u16 index)
 {
