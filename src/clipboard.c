@@ -7,7 +7,8 @@ extern struct wnd *win_get(u16 hwnd);
 #define CLIP_FORMATS 5
 static const u16 formats[CLIP_FORMATS]={1,7,8,2,9};
 static u16 handles[CLIP_FORMATS],opened_by,owner;
-static u8 opened;
+/* Entries are enumerated in insertion order, not by numeric format. */
+static u8 opened, order[CLIP_FORMATS], count;
 static int format_slot(u16 format)
 {unsigned i;for(i=0;i<CLIP_FORMATS;i++)if(formats[i]==format)return i;return -1;}
 int clipboard_owns_gdi(u16 h)
@@ -28,7 +29,7 @@ void clipboard_shutdown(void)
  unsigned i;for(i=0;i<CLIP_FORMATS;i++){
   release_slot(i);
  }
- opened=0;opened_by=owner=0;
+ opened=count=0;opened_by=owner=0;
 }
 u32 u_OpenClipboard(u16 ss,u16 ap)
 {
@@ -47,7 +48,7 @@ u32 u_EmptyClipboard(u16 ss,u16 ap)
  for(i=0;i<CLIP_FORMATS;i++){
   release_slot(i);
  }
- owner=opened_by;return 1;
+ count=0;owner=opened_by;return 1;
 }
 u32 u_SetClipboardData(u16 ss,u16 ap)
 {
@@ -57,6 +58,7 @@ u32 u_SetClipboardData(u16 ss,u16 ap)
  if(!releasable(i))return 0;
  if(i<3){if(!global_clipboard_take(h))return 0;}
  else if(clipboard_owns_gdi(h)||!gdi_clipboard(h,formats[i],0))return 0;
+ if(!handles[i])order[count++]=i;
  release_slot(i);
  handles[i]=h;return h;
 }
@@ -64,6 +66,30 @@ u32 u_GetClipboardData(u16 ss,u16 ap)
 {
  int i=format_slot(AW(0));return opened&&i>=0?handles[i]:0;
 }
+u32 u_CountClipboardFormats(u16 ss,u16 ap)
+{
+ (void)ss;(void)ap;return count;
+}
+
+u32 u_EnumClipboardFormats(u16 ss,u16 ap)
+{
+ u16 previous;unsigned i;
+ if(!opened||!count||ap>0xfffeu)return 0;
+ previous=AW(0);
+ if(!previous)return formats[order[0]];
+ for(i=1;i<count;i++)
+  if(formats[order[i-1]]==previous)return formats[order[i]];
+ return 0;
+}
+
+u32 u_IsClipboardFormatAvailable(u16 ss,u16 ap)
+{
+ int i;
+ if(ap>0xfffeu)return 0;
+ i=format_slot(AW(0));
+ return i>=0&&handles[i]!=0;
+}
+
 u32 u_GetPriorityClipboardFormat(u16 ss,u16 ap)
 {
  u16 count=AW(0),off=AW(2),seg=AW(4),j;int i,any=0;

@@ -34,6 +34,7 @@
 #define WM_LBUTTONUP     0x0202
 #define WM_RBUTTONDOWN   0x0204
 #define WM_RBUTTONUP     0x0205
+#define WM_MBUTTONDOWN   0x0207
 #define SC_CLOSE         0xF060
 
 #define WS_MINIMIZE      0x20000000ul
@@ -215,6 +216,7 @@ u16       message_box(const char *text, const char *caption, u16 type);
 u16       user_key_mods(void);        /* MWKMOD_* at the latest key event */
 
 /* cursors and accelerators (cursor.c) */
+int       cursor_class_uses(u16 h);
 void      cursor_class(GR_WINDOW_ID frame,GR_WINDOW_ID client,u16 h);
 void      cursor_attach(GR_WINDOW_ID frame, GR_WINDOW_ID client);
 void      pointer_event(GR_EVENT *ev);
@@ -243,6 +245,7 @@ u16 owner_button_create(u16 ss, u16 ap);
 void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
 void gdi_map_init(struct dc *d);
+void gdi_tab_background(struct dc *d,int x,int y,int width,int height);
 int gdi_map_point(struct dc *d,int *x,int *y);
 int gdi_map_rect(struct dc *d,int *l,int *t,int *r,int *b);
 void      gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h);
@@ -279,6 +282,8 @@ int       menu_event(GR_EVENT *ev);                            /* events while a
 int       menu_key(struct wnd *w, GR_KEY ch, u32 modifiers);   /* F10 / Alt+letter; 1 if taken */
 int       menu_ready_lines(char *buf, int size);                /* "button" lines for the open popup */
 void      menu_close_for(u16 hwnd);
+void      menu_release_system(struct wnd *w);
+int       menu_sys_allows_close(struct wnd *w);
 int       menu_sys_open(struct wnd *w, int sel_first, u32 click_time);   /* 0 if w has no system menu box */
 void      nc_sysbox(struct wnd *w, int open);  /* the caption's system menu box, highlighted while open */
 void      menu_census(u16 *nmenus);

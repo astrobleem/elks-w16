@@ -14,7 +14,7 @@
 
 /* ---------------------------------------------------------------- cursors */
 #define MAXCUR 8   /* four Paintbrush resources plus arrow, wait and cross */
-static struct { u8 used; GR_CURSOR_ID id; u16 resource; } cursors[MAXCUR];   /* HCURSOR_BASE + 2 * i; id 0 = the arrow */
+static struct { u8 used, owned; GR_CURSOR_ID id; u16 resource; } cursors[MAXCUR];   /* HCURSOR_BASE + 2 * i; id 0 = the arrow */
 static u16 cur_hcur;                /* the program's current cursor, 0 = the arrow */
 static int cur_show;                /* ShowCursor count: hidden while negative */
 static GR_CURSOR_ID cur_blank, cur_shown = (GR_CURSOR_ID)-1;
@@ -39,6 +39,7 @@ static u16 cur_handle(GR_CURSOR_ID id)
         wlog("w16: cursor table full (%d)\n", MAXCUR);
         return 0;
     }
+    memset(&cursors[i],0,sizeof(cursors[i]));
     cursors[i].used = 1;
     cursors[i].id = id;
     return (u16)(HCURSOR_BASE + 2 * i);
@@ -152,6 +153,65 @@ static u16 res_cursor(const char *name, u16 id)
     cursors[i].id = r;
     cursors[i].resource = cid;
     return handle;
+}
+
+/* Win16 CreateCursor accepts word-aligned top-down monochrome masks.
+ * Nano-X cursor bits choose foreground (0) or background (1) under an opacity
+ * mask. It cannot invert a pixel; refuse an XOR-only shape rather than lie.
+ * Some VGA servers draw at most one 16-bit word per row. */
+static int cursor_mask_range(u16 seg,u16 off,u16 n)
+{
+    return (seg||off)&&(u32)off+n<=0x10000UL&&((u32)seg<<4)+off+n<=0x100000UL;
+}
+
+u32 u_CreateCursor(u16 ss,u16 ap)
+{
+    u16 w,h,hx,hy,as,ao,xs,xo,stride,sx,sy,x,y,handle,slot;
+    GR_BITMAP image[16]={0},opaque[16]={0};
+    u8 and_row[4],xor_row[4];
+    GR_CURSOR_ID id;
+    if(ap>0xffeeu)return 0;
+    if(AW(16)&&(!w16_mod||AW(16)!=w16_mod->dgroup))return 0;
+    w=AW(10);h=AW(8);hx=AW(14);hy=AW(12);
+    if(!w||!h||w>32||h>32||hx>=w||hy>=h)return 0;
+    as=AW(6);ao=AW(4);xs=AW(2);xo=AW(0);stride=((w+15)/16)*2;
+    if(!cursor_mask_range(as,ao,stride*h)||!cursor_mask_range(xs,xo,stride*h))return 0;
+    sx=w>16?2:1;sy=h>16?2:1;
+    /* Use two rows/columns per output bit on wide/tall formats, as with resources. */
+    for(y=0;y<h;y++){
+        fcopy_in(and_row,as,ao+y*stride,stride);
+        fcopy_in(xor_row,xs,xo+y*stride,stride);
+        for(x=0;x<w;x++){
+            int bit=128>>(x&7),a=and_row[x>>3]&bit,b=xor_row[x>>3]&bit;
+            if(a&&b)return 0;
+            if(!a && !(y%sy) && !(x%sx)){
+                GR_BITMAP out=(GR_BITMAP)(0x8000u>>(x/sx));
+                opaque[y/sy]|=out;
+                if(b)image[y/sy]|=out;
+            }
+        }
+    }
+    handle=cur_handle(0);
+    if(!handle)return 0;
+    slot=(handle-HCURSOR_BASE)/2;
+    id=GrNewCursor((w+sx-1)/sx,(h+sy-1)/sy,hx/sx,hy/sy,
+                   GR_RGB(0,0,0),GR_RGB(255,255,255),image,opaque);
+    if(!id){cursors[slot].used=0;return 0;}
+    cursors[slot].id=id;cursors[slot].owned=1;
+    return handle;
+}
+
+u32 u_DestroyCursorHandle(u16 ss,u16 ap)
+{
+    u16 h,i;
+    extern u32 u_DestroyCursor(u16,u16);        /* legacy global cursor images */
+    if(ap>0xfffeu)return 0;
+    h=AW(0);i=(u16)(h-HCURSOR_BASE)>>1;
+    if(h<HCURSOR_BASE||i>=MAXCUR||(h&1))return u_DestroyCursor(ss,ap);
+    if(!cursors[i].used||!cursors[i].owned||h==cur_hcur||cursor_class_uses(h))return 0;
+    GrDestroyCursor(cursors[i].id);
+    cursors[i].used=0;
+    return 1;
 }
 
 /* LoadCursor(hInstance, lpCursorName): IDC_WAIT and IDC_CROSS are drawn here, every other standard

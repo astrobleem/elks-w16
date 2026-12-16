@@ -10,12 +10,14 @@ samples:
 	sh test/hello16/build.sh
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
+	sh test/userstate/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
 
 test: test-input host samples
 	bash tests/hosttest.sh
+	./src/w16host test/userstate/USERSTAT.EXE
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py
@@ -32,6 +34,7 @@ test: test-input host samples
 	python3 tests/registeredtest.py
 	python3 tests/carettest.py
 	python3 tests/focustest.py
+	python3 tests/doubleclicktest.py
 	python3 tests/lineddatest.py
 	python3 tests/enumobjtest.py
 	python3 tests/enumfonttest.py

@@ -28,7 +28,7 @@ u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_Hide
 u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16);
-u32 u_AppendMenu(u16,u16);
+u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
@@ -45,6 +45,8 @@ u32 s_OpenSound(u16,u16), s_CloseSound(u16,u16), s_Unavailable(u16,u16);
 u32 k_FatalExit(u16,u16), k_FatalAppExit(u16,u16);
 u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
+u32 u_GetFocus(u16,u16),u_GetCapture(u16,u16),u_IsChild(u16,u16),u_IsWindowEnabled(u16,u16);
+u32 u_CountClipboardFormats(u16,u16),u_EnumClipboardFormats(u16,u16),u_IsClipboardFormatAvailable(u16,u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
 u32 u_GetDlgItemText(u16,u16),u_SendDlgItemMessage(u16,u16);
@@ -57,7 +59,7 @@ u32 u_ValidateRect(u16, u16);
 u32 u_DispatchMessage(u16, u16), u_UpdateWindow(u16, u16), u_InvalidateRect(u16, u16), u_LoadCursor(u16, u16);
 u32 u_DrawIcon(u16,u16),u_CopyIcon(u16,u16),u_DestroyIcon(u16,u16);
 u32 u_GetIconId(u16,u16),u_LoadIconHandler(u16,u16);
-u32 u_CreateCursorIconIndirect(u16,u16),u_DumpIcon(u16,u16),u_DestroyCursor(u16,u16);
+u32 u_CreateCursor(u16,u16),u_CreateCursorIconIndirect(u16,u16),u_DumpIcon(u16,u16),u_DestroyCursorHandle(u16,u16);
 u32 u_LoadIcon(u16, u16), u_wsprintf(u16, u16);
 u32 u_LoadBitmap(u16,u16), g_CreateCompatibleDC(u16,u16), g_BitBlt(u16,u16);
 u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
@@ -66,6 +68,7 @@ u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
 u32 g_SetBitmapDimension(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
+u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
 u32 g_GetBkColor(u16,u16);
 u32 g_SetBkColor(u16, u16), g_SetBkMode(u16, u16), g_SetTextColor(u16, u16), g_LineTo(u16, u16), g_MoveTo(u16, u16);
 u32 g_SetPolyFillMode(u16, u16), g_ExtFloodFill(u16, u16), g_Polyline(u16, u16), g_Polygon(u16, u16), g_RoundRect(u16, u16), g_Ellipse(u16, u16), g_Rectangle(u16, u16), g_TextOut(u16, u16), g_SelectObject(u16, u16), g_CreatePen(u16, u16);
@@ -74,6 +77,7 @@ u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
+u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
 u32 k_LocalAlloc(u16, u16), k_LocalFree(u16, u16), k_LocalLock(u16, u16), k_LocalUnlock(u16, u16), k_LocalSize(u16, u16);
 u32 k_DirectResAlloc(u16,u16),k_GetHeapSpaces(u16,u16);
@@ -124,6 +128,7 @@ u32 u_SetScrollRange(u16,u16),u_SetScrollPos(u16,u16),u_GetScrollPos(u16,u16),u_
 u32 u_IsZoomed(u16,u16), u_GetAsyncKeyState(u16,u16);
 u32 u_SetFocus(u16, u16), u_IsIconic(u16, u16), u_SetWindowText(u16, u16), u_ClientToScreen(u16, u16);
 u32 u_ClipCursor(u16,u16),u_GetCursorPos(u16,u16);
+u32 u_GetKeyboardState(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_RM_CLIP
@@ -253,15 +258,25 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  12, W16_RO_STRING("KillTimer"),         4, 0, H(u_KillTimer) },
     { U,  18, W16_RO_STRING("SetCapture"),        2, 0, H(u_SetCapture) },
     { U,  19, W16_RO_STRING("ReleaseCapture"),    0, 0, H(u_ReleaseCapture) },
+    { U, 236, W16_RO_STRING("GetCapture"), 0, 0, H(u_GetCapture) },
+    { U,  20, W16_RO_STRING("SetDoubleClickTime"),2, 0, H(u_SetDoubleClickTime) },
+    { U,  21, W16_RO_STRING("GetDoubleClickTime"),0, 0, H(u_GetDoubleClickTime) },
     { U,  22, W16_RO_STRING("SetFocus"),          2, 0, H(u_SetFocus) },
+    { U,  23, W16_RO_STRING("GetFocus"), 0, 0, H(u_GetFocus) },
     { U,  29, W16_RO_STRING("ScreenToClient"),    6, 0, H(u_ScreenToClient) },
     { U,  32, W16_RO_STRING("GetWindowRect"),     6, 0, H(u_GetWindowRect) },
+    { U,  35, W16_RO_STRING("IsWindowEnabled"), 2, 0, H(u_IsWindowEnabled) },
     { U,  28, W16_RO_STRING("ClientToScreen"),    6, 0, H(u_ClientToScreen) },
     { U,  31, W16_RO_STRING("IsIconic"),          2, 0, H(u_IsIconic) },
+    { U, 156, W16_RO_STRING("GetSystemMenu"), 4, 0, H(u_GetSystemMenu) },
+    { U, 196, W16_RO_STRING("TabbedTextOut"), 20, 0, H(u_TabbedTextOut) },
+    { U, 197, W16_RO_STRING("GetTabbedTextExtent"), 14, 0, H(u_GetTabbedTextExtent) },
+    { U, 222, W16_RO_STRING("GetKeyboardState"), 4, 0, H(u_GetKeyboardState) },
     { U, 249, W16_RO_STRING("GetAsyncKeyState"),  2, 0, H(u_GetAsyncKeyState) },
     { U, 272, W16_RO_STRING("IsZoomed"),          2, 0, H(u_IsZoomed) },
     { U,   6, W16_RO_STRING("PostQuitMessage"),   2, 0, H(u_PostQuitMessage) },
     { U,  33, W16_RO_STRING("GetClientRect"),     6, 0, H(u_GetClientRect) },
+    { U,  48, W16_RO_STRING("IsChild"), 4, 0, H(u_IsChild) },
     { U,  39, W16_RO_STRING("BeginPaint"),        6, 0, H(u_BeginPaint) },
     { U,  40, W16_RO_STRING("EndPaint"),          6, 0, H(u_EndPaint) },
     { U,  41, W16_RO_STRING("CreateWindow"),     30, 0, H(u_CreateWindow) },
@@ -447,6 +462,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 139, W16_RO_STRING("EMPTYCLIPBOARD"), 0, 0, H(u_EmptyClipboard) },
     { U, 141, W16_RO_STRING("SETCLIPBOARDDATA"), 4, 0, H(u_SetClipboardData) },
     { U, 142, W16_RO_STRING("GETCLIPBOARDDATA"), 2, 0, H(u_GetClipboardData) },
+    { U, 143, W16_RO_STRING("CountClipboardFormats"), 0, 0, H(u_CountClipboardFormats) },
+    { U, 144, W16_RO_STRING("EnumClipboardFormats"), 2, 0, H(u_EnumClipboardFormats) },
+    { U, 193, W16_RO_STRING("IsClipboardFormatAvailable"), 2, 0, H(u_IsClipboardFormatAvailable) },
     { U, 156, W16_RO_STRING("GETSYSTEMMENU"), 0, API_MISSING, 0 },
     { U, 161, W16_RO_STRING("GetMenuString"), 12, 0, H(u_GetMenuString) },
     { U, 163, W16_RO_STRING("CreateCaret"), 8, 0, H(u_CreateCaret) },
@@ -512,8 +530,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 267, W16_RO_STRING("ShowScrollBar"), 6, 0, H(u_ShowScrollBar) },
     { K, 138, W16_RO_STRING("GetHeapSpaces"), 2, 0, H(k_GetHeapSpaces) },
     { K, 168, W16_RO_STRING("DirectResAlloc"), 6, 0, H(k_DirectResAlloc) },
+    { U, 406, W16_RO_STRING("CreateCursor"), 18, 0, H(u_CreateCursor) },
     { U, 408, W16_RO_STRING("CreateCursorIconIndirect"), 14, 0, H(u_CreateCursorIconIndirect) },
-    { U, 458, W16_RO_STRING("DestroyCursor"), 2, 0, H(u_DestroyCursor) },
+    { U, 458, W16_RO_STRING("DestroyCursor"), 2, 0, H(u_DestroyCursorHandle) },
     { U, 459, W16_RO_STRING("DumpIcon"), 16, 0, H(u_DumpIcon) },
     { U, 456, W16_RO_STRING("LoadIconHandler"), 4, 0, H(u_LoadIconHandler) },
     { U, 455, W16_RO_STRING("GetIconId"), 6, 0, H(u_GetIconId) },

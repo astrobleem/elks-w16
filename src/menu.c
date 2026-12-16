@@ -6,7 +6,7 @@
  * The chosen item reaches the program as WM_COMMAND(id, 0), after WM_INITMENU and
  * WM_INITMENUPOPUP, as in Windows.
  * The system menu (the box at the left of the caption; Alt+Space, or F10 in a window without a
- * menu bar) is one more popup of the same kind, shared by every window. It holds only the
+ * menu bar) is one more popup of the same kind, owned by its window. It starts with the
  * commands this layer carries out: Close, which reaches the window as WM_SYSCOMMAND SC_CLOSE.
  * Left/Right move between it and the menu bar, and a double-click on the box closes the window.
  */
@@ -16,7 +16,8 @@
 #include "wapi.h"
 
 #define MAXMENU 2
-#define SYSMENU MAXMENU                 /* menus[SYSMENU]: the system menu, never a program's menu */
+#define SYSMENU MAXMENU       /* first window-owned system menu slot */
+#define MENU_SLOTS (SYSMENU + MAXWIN)
 struct menu {
     u8   used, idx;
     u16  hwnd;
@@ -29,7 +30,7 @@ struct menu {
 };
 /* One allocation sized to the actual item count. Small CLOCK/system menus
  * must not each reserve the full 128-item Paintbrush capacity. */
-static struct menu *menus[MAXMENU + 1];
+static struct menu *menus[MENU_SLOTS];
 #define USED(i) (menus[i] && menus[i]->used)
 static int scr_w = 320, scr_h = 200, asc = 10;
 #define DBLCLICK_MS 800                 /* system menu box double-click (the 8088 draws the popup in between) */
@@ -53,7 +54,7 @@ static void close_popup(int redraw);
 static struct menu *menu_of(u16 h, int *sub)
 {
     u16 k = (u16)(h - HMENU_BASE), mi = k / HMENU_STRIDE, r = k % HMENU_STRIDE;
-    if (h < HMENU_BASE || mi > SYSMENU || (r & 1) || !USED(mi))
+    if (h < HMENU_BASE || mi >= MENU_SLOTS || (r & 1) || !USED(mi))
         return 0;
     *sub = r ? r / 2 - 1 : -1;
     if (*sub >= menus[mi]->t.n || (*sub >= 0 && !(menus[mi]->t.it[*sub].flags & MF_POPUP)))
@@ -193,7 +194,7 @@ static struct menu *mdi_sync(struct menu *mn)
 {
  u16 base=mn->t.n-mn->mdi_count,n=0,count,bytes;int changed=0,x=mn->x0[0];
  struct menu_item it;struct menu *next;
- if(mn->idx==SYSMENU)return mn;
+ if(mn->idx>=SYSMENU)return mn;
  while(base+n<MENU_MAXITEMS&&mdi_entry(mn,base,n,&it)) {
   if(n>=mn->mdi_count||memcmp(&it,&mn->t.it[base+n],sizeof(it)))changed=1;
   n++;
@@ -291,7 +292,7 @@ int menu_attach(struct wnd *w,u16 h)
     int sub;
     struct menu *mn=h?menu_of(h,&sub):0,*old;
     if(!w || (w->style&WS_CHILD))return 0;
-    if(h && (!mn || sub>=0 || mn->idx==SYSMENU ||
+    if(h && (!mn || sub>=0 || mn->idx>=SYSMENU ||
        (mn->hwnd && mn->hwnd!=w->hwnd)))return 0;
     menu_close_for(w->hwnd);
     old=menu_of(w->hmenu,&sub);
@@ -343,7 +344,7 @@ void menu_census(u16 *n)
 {
     int i;
     *n = 0;
-    for (i = 0; i < MAXMENU; i++)
+    for (i = 0; i < MENU_SLOTS; i++)
         if (USED(i))
             (*n)++;
 }
@@ -468,10 +469,10 @@ static void close_popup(int redraw)
     w = win_get(menus[pop.mi]->hwnd);
     if (!w)
         return;
-    if (pop.mi == SYSMENU)
+    if (pop.mi >= SYSMENU)
         nc_sysbox(w, 0);
     if (redraw) {
-        if (pop.mi != SYSMENU)
+        if (pop.mi < SYSMENU)
             redraw_bar(w);
         GrSetFocus(w->client);
         ready_write();
@@ -491,7 +492,7 @@ static void choose(int r)
 {
     const struct menu_item *it = &menus[pop.mi]->t.it[pop.item[r]];
     u16 hwnd = menus[pop.mi]->hwnd, id = it->id;
-    int sys = pop.mi == SYSMENU;
+    int sys = pop.mi >= SYSMENU;
     char text[sizeof(it->text)];
     if (!usable(r) || (it->flags & MF_POPUP))
         return;
@@ -508,14 +509,17 @@ static void open_popup(int mi, int top, int sel_first)
     struct menu *mn = menus[mi];
     struct wnd *w = win_get(mn->hwnd);
     int k, y = 1, wmax = 0, entering = !pop.open;
+    GR_WINDOW_ID frame;
+    u16 owner;
     if (!w)
         return;
+    frame=w->frame;owner=w->hwnd;
     if (pop.open)
         close_popup(0);
     if (entering)
-        win_send(w, WM_INITMENU, (u16)(HMENU_BASE + HMENU_STRIDE * mi), 0);
+        win_send(w, WM_INITMENU, (u16)(HMENU_BASE + HMENU_STRIDE * mi + (mi>=SYSMENU?2:0)), 0);
     mn=menus[mi];
-    if(!mn||!mn->used||win_get(mn->hwnd)!=w)return;
+    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||top>=mn->t.n)return;
     {
         int pos = 0;
         for (k = 0; k < top; k++)
@@ -523,10 +527,10 @@ static void open_popup(int mi, int top, int sel_first)
                 pos++;
         /* the high word of lParam is TRUE for the system menu */
         win_send(w, WM_INITMENUPOPUP, (u16)(HMENU_BASE + HMENU_STRIDE * mi + 2 * (top + 1)),
-                 (u32)pos | (mi == SYSMENU ? 0x10000ul : 0));
+                 (u32)pos | (mi >= SYSMENU ? 0x10000ul : 0));
     }
     mn=menus[mi];
-    if (!mn || !win_get(mn->hwnd) || !mn->used)
+    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||top>=mn->t.n)
         return;                             /* the program destroyed its window meanwhile */
     mn=mdi_sync(mn);
     memset(&pop, 0, sizeof(pop));
@@ -566,39 +570,83 @@ static void open_popup(int mi, int top, int sel_first)
     pop.open = 1;
     GrMapWindow(pop.wid);
     GrSetFocus(pop.wid);
-    if (mi == SYSMENU)
+    if (mi >= SYSMENU)
         nc_sysbox(w, 1);
     redraw_bar(w);                          /* highlights the open bar item, or none */
 }
 
-/* open the system menu of w (top-level window or dialog); 0 if w has no system menu box */
-int menu_sys_open(struct wnd *w, int sel_first, u32 click_time)
+static int sys_index(struct wnd *w)
+{
+    return SYSMENU+(int)(w-wins);
+}
+
+static struct menu *system_menu(struct wnd *w)
 {
     static const struct menu_item close_item = { 0, SC_CLOSE, 0, "&Close\tAlt+F4" };
     struct menu *mn;
-    int b = border_w(w->style);
-    if (!(w->style & WS_SYSMENU) || (w->style & WS_CAPTION) != WS_CAPTION || w->ctl || !(mn = slot(SYSMENU,2)))
+    int i;
+    if(!w || !(w->style&WS_SYSMENU) || (w->style&WS_CAPTION)!=WS_CAPTION || w->ctl)return 0;
+    i=sys_index(w);
+    if(USED(i))return menus[i];
+    if(!(mn=slot(i,2)))return 0;
+    mn->used=1;mn->hwnd=w->hwnd;mn->t.n=2;
+    mn->t.it[0].flags=MF_POPUP;
+    mn->t.it[0].parent=0xff;
+    mn->t.it[1]=close_item;
+    measure(mn,0);
+    return mn;
+}
+
+int menu_sys_allows_close(struct wnd *w)
+{
+    int i=sys_index(w),k;
+    struct menu *mn=menus[i];
+    if(!mn)return 1;
+    for(k=1;k<mn->t.n;k++)
+        if(mn->t.it[k].parent==0 && mn->t.it[k].id==SC_CLOSE)
+            return !(mn->t.it[k].flags&(MF_DISABLED|MF_GRAYED|MF_SEPARATOR));
+    return 0;
+}
+
+/* Discard the window's private system menu, including on modal teardown. */
+void menu_release_system(struct wnd *w)
+{
+    int i=sys_index(w);
+    if(pop.open && pop.mi==i)close_popup(0);
+    free(menus[i]);menus[i]=0;
+}
+
+u32 u_GetSystemMenu(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    struct menu *mn;
+    if(ap>0xfffcu || !(w=win_get(AW(2))))return 0;
+    if(AW(0)){
+        if(pop.open&&pop.mi==sys_index(w))close_popup(1);
+        menu_release_system(w);
         return 0;
-    if (!mn->used) {
-        mn->used = 1;
-        mn->t.n = 2;
-        mn->t.it[0].flags = MF_POPUP;
-        mn->t.it[0].parent = 0xFF;
-        mn->t.it[1] = close_item;
-        measure(mn, 0);
     }
-    if (pop.open && pop.mi == SYSMENU) {
-        if (mn->hwnd == w->hwnd)
-            return 1;
-        close_popup(0);                     /* another window's system menu */
-    }
-    mn->hwnd = w->hwnd;
-    mn->x0[0] = (i16)b;                     /* the box, caption-high: the popup opens under the caption */
-    mn->x1[0] = (i16)(b + font_h + 1);
-    mn->bar_y = (i16)b;                     /* + MENUH - 1 = the line under the caption */
-    vlog("w16: system menu of %04x opened\n", w->hwnd);
-    open_popup(SYSMENU, 0, sel_first);
-    pop.opened = click_time;
+    mn=system_menu(w);
+    return mn ? (u16)(HMENU_BASE+HMENU_STRIDE*mn->idx+2) : 0;
+}
+
+/* Open the owner window's actual popup, using any application modifications. */
+int menu_sys_open(struct wnd *w, int sel_first, u32 click_time)
+{
+    struct menu *mn=system_menu(w);
+    int b,i;
+    if(!mn)return 0;
+    i=mn->idx;
+    if(pop.open && pop.mi==i)return 1;
+    if(pop.open && pop.mi>=SYSMENU)close_popup(0);
+    b=border_w(w->style);
+    mn->x0[0]=(i16)b;
+    mn->x1[0]=(i16)(b+font_h+1);
+    mn->bar_y=(i16)b;
+    vlog("w16: system menu of %04x opened\n",w->hwnd);
+    open_popup(i,0,sel_first);
+    if(!pop.open||pop.mi!=i)return 0;
+    pop.opened=click_time;
     return 1;
 }
 
@@ -688,9 +736,9 @@ int menu_event(GR_EVENT *ev)
         lat_shown("menu", 0);
         if (!pop.shown) {                   /* test hooks after the measurement */
             pop.shown = 1;
-            vlog("w16: %s popup %u (%u rows) open at %d,%d %dx%d\n", pop.mi == SYSMENU ? "system menu" : "menu",
+            vlog("w16: %s popup %u (%u rows) open at %d,%d %dx%d\n", pop.mi >= SYSMENU ? "system menu" : "menu",
                  pop.top, pop.rows, pop.x, pop.y, pop.w, pop.h);
-            if (opt_dump[0] && pop.mi == SYSMENU) {     /* -d: the system menu as drawn */
+            if (opt_dump[0] && pop.mi >= SYSMENU) {     /* -d: the system menu as drawn */
                 static int nsys;
                 char tag[12];
                 GR_SCREEN_INFO si;
@@ -710,7 +758,7 @@ int menu_event(GR_EVENT *ev)
         w = win_get(mn->hwnd);
         if (w && ev->button.wid == w->frame && ev->button.y >= mn->bar_y && ev->button.y < mn->bar_y + MENUH) {
             k = bar_item_at(mn, ev->button.x);
-            if (k >= 0 && pop.mi == SYSMENU && pop.opened && ev->button.time - pop.opened < DBLCLICK_MS) {
+            if (k >= 0 && pop.mi >= SYSMENU && pop.opened && ev->button.time - pop.opened < DBLCLICK_MS && menu_sys_allows_close(w)) {
                 u16 hwnd = w->hwnd;             /* double-click on the system menu box */
                 close_popup(1);
                 vlog("w16: system menu double-click -> WM_SYSCOMMAND SC_CLOSE\n");
@@ -739,7 +787,7 @@ int menu_event(GR_EVENT *ev)
             u16 owner = mn->hwnd;
             close_popup(1);
             vlog("w16: Alt+F4 with a menu open -> WM_SYSCOMMAND SC_CLOSE to %04x\n", owner);
-            w16_post(owner, WM_SYSCOMMAND, SC_CLOSE, 0);
+            if((w=win_get(owner))&&menu_sys_allows_close(w))w16_post(owner, WM_SYSCOMMAND, SC_CLOSE, 0);
             return 1;
         }
         if (ch == 27 || ch == MWKEY_F10)
@@ -764,7 +812,7 @@ int menu_event(GR_EVENT *ev)
             bar = w ? menu_of(w->hmenu, &sub) : 0;
             if (bar && sub >= 0)
                 bar = 0;
-            if (pop.mi == SYSMENU) {
+            if (pop.mi >= SYSMENU) {
                 if (bar && bar->t.n)
                     bar_choose(bar->idx, next_bar_item(bar, dir > 0 ? bar->t.n - 1 : 0, dir), 1);
             } else {
@@ -892,7 +940,7 @@ static void menu_changed(struct menu *mn)
     struct wnd *w = win_get(mn->hwnd);
     if (pop.open && menus[pop.mi] == mn)
         draw_popup();
-    else if (w && w->visible)
+    else if (mn->idx<SYSMENU && w && w->visible)
         menu_draw_bar(w, mn->bar_y);
 }
 
@@ -907,7 +955,7 @@ u32 u_AppendMenu(u16 ss,u16 ap)
     if(ap>0xfff6u)return 0;
     flags=AW(6);off=AW(0);seg=AW(2);
     if(flags&~(MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))return 0;
-    if(!(mn=menu_of(AW(8),&sub)) || mn->idx==SYSMENU)return 0;
+    if(!(mn=menu_of(AW(8),&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
     n=mn->t.n;
     if(n>=MENU_MAXITEMS)return 0;
     memset(&item,0,sizeof(item));

@@ -1463,6 +1463,14 @@ void gdi_draw_text(struct dc *d, int x, int y, const char *text, int n)
     GrText(d->wid, d->gc, x, y, text, n, GR_TFASCII | GR_TFTOP);
 }
 
+void gdi_tab_background(struct dc *d,int x,int y,int width,int height)
+{
+    if(d->bkmode!=OPAQUE)return;
+    gs_mode(GS(d),GR_MODE_COPY);
+    gs_fg(GS(d),rgb_to_gr(d->bkcolor));
+    GrFillRect(d->wid,d->gc,x,y,width,height);
+}
+
 /* Owned memory pixel readback or negotiated visible framebuffer readback. */
 u32 g_GetPixel(u16 ss, u16 ap)
 {

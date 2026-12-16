@@ -16,6 +16,7 @@ pre=r"""
 #include <stdio.h>
 #define MAXMENU 2
 #define SYSMENU 2
+#define MENU_SLOTS 3
 #define HMENU_BASE 0x2000
 #define HMENU_STRIDE 0x200
 """

@@ -64,3 +64,111 @@ u32 u_DrawText(u16 ss,u16 ap)
     gdi_draw_text(d,(int)x,(int)y,text,n);
     return th;
 }
+
+/* Win16 TabbedTextOut/GetTabbedTextExtent use 16-bit tab stops relative to
+ * one origin. A repeated interval must advance strictly even at an exact stop. */
+#define TT_UPDATECP 1
+#define TT_HORZMASK 6
+#define TT_RIGHT 2
+#define TT_CENTER 6
+#define TT_VERTMASK 24
+#define TT_BOTTOM 8
+#define TT_BASELINE 24
+#define TT_MAXTEXT 512
+#define TT_MAXSTOPS 64
+
+static i32 tab_after(i32 x,i32 step)
+{
+    /* The original real-mode routine uses a 16-bit unsigned remainder. */
+    return x+(step-((u16)x%(u16)step));
+}
+
+static i32 tab_walk(struct dc *d,const char *text,u16 n,i32 start,i32 origin,
+                    int y,const i16 *stops,u16 tabs,int tabwidth,int height,int output,int draw)
+{
+    i32 x=start,pen=output?d->curx:0;
+    u16 i=0,j,k,align=output?d->textalign:0;
+    while(i<n){
+        if(text[i]=='\t'){
+            i32 here=x-origin,next;
+            if(tabs==1)next=tab_after(here,stops[0]);
+            else{
+                for(k=0;k<tabs&&stops[k]<=here;k++);
+                next=k<tabs?stops[k]:tab_after(here,tabwidth);
+            }
+            next+=origin;
+            if(next>32767 || next-start>32767)return -1;
+            if(draw&&height)gdi_tab_background(d,(int)x,y,(int)(next-x),height);
+            x=next;i++;
+        }else{
+            GR_SIZE w,h,b;
+            i32 at;
+            j=i+1;
+            while(j<n&&text[j]!='\t')j++;
+            gdi_text_size(text+i,j-i,&w,&h,&b);
+            if(w<0 || x+w>32767 || x+w-start>32767)return -1;
+            at=(align&TT_UPDATECP)?pen:x;
+            if((align&TT_HORZMASK)==TT_CENTER)at-=w/2;
+            else if(align&TT_RIGHT)at-=w;
+            if(at < -32768L || at>32767 || at+w>32767)return -1;
+            if(draw)gdi_draw_text(d,(int)at,y,text+i,j-i);
+            if(align&TT_UPDATECP){
+                pen+=(align&TT_HORZMASK)==TT_RIGHT?-w:w;
+                if(pen < -32768L || pen>32767)return -1;
+            }
+            x+=w;i=j;
+        }
+    }
+    if(draw&&(align&TT_UPDATECP))d->curx=(int)pen;
+    return x-start;
+}
+
+static u32 tab_text(struct dc *d,u16 posseg,u16 posoff,i16 ntabs,
+                   u16 strseg,u16 stroff,i16 n,i32 x,i32 y,i32 origin,int draw)
+{
+    char text[TT_MAXTEXT];
+    i16 stops[TT_MAXSTOPS];
+    GR_SIZE w,h,base;
+    i32 width;
+    u16 i;
+    int interval;
+    if(!d||n<=0||n>TT_MAXTEXT||ntabs<0||ntabs>TT_MAXSTOPS||
+       !text_span(strseg,stroff,n)||
+       (ntabs&&!text_span(posseg,posoff,2*ntabs)))return 0;
+    for(i=0;i<(u16)ntabs;i++){
+        stops[i]=(i16)rd16(posseg,posoff+2*i);
+        if(stops[i]<=0||(i&&stops[i]<=stops[i-1]))return 0;
+    }
+    fcopy_in(text,strseg,stroff,n);
+    /* Win3 real mode uses eight digit-zero advances, not tmAveCharWidth. */
+    gdi_text_size("0",1,&w,&h,&base);
+    if(w<=0||w>4095||h<=0)return 0;
+    interval=8*w;
+    for(i=0;i<(u16)n&&text[i]=='\t';i++);
+    if(i==(u16)n)h=0;                   /* tab-only strings return zero height */
+    if(draw){
+        if(d->textalign&TT_UPDATECP)y=d->cury;
+        if((d->textalign&TT_VERTMASK)==TT_BASELINE)y-=base;
+        else if((d->textalign&TT_VERTMASK)==TT_BOTTOM)y-=h;
+        if(x < -32768L || x>32767 || y < -32768L || y>32767)return 0;
+    }
+    /* Preflight all runs before touching pixels or committing the position. */
+    width=tab_walk(d,text,n,x,origin,0,stops,ntabs,interval,h,draw,0);
+    if(width<0)return 0;
+    if(draw)tab_walk(d,text,n,x,origin,(int)y,stops,ntabs,interval,h,1,1);
+    return ((u32)(u16)h<<16)|(u16)width;
+}
+
+u32 u_GetTabbedTextExtent(u16 ss,u16 ap)
+{
+    if(ap>0xfff2u)return 0;
+    return tab_text(dc_get(AW(12)),AW(2),AW(0),(i16)AW(4),
+                    AW(10),AW(8),(i16)AW(6),0,0,0,0);
+}
+
+u32 u_TabbedTextOut(u16 ss,u16 ap)
+{
+    if(ap>0xffecu)return 0;
+    return tab_text(dc_get(AW(18)),AW(4),AW(2),(i16)AW(6),
+                    AW(12),AW(10),(i16)AW(8),(i16)AW(16),(i16)AW(14),(i16)AW(0),1);
+}

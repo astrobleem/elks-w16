@@ -15,14 +15,24 @@ near=near.replace('\t\t*(EXCLUDE_FILE (*bitmap.o *user.o) ',
                   '\t\t*(EXCLUDE_FILE (*bitmap.o *user.o *ansistr.o *dib.o) ')
 # Pick only cold file/transfer calls; packed BitBlt and its local buffers
 # stay in the third bank. The compiler selected far calls between sections.
-cold = ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject')
+cold = {
+    'bitmap': ('g_SetDIBitsToDevice', 'g_CreateDIBitmap', 'g_GetObject'),
+    # These independent, already-far USER entry points leave room for dialog
+    # handling in the third bank, including the region + large-window profile.
+    'user': ('u_IsWindow', 'u_IsWindowVisible', 'u_IsChild', 'u_IsWindowEnabled',
+             'u_GetWindow', 'u_GetWindowLong', 'u_GetWindowRect', 'u_GetParent',
+             'u_GetWindowText', 'u_GetWindowTextLength', 'u_GetActiveWindow',
+             'u_IsIconic', 'u_IsZoomed', 'u_GetDlgItem', 'u_GetDlgItemInt',
+             'u_GetDlgItemText'),
+}
 for marker,suffix in (('IA-16 segment start markers.', '!'),
                       ('Actual segment contents.', '$'),
                       ('IA-16 segment end markers.', '&')):
     comment='/* '+marker+' */'
     if far.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
     far=far.replace(comment, comment+'\n'+''.join(
-        '        *bitmap.o(".fartext.s.%s.*%s")\n' % (name,suffix) for name in cold),1)
+        '        *%s.o(".fartext.s.%s.*%s")\n' % (obj,name,suffix)
+        for obj,names in cold.items() for name in names),1)
 head=near+partition+far
 print(head+'''
  .bitmap 0x30000 : {
