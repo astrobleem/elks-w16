@@ -255,7 +255,7 @@ UnlockSegment, MakeProcInstance, FreeProcInstance, LocalAlloc, LocalFree, LocalL
 LocalUnlock, LocalSize, GlobalLock, GlobalUnlock, FindResource, LoadResource, LockResource,
 FreeResource, GetInstanceData, GetProfileInt, GetProfileString, WriteProfileString, lstrcpy,
 lstrcat, lstrlen, DOS3Call and the selector constants (`__AHSHIFT`, `__AHINCR`, `__WINFLAGS`,
-`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level, bounded registered child windows, and built-in push buttons),
+`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level, bounded registered child windows, built-in push buttons, and unwrapped multiline EDIT children),
 ShowWindow, UpdateWindow, DestroyWindow, DefWindowProc, GetMessage, TranslateMessage,
 DispatchMessage, PostQuitMessage, BeginPaint, EndPaint, InvalidateRect, GetClientRect, GetDC,
 ReleaseDC, SetTimer, KillTimer, SetRect, OffsetRect, InflateRect, FillRect, GetSysColor,
@@ -271,7 +271,7 @@ GetTextMetrics, GetTextExtent, GetNearestColor, CreateDC/DeleteDC (the display),
 AddFontResource/RemoveFontResource (accepted, fonts not loaded). KERNEL also: GetModuleUsage.
 INT 21h: 00h, 19h, 25h/35h (virtual vectors), 2Ah, 2Ch, 30h, 40h to stdout/stderr, 41h (confined unlink), 47h (mapped current directory), 4Ch.
 
-Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The resource dialog manager supports basic check boxes, radio buttons and group boxes. Modeless dialogs can use `CreateDialog` and `IsDialogMessage` for keyboard navigation without blocking their owner. `MapDialogRect` uses the individual dialog’s layout scale, including any reduction needed to fit the screen.
+Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The resource dialog manager supports basic check boxes, radio buttons and group boxes. A standalone multiline EDIT supports unwrapped text, selection, cursor movement and task-local backing handles. Its buffer stays in the application's local heap. Stock Notepad has been exercised with clipboard and grouped Undo in unwrapped mode. Printing and Word Wrap are not supported. Modeless dialogs can use `CreateDialog` and `IsDialogMessage` for keyboard navigation without blocking their owner. `MapDialogRect` uses the individual dialog’s layout scale, including any reduction needed to fit the screen.
 
 ## What is not (yet)
 

@@ -90,6 +90,19 @@ int main(int argc,char **argv)
      wr16(args,0,dll.dgroup);assert(!k_FreeLibrary(args,0)&&dll.dynamic_refs==1);
      assert(!k_FreeLibrary(args,0)&&!dll.dynamic_refs&&dll.loaded);
      assert(!k_FreeLibrary(args,0)&&!dll.dynamic_refs&&dll.loaded);
+     {
+      u16 kb;
+      u32 named,ordinal;
+      wr16(args,0,32);wr16(args,2,args);fcopy_out(args,32,"keyboard",9);
+      kb=(u16)k_GetModuleHandle(args,0);
+      assert(kb && kb!=app.dgroup && kb!=dll.dgroup);
+      assert(k_LoadLibrary(args,0)==2);
+      fcopy_out(args,32,"MapVirtualKey",14);wr16(args,4,kb);
+      named=k_GetProcAddress(args,0);
+      wr16(args,0,131);wr16(args,2,0);ordinal=k_GetProcAddress(args,0);
+      assert(named&&named==ordinal);
+      wr16(args,0,999);assert(!k_GetProcAddress(args,0));
+     }
      w16_aux=0;app.dependencies[0]=&dll;
      w16_mod=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0));seg_free(args);
     }

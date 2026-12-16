@@ -84,7 +84,9 @@ char opt_dump[40];
 int  opt_ready;
 static char readyfile[40] = "/tmp/w16.ready";
 static u16 activation_serial;
+static u32 window_order;
 static u16 capture_hwnd, focus_hwnd;    /* SetCapture / SetFocus */
+int user_window_focused(u16 hwnd){return focus_hwnd==hwnd;}
 static u16 key_mods;                    /* MWKMOD_* of the latest key event (GetKeyState, accelerators) */
 
 #define CAPH  (font_h + 1)
@@ -131,6 +133,19 @@ u32 u_IsChild(u16 ss,u16 ap)
     for(n=0;w&&w->parent&&n<MAXWIN;n++){
         if(w->parent==parent)return 1;
         w=win_get(w->parent);
+    }
+    return 0;
+}
+
+/* Check owned top-level windows in this Win16 session. Obscuring a
+ * visible window does not change its visibility for AnyPopup. */
+u32 u_AnyPopup(u16 ss,u16 ap)
+{
+    int i;
+    (void)ss; (void)ap;
+    for(i=0;i<MAXWIN;i++) {
+        struct wnd *w=&wins[i];
+        if(w->used && w->visible && !w->parent && w->owner) return 1;
     }
     return 0;
 }
@@ -965,7 +980,8 @@ static void translate_event(GR_EVENT *ev)
         }
         if (w->ctl==CTL_EDIT && down) {
             focus_hwnd=w->hwnd;GrSetFocus(w->frame);
-            w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);
+            if(w->multiedit)editmulti_click(w,ev->button.x,ev->button.y);
+            else {w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);}
         }
         if (w->ctl) {                   /* built-in push buttons notify their parent */
             if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && (ev->button.changebuttons & MWBUTTON_L)) {
@@ -1403,6 +1419,7 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     memset(w, 0, sizeof(*w));
 #endif
     w->used = 1;
+    w->order = ++window_order;
     w->hwnd = HWND_BASE + 4 * i;
     w->cls = ci;
     w->style = style;
@@ -1435,7 +1452,8 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     }
     if (!pw && c->menu[0] && !hmenu) {
         u16 mid = c->menu[0] == '#' ? (u16)atoi(c->menu + 1) : 0;
-        if (menu_load(w, mid ? 0 : c->menu, mid) && w->ch > MENUH) {
+        /* A small initial frame may grow later; reserve the menu inset now. */
+        if (menu_load(w, mid ? 0 : c->menu, mid)) {
             w->cy += MENUH;
             w->ch -= MENUH;
         }
@@ -1920,6 +1938,7 @@ static void free_controls(u16 parent)
     for (i = 0; i < MAXWIN; i++)
         if (wins[i].used && wins[i].ctl && wins[i].parent == parent) {
             purge(wins[i].hwnd);
+            clipboard_window_gone(wins[i].hwnd);
             if(focus_hwnd==wins[i].hwnd)focus_hwnd=0;
             if(capture_hwnd==wins[i].hwnd)capture_hwnd=0;
             if(f10_default==wins[i].hwnd)f10_default=0;
@@ -1928,6 +1947,7 @@ static void free_controls(u16 parent)
             if (wins[i].icon)
                 free(wins[i].icon);
             wins[i].icon = 0;
+            editmulti_free(&wins[i]);
             free(wins[i].extra); wins[i].extra = 0;
             if(wins[i].list){filelist_clear(wins[i].list);free(wins[i].list);wins[i].list=0;}
             wins[i].used = 0;
@@ -1965,10 +1985,12 @@ static void destroy_window(struct wnd *w)
         menu_free(w->hmenu);
     w->hmenu = 0;
     purge(hwnd);
+    clipboard_window_gone(hwnd);
     if(f10_default==hwnd)f10_default=0;
     if (keyup_hwnd == hwnd)
         keyup_pending = 0;
     free_controls(hwnd);
+    editmulti_free(w);
     free(w->extra); w->extra=0;
     placement_forget(w);
     w->used = 0;
@@ -2249,7 +2271,7 @@ static int next_msg(struct qmsg *m, int block)
 
     for (;;) {
         launch_poll();
-        if (opt_quit_s && !quit_sent && now_ms() - w16_t0 >= (u32)opt_quit_s * 1000ul) {
+        if (opt_quit_s>0 && !quit_sent && now_ms() - w16_t0 >= (u32)opt_quit_s * 1000ul) {
             quit_sent = 1;                  /* -q: close the main window as the system menu would */
             for (i = 0; i < MAXWIN; i++)
                 if (wins[i].used && !wins[i].ctl && !wins[i].isdialog) {
@@ -2312,6 +2334,11 @@ static int next_msg(struct qmsg *m, int block)
                     wait = (u32)left;
             }
             wait=launch_wait(wait);
+            if(opt_quit_s>0 && !quit_sent){
+                u32 timeout=(u32)opt_quit_s*1000ul,age=now-w16_t0;
+                u32 left=age>=timeout?1:timeout-age;
+                if(left<wait)wait=left;
+            }
             if (!block)                         /* PeekMessage: nothing to report */
                 return 0;
             if (wait != 0xFFFFFFFFul) {
@@ -2448,6 +2475,8 @@ static u32 window_message(u16 hwnd,u16 msg,u16 wp,u32 lp)
 {
     struct wnd *w=win_get(hwnd);u32 r;
     if(!w)return 0;
+    if(w->multiedit && (msg==WM_SYSKEYDOWN||msg==WM_SYSKEYUP||msg==WM_SYSCHAR))
+        return default_system_key(w,msg,wp,lp);
     r=w->ctl&&!w->procseg?control_message(w,msg,wp,lp):win_send(w,msg,wp,lp);
     if(!r && w->isdialog && (msg==0x000d || msg==0x000e))
         r=control_message(w,msg,wp,lp);
@@ -2568,6 +2597,18 @@ u32 u_GetFocus(u16 ss,u16 ap)
     return w&&w->hwnd==focus_hwnd?focus_hwnd:0;
 }
 
+/* The Nano-X popup owns temporary native focus, not Win16 focus.
+ * Return the native focus to the still-live child without sending a
+ * second WM_SETFOCUS. Programs can query it inside WM_COMMAND. */
+void user_menu_restore_focus(struct wnd *owner)
+{
+    struct wnd *child=win_get(focus_hwnd),*w=owner;
+    if(child && child->visible && !(child->style&WS_DISABLED) &&
+       !blocked(child) && top_window(child)==top_window(owner))
+        w=child;
+    GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);
+}
+
 /* SetFocus(hWnd): returns the window that had the focus */
 u32 u_SetFocus(u16 ss, u16 ap)
 {
@@ -2590,6 +2631,7 @@ u32 u_SetWindowText(u16 ss, u16 ap)
     struct wnd *w = win_get(AW(4));
     if (!w)
         return 0;
+    if(w->multiedit)return editmulti_message(w,0x000c,0,AL(0));
     fstrncpy_in(w->title, AW(2), AW(0), 100);
     vlog("w16: SetWindowText(%04x) \"%s\"\n", AW(4), w->title);
     if (w->visible && w->ctl)
@@ -2759,6 +2801,37 @@ static void validate_update(struct wnd *w,int l,int t,int r,int b)
         else if (r>=w->ur) w->ur=l;
     }
     if (w->ul>=w->ur || w->ut>=w->ub) w->invalid=w->erase=0;
+}
+
+/* Query without validating the update. If requested, erase only a
+ * pending background and keep it pending when the handler declines. */
+u32 u_GetUpdateRect(u16 ss,u16 ap)
+{
+    struct wnd *w;
+    u16 off,seg,h,dc;
+    int dirty;
+    if(ap>0xfff8u || !(w=win_get(h=AW(6))))return 0;
+    off=AW(2);seg=AW(4);
+    if((seg||off)&&!valid_coords(seg,off,8))return 0;
+    dirty=w->invalid;
+    if(seg||off) {
+        wr16(seg,off,dirty?w->ul:0);wr16(seg,off+2,dirty?w->ut:0);
+        wr16(seg,off+4,dirty?w->ur:0);wr16(seg,off+6,dirty?w->ub:0);
+    }
+    if(dirty&&AW(0)&&w->erase&&(dc=dc_create(w,1))) {
+        u32 order=w->order;
+#if W16_RM_CLIP
+        if(!dc_clip_paint(dc_get(dc),w->ul,w->ut,w->ur,w->ub)){
+            dc_release(dc);
+            return dirty;
+        }
+#endif
+        w->erase=0;
+        if(!win_send(w,WM_ERASEBKGND,dc,0)&&win_get(h)==w&&
+           w->order==order&&w->invalid)w->erase=1;
+        dc_release(dc);
+    }
+    return dirty;
 }
 
 /* ValidateRect(hwnd, lpRect): a null RECT validates the whole client. */
@@ -2978,6 +3051,7 @@ struct wnd *win_alloc(void)
     memset(&wins[i], 0, sizeof(wins[i]));
 #endif
     wins[i].used = 1;
+    wins[i].order = ++window_order;
     wins[i].hwnd = HWND_BASE + 4 * i;
     wins[i].cls = -1;
     return &wins[i];
@@ -3061,6 +3135,7 @@ static void paint_control(struct wnd *w)
         }
         break;
     case CTL_EDIT:
+        if(w->multiedit){editmulti_paint(w,focus_hwnd==w->hwnd);break;}
         gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gc,0,0,w->w,w->h);
         if(w->title[0]) GrText(f,gc,2,1,w->title,strlen(w->title),GR_TFASCII|GR_TFTOP);
         if(focus_hwnd==w->hwnd){
@@ -3264,6 +3339,7 @@ static void dlg_command(struct wnd *d, u16 id)
 static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
     u16 len=(u16)strlen(w->title),a,b,n,off=(u16)lp,seg=(u16)(lp>>16);
+    if(w->multiedit)return editmulti_message(w,msg,wp,lp);
     if(w->ctl==CTL_LIST)return list_message(w,msg,wp,lp);
     if(msg==0x000e) return len; /* WM_GETTEXTLENGTH */
     if(msg==0x000d){ /* WM_GETTEXT */
@@ -3456,6 +3532,14 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixe
     switch (m.msg) {
     case WM_SYSKEYDOWN:
         if(m.wp==0x79){default_system_key(d,m.msg,m.wp,m.lp);break;}
+        /* Embedded forms have no system menu. Keep their own mnemonics,
+         * but let the containing application's menu use unclaimed Alt keys. */
+        if(d->parent && (m.lp&0x20000000UL)){
+            if(m.wp==0x73){default_system_key(d,m.msg,m.wp,m.lp);break;}
+            if(m.ch && !mnemonic_button(d,m.wp)){
+                default_system_key(d,WM_SYSCHAR,m.ch,m.lp);break;
+            }
+        }
         if(m.wp==0x73&&(m.lp&0x20000000UL)){dlg_command(d,IDCANCEL);break;}
         if(m.wp==0x20&&(m.lp&0x20000000UL)){menu_sys_open(d,1,0);break;}
         /* Alt mnemonics use the existing dialog button path. */
@@ -3558,12 +3642,16 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 {
     u16 hfocus = 0, k, prev_modal, prev_owner, hwnd;
     GR_WINDOW_ID frame;
-    struct wnd *d, *w;
+    struct wnd *d, *w, *parent = 0;
     struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
     u32 r;
 
+    if(modeless && (tmpl->style&WS_CHILD)){
+        parent=win_get(owner);
+        if(!parent)goto fail_template;
+    }
     if(!dialog_slots_available(tmpl->nitems)){
         wlog("w16: not enough window slots for complete dialog (%u controls)\n",tmpl->nitems);
         goto fail_template;
@@ -3590,7 +3678,8 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 
     d = win_alloc();
     if (!d) goto fail_template;
-    d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
+    if(parent)d->parent=parent->hwnd;
+    else d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
     d->isdialog = modeless ? 2 : 1;
     d->dlg_xnum=(u16)dbx_num;
     d->dlg_xden=(u16)dbx_den;
@@ -3603,7 +3692,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     strncpy(d->title, tmpl->caption, 100 - 1);
     d->x = x; d->y = y; d->w = W; d->h = H;
     d->cx = b; d->cy = b + cap; d->cw = W - 2 * b; d->ch = H - 2 * b - cap;
-    d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, GR_ROOT_WINDOW_ID, x, y, W, H,
+    d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, parent ? parent->client : GR_ROOT_WINDOW_ID, x, y, W, H,
                              GR_RGB(170, 170, 170));
     d->client = GrNewWindow(d->frame, d->cx, d->cy, d->cw, d->ch, 0, GR_RGB(255, 255, 255), 0);
     GrSelectEvents(d->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
@@ -3855,6 +3944,30 @@ u32 u_GetDlgItemInt(u16 ss, u16 ap)
     }
     if (seg) wr16(seg, off, ok);
     return ok ? (u16)(neg ? 0u - (u16)value : (u16)value) : 0;
+}
+
+/* Use sibling creation order, not the recycled HWND table slot. */
+u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
+{
+    struct wnd *ctl,*next=0,*wrap=0,*w;
+    u16 parent,curr,i,prev;
+    if(ap>0xfffau)return 0;
+    parent=AW(4);curr=AW(2);prev=AW(0);ctl=win_get(curr);
+    if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
+    for(i=0;i<MAXWIN;i++){
+        w=&wins[i];
+        if(!w->used||w->parent!=parent||!w->visible||
+           (w->style&(WS_TABSTOP|WS_DISABLED))!=WS_TABSTOP)continue;
+        if(!wrap||(prev?w->order>wrap->order:w->order<wrap->order))wrap=w;
+        if((!ctl||(prev?w->order<ctl->order:w->order>ctl->order))&&
+           (!next||(prev?w->order>next->order:w->order<next->order)))next=w;
+    }
+    return next?next->hwnd:wrap?wrap->hwnd:curr;
+}
+u32 u_GetDlgCtrlID(u16 ss,u16 ap)
+{
+    struct wnd *w=ap<=0xfffeu?win_get(AW(0)):0;
+    return w&&w->parent?w->id:0;
 }
 
 /* GetDlgItem(hDlg, nIDDlgItem) */

@@ -1099,27 +1099,40 @@ static int res_validate(struct ne_module *m)
  * (truncated to max - 1), or -1 if the string does not exist. */
 int ne_load_string(struct ne_module *m, u16 id, char *out, u16 max)
 {
-    u8 buf[512];
+    u8 buf[256], size;
     u32 off;
-    u16 len, p = 0, k;
+    u16 len, cached, p = 0, k, slot = id & 15;
     if (!max)
         return -1;
     out[0] = 0;
     if (ne_res_find(m, RT_STRING, 0, (u16)((id >> 4) + 1), &off, &len))
         return -1;
-    if (len > sizeof(buf))
-        len = sizeof(buf);
-    if (ne_read(m, off, buf, len))
+    cached = len < sizeof(buf) ? len : sizeof(buf);
+    if (ne_read(m, off, buf, cached))
         return -1;
-    for (k = 0; k < (id & 15); k++) {
+    for (k = 0; ; k++) {
         if (p >= len)
             return -1;
-        p += 1 + buf[p];
+        if (p < cached)
+            size = buf[p];
+        else if (ne_read(m, off + p, &size, 1))
+            return -1;
+        p++;
+        if (size > len - p)
+            return -1;
+        if (k == slot)
+            break;
+        p += size;
     }
-    if (p >= len || !buf[p] || p + 1u + buf[p] > len)
+    if (!size)
         return -1;
-    k = buf[p] < max - 1 ? buf[p] : (u16)(max - 1);
-    memcpy(out, buf + p + 1, k);
+    k = size < max - 1 ? size : (u16)(max - 1);
+    if (p < cached && k <= cached - p)
+        memcpy(out, buf + p, k);
+    else if (k && ne_read(m, off + p, out, k)) {
+        out[0] = 0;
+        return -1;
+    }
     out[k] = 0;
     return k;
 }

@@ -59,7 +59,7 @@ static struct placement *placement_get(struct wnd*,int);
 static void placement_moved(struct wnd*);
 static void placement_forget(struct wnd*);
 static int show_window(struct wnd*,u16);
-struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS];
+struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS]; static u32 window_order;
 static GR_WINDOW_ID nx_focus;
 static GR_WINDOW_ID GrGetFocus(void){return nx_focus;}
 static int scr_w=320,scr_h=200;
@@ -113,6 +113,9 @@ static struct wnd *dc_owner;static unsigned dc_created,dc_released;static int fa
 static u16 dc_create(struct wnd *w,int p){assert(p&&!dc_owner);if(fail_dc)return 0;dc_owner=w;dc_created++;return 0x440;}
 static void dc_release(u16 h){assert(dc_owner&&h==0x440);dc_owner=0;dc_released++;}
 u16 owner_button_create(u16,u16);
+int editmulti_init(struct wnd*w,u16 s,u16 o){(void)w;(void)s;(void)o;assert(0);return 0;}
+void editmulti_free(struct wnd*w){assert(!w->multiedit);}
+void clipboard_window_gone(u16 hwnd){(void)hwnd;}
 static void gdi_fill(unsigned w,unsigned c,int x,int y,int wd,int ht){(void)w;(void)c;(void)x;(void)y;(void)wd;(void)ht;}
 static u16 key_mods,mdi_serial;
 static int mdi_default_commands=1,query_open=1;
@@ -164,6 +167,7 @@ void scrollbar_forget(u16 w){(void)w;}\nvoid caret_destroy(u16 w){(void)w;} void
 void menu_free(u16 w){(void)w;}void purge(u16 w){(void)w;}
 static void filelist_clear(struct filelist*l){(void)l;}
 static unsigned native_calls,callback_calls;
+static u32 default_system_key(struct wnd*,u16,u16,u32);
 static u32 control_message(struct wnd*w,u16 m,u16 p,u32 l){native_calls++;return win_send(w,m,p,l);}
 u16 task_callback_instance(u16 seg,u16 off){return seg==0x2350&&off==0x123?0x4567:0;}
 u32 w16_call16(u16 off,u16 seg,u16 inst,u16 n,const u16*words)

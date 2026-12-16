@@ -95,6 +95,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','u_ModifyMenu','u_GetMenuState','u_AppendMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','append_menu','u_AppendMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

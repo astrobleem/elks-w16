@@ -136,10 +136,48 @@ static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
  }
  return 0;
 }
+#define BUILTIN_KEYBOARD 0xfff0u /* not a real-mode DGROUP */
+static int is_keyboard_module(u16 seg,u16 off)
+{
+    const char *p="KEYBOARD";
+    u16 i;
+    if(!(seg||off) || (u32)off+9>0x10000UL ||
+       ((u32)seg<<4)+off+9>0x100000UL)return 0;
+    for(i=0;i<8;i++){
+        u8 c=rd8(seg,off+i);
+        if(c>='a'&&c<='z')c-=32;
+        if(c!=(u8)p[i])return 0;
+    }
+    return !rd8(seg,off+8);
+}
+#include "keynames.h"
+u32 k_MapVirtualKey(u16 ss,u16 ap)
+{
+    u16 code=AW(2),mode=AW(0);
+    if(mode==0)return code<sizeof(kbd_to_scan)?kbd_to_scan[code]:0;
+    if(mode==1)return code<sizeof(kbd_from_scan)?kbd_from_scan[code]:0;
+    if(mode==2||mode==3)return code<sizeof(kbd_unshifted)?kbd_unshifted[code]:0;
+    return 0;
+}
+u32 k_GetKeyNameText(u16 ss,u16 ap)
+{
+    u16 n=0,max=AW(0),off=AW(2),seg=AW(4),key=AW(8),scan=key&0xff;
+    const char W16_RO_FAR *p=(key&0x100)?kbd_extended_names:kbd_names;
+    if((i16)max<=0 || !(seg||off) || (u32)off+max>0x10000UL ||
+       ((u32)seg<<4)+off+max>0x100000UL)return 0;
+    while(*p && (u8)*p!=scan){p++;while(*p)p++;p++;}
+    if(*p){p++;while(*p && n+1<max)wr8(seg,off+n++,*p++);}
+    wr8(seg,off+n,0);
+    return n;
+}
+
 u32 k_GetModuleHandle(u16 ss,u16 ap)
 {
- struct ne_module *m=ap<=0xfffcu?module_from_name(AW(2),AW(0),1):0;
- return m?m->dgroup:0;
+ struct ne_module *m;
+ if(ap>0xfffcu || !w16_mod || !w16_mod->loaded)return 0;
+ m=module_from_name(AW(2),AW(0),1);
+ if(m)return m->dgroup;
+ return is_keyboard_module(AW(2),AW(0))?BUILTIN_KEYBOARD:0;
 }
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
@@ -158,9 +196,13 @@ u32 k_FreeLibrary(u16 ss,u16 ap)
 }
 u32 k_GetProcAddress(u16 ss,u16 ap)
 {
- struct ne_module *m=ap<=0xfffau?task_instance_module(AW(4)):0;
- u16 off,seg,s,o,i;
+ struct ne_module *m;
+ u16 off,seg,s,o,i,h;
+ int builtin,idx;
  char name[64];
+ if(ap>0xfffau)return 0;
+ h=AW(4);builtin=h==BUILTIN_KEYBOARD;
+ m=builtin?w16_mod:task_instance_module(h);
  if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
  off=AW(0);seg=AW(2);
  if(seg) {
@@ -169,6 +211,10 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
    if(!(name[i]=(char)rd8(seg,off+i)))break;
   }
   if(!i||i==sizeof(name))return 0;
+ }
+ if(builtin){
+  idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
+  return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
  return ne_export(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)m->seg[s-1].sel<<16)|o;
 }
@@ -450,11 +496,9 @@ u32 k_LocalInit(u16 ss,u16 ap)
     return 1;
 }
 
-/* LocalAlloc(wFlags, wBytes) */
-u32 k_LocalAlloc(u16 ss, u16 ap)
+u16 local_alloc_for(struct ne_module *m,u16 bytes,u16 flags)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 bytes=AW(0),flags=AW(2),dg,lh_start,lh_end,p,need;
+    u16 dg,lh_start,lh_end,p,need;
     if(!m) return 0;
     dg=m->dgroup; p=lh_start=m->local_start; lh_end=m->local_end;
     if (bytes > 0xFFF0u)
@@ -491,13 +535,16 @@ u32 k_LocalAlloc(u16 ss, u16 ap)
     return 0;
 }
 
+/* LocalAlloc(wFlags, wBytes) */
+u32 k_LocalAlloc(u16 ss, u16 ap)
+{ return local_alloc_for(local_caller(ss,ap),AW(0),AW(2)); }
+
 /* LocalReAlloc(hMem,bytes,flags). Local handles are fixed offsets here.
  * Grow only into adjacent free storage: neither a retained pointer nor a DLL's
  * DS can be invalidated. Failure leaves both the block and free list intact. */
-u32 k_LocalReAlloc(u16 ss,u16 ap)
+u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 flags=AW(0),bytes=AW(2),h=AW(4),b,old,size,need,next,rest;
+    u16 b,old,size,need,next,rest;
     if(!m || !bytes || bytes>0xfff0u || (flags&~0x0042u)) return 0;
     b=lh_walk(m,h,0,0);
     if(!b) return 0;
@@ -522,28 +569,35 @@ u32 k_LocalReAlloc(u16 ss,u16 ap)
     return h;
 }
 
+u32 k_LocalReAlloc(u16 ss, u16 ap)
+{ return local_resize_for(local_caller(ss,ap),AW(4),AW(2),AW(0)); }
+
+u16 local_free_for(struct ne_module *m,u16 h)
+{
+    u16 b=lh_walk(m,h,0,0);
+    if(!b)return h;
+    wr16(m->dgroup,b,rd16(m->dgroup,b)&~1u);
+    return 0;
+}
+
 /* LocalFree(hMem): 0 on success, the handle on failure */
 u32 k_LocalFree(u16 ss, u16 ap)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 h = AW(0), b = lh_walk(m,h, 0, 0);
-    if (!b) {
-        wlog("w16: LocalFree(%04x): not a local heap block in use\n", h);
-        return h;
-    }
-    wr16(m->dgroup, b, rd16(m->dgroup, b) & ~1u);
-    return 0;
+    u16 h=AW(0), result=local_free_for(local_caller(ss,ap),h);
+    if(result)wlog("w16: LocalFree(%04x): not a local heap block in use\n",h);
+    return result;
 }
 
 u32 k_LocalLock(u16 ss, u16 ap)   { return lh_walk(local_caller(ss,ap),AW(0),0,0) ? AW(0) : 0; }
 u32 k_LocalUnlock(u16 ss, u16 ap) { (void)ss; (void)ap; return 0; }
 
-u32 k_LocalSize(u16 ss, u16 ap)
+u16 local_size_for(struct ne_module *m,u16 h)
 {
-    struct ne_module *m=local_caller(ss,ap);
-    u16 b = lh_walk(m,AW(0), 0, 0);
-    return b ? (rd16(m->dgroup, b) & ~1u) - 2 : 0;
+    u16 b=lh_walk(m,h,0,0);
+    return b?(rd16(m->dgroup,b)&~1u)-2:0;
 }
+u32 k_LocalSize(u16 ss, u16 ap)
+{ return local_size_for(local_caller(ss,ap),AW(0)); }
 
 /* ---------------------------------------------------------------- resources */
 /* FindResource returns an HRSRC naming a file range; LoadResource reads it into a segment of its own,

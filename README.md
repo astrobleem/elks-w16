@@ -59,6 +59,8 @@ The supported programs and display configurations are listed below. This is not 
 | **Windows 3.0 REVERSI** | Play against the computer, menus, hints, cursors, accelerators and About | Bring your own copy |
 | **Windows 3.0 Program Manager** | Groups and launch/close of Solitaire with `-T` on emulated 8088 CGA; full hardware support unverified | Bring your own EXE, configuration and group files |
 | **Windows 3.0 SOLITAIRE** | First deal and close on emulated CGA; basic moves and Options on experimental VGA | Bring your own copy |
+| **Windows 3.0 Notepad** | Open and save a text file, Find, Cut/Paste and grouped Undo on emulated 386 VGA; Word Wrap off, no printing | Bring your own copy; [build and memory settings](docs/build.md#notepad-and-pif-editor) |
+| **Windows 3.0 PIF Editor** | Save a PIF and reopen it after reboot on emulated 8088 CGA; Advanced Options and hardware unverified | Bring your own copy; [48-window build and launch settings](docs/build.md#notepad-and-pif-editor) |
 
 ### Windows Entertainment Pack
 
@@ -104,11 +106,11 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 | Module | Bindings / named exports | Coverage |
 | :--- | ---: | ---: |
 | KERNEL | 78 / 192 | 40.6% |
-| USER | 187 / 387 | 48.3% |
-| GDI | 78 / 235 | 33.2% |
-| **Total (default)** | **343 / 814** | **42.1%** |
+| USER | 194 / 387 | 50.1% |
+| GDI | 79 / 235 | 33.6% |
+| **Total (default)** | **351 / 814** | **43.1%** |
 
-This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 85 / 235 (36.2%) and the total to 350 / 814 (43.0%). The separate opt-in PM companion remains at 328 ordinals; enabling only `W16_PM_WEP=1` binds 307 / 814 (37.7%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
+This is a static comparison with the named exports in Windows 3.0’s `KRNL286.EXE`, `USER.EXE`, and `GDI.EXE`. The denominator counts unique named export ordinals (aliases count once); it excludes ordinal-only exports and other DLLs. The numerator counts entries W16 resolves by ordinal in its default configuration, including exported constants and raw entries, but not diagnostic traps. The optional region profile (`W16_RM_CLIP=1`) raises GDI to 86 / 235 (36.6%) and the total to 358 / 814 (44.0%). The separate opt-in PM companion remains at 328 ordinals; enabling only `W16_PM_WEP=1` binds 307 / 814 (37.7%). A binding does not prove correct behavior or that an application runs. See the app results above for what has actually been exercised.
 
 ### Display configurations
 

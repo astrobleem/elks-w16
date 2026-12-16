@@ -23,7 +23,9 @@ test: test-input host samples
 	python3 tests/winmine8088test.py
 	python3 tests/mappingtest.py
 	python3 tests/menucapacitytest.py
+	python3 tests/dialogcapacitytest.py
 	python3 tests/menustringtest.py
+	python3 tests/stringresourcetest.py
 	python3 tests/manysegtest.py
 	python3 tests/librarytest.py
 	python3 tests/localheaptest.py
@@ -50,6 +52,7 @@ test: test-input host samples
 	python3 tests/childtest.py
 	python3 tests/windowtexttest.py
 	python3 tests/editcontroltest.py
+	python3 tests/multiedittest.py
 	python3 tests/filelisttest.py
 	python3 tests/textlayouttest.py
 	python3 tests/statictexttest.py

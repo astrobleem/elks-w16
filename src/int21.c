@@ -1,5 +1,5 @@
 /* ELKS switches user registers, not real-mode interrupt vectors. Install a
- * single resident router, never a second process-local INT 21h vector. Each
+ * resident INT 21h/2Fh pair, never a process-local vector. Each
  * task registers its guest SS, DOS handler and private loader DS. The
  * thunk can select private data/stack while sharing immutable native code.
  *
@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include "int21.h"
 void w16_int21_router(void);
-u16 W16_CDECL w16_route_begin(u16,u16,u16);
+u16 W16_CDECL w16_route_begin(u16,u16,u16,u16,u16);
 u16 W16_CDECL w16_route_add(u16,u16,u16,u16,u16,u16,u16);
 u16 W16_CDECL w16_get_ds(void);
 i16 W16_CDECL w16_route_finish(void);
@@ -20,7 +20,7 @@ static struct route_state *route;
 static int signature(u32 v)
 {
  u16 s=(u16)(v>>16),o=(u16)v;
- return o<=65518u&&((u32)s<<4)+o+18<=0x100000UL&&
+ return o<=65516u&&((u32)s<<4)+o+20<=0x100000UL&&
   rd16(s,o+2)==W16_INT21_MAGIC0&&rd16(s,o+4)==W16_INT21_MAGIC1;
 }
 static int add(u16 key)
@@ -32,9 +32,9 @@ static int add(u16 key)
 }
 int int21_router_open(u16 key)
 {
- u32 old;u16 table;
+ u32 old,mux;u16 table;
  if(route||!key)return -1;
- old=w16_getvect(0x21);
+ old=w16_getvect(0x21);mux=w16_getvect(0x2f);
  if(signature(old))return -1; /* explicit same-session attachment required */
  route=malloc(sizeof(*route));if(!route)return -1;
  if(seg_alloc((W16_INT21_BYTES+15)/16,&table)){free(route);route=0;return -1;}
@@ -43,7 +43,7 @@ int int21_router_open(u16 key)
  fzero(table,0,W16_INT21_BYTES);wr16(table,0,1);
  /* Compare-and-install atomically: another root may have started while we
   * allocated. Never overwrite a vector that changed under us. */
- if(!w16_route_begin(table,(u16)old,(u16)(old>>16))) {
+ if(!w16_route_begin(table,(u16)old,(u16)(old>>16),(u16)mux,(u16)(mux>>16))) {
   seg_free(table);free(route);route=0;return -1;
  }
  if(add(key)){int21_router_close();return -1;}
@@ -51,7 +51,7 @@ int int21_router_open(u16 key)
 }
 int int21_router_attach(u16 key,u16 table,u32 vector)
 {
- if(route||!key||!table||w16_getvect(0x21)!=vector||!signature(vector)||rd16((u16)(vector>>16),(u16)vector+6)!=2||
+ if(route||!key||!table||w16_getvect(0x21)!=vector||!signature(vector)||rd16((u16)(vector>>16),(u16)vector+6)!=W16_INT21_VERSION||
     rd16((u16)(vector>>16),(u16)vector+8)!=table)return -1;
  route=malloc(sizeof(*route));if(!route)return -1;
  route->owner=0;route->table=table;route->vector=vector;route->token=0;

@@ -25,6 +25,14 @@ static u32 compare(u16 ss,u16 ap,int fold)
 }
 u32 u_lstrcmpi(u16 ss,u16 ap){return compare(ss,ap,1);}
 u32 u_lstrcmp(u16 ss,u16 ap){return compare(ss,ap,0);}
+/* The runtime exposes a fixed Western single-byte ANSI code page, so no
+ * octet can start a double-byte character. This is not a DBCS locale. */
+u32 u_IsTwoByteCharPrefix(u16 ss,u16 ap)
+{
+    (void)ss; (void)ap;
+    return 0;
+}
+
 u32 u_AnsiNext(u16 ss,u16 ap)
 {
     u16 s,o;

@@ -8,27 +8,30 @@ u16 owner_button_create(u16 ss, u16 ap)
     int x=(i16)AW(16), y=(i16)AW(14), width=(i16)AW(12), height=(i16)AW(10);
     u32 style=AL(18);
     char cls[24];
-    int i, kind = style & 0xf;
+    int i,kind=style&0xf,edit;
     if (AW(28)) fstrncpy_in(cls, AW(28), AW(26), sizeof(cls));
     else strcpy(cls, "(atom)");
     for (i=0; cls[i]; i++)
         if (cls[i]>='a' && cls[i]<='z') cls[i]-='a'-'A';
-    if (strcmp(cls,"BUTTON") || (kind > 1 && kind != BS_OWNERDRAW)) {
+    edit=!strcmp(cls,"EDIT") && (style&0x0004UL) && (style&0x0080UL) &&
+         !(style&0x003bUL);
+    if (!edit && (strcmp(cls,"BUTTON") || (kind > 1 && kind != BS_OWNERDRAW))) {
         wlog("w16: CreateWindow: unsupported built-in class \"%s\" or style\n", cls);
         return 0;
     }
-    if (!d || d->ctl || (d->isdialog && d->ended) || (kind == BS_OWNERDRAW && !d->isdialog) ||
+    if (!d || d->ctl || (d->isdialog && d->ended) || (!edit && kind == BS_OWNERDRAW && !d->isdialog) ||
         !(style&WS_CHILD) || (style&WS_POPUP) ||
         width<1 || height<1 || width>32760 || height>32760)
         return 0;
     w=win_alloc();
     if (!w) return 0;
-    w->ctl=CTL_BUTTON; w->style=style; w->parent=d->hwnd;
-    w->id=AW(6); w->hinst=AW(4);
+    w->ctl=edit?CTL_EDIT:CTL_BUTTON; w->style=style; w->parent=d->hwnd;
+    w->id=AW(6); w->hinst=AW(4)?AW(4):d->hinst;
     w->x=x; w->y=y; w->w=w->cw=width; w->h=w->ch=height;
-    if (AW(24)) fstrncpy_in(w->title,AW(24),AW(22),100);
+    if(edit && !editmulti_init(w,AW(24),AW(22))){w->used=0;return 0;}
+    if (!edit && AW(24)) fstrncpy_in(w->title,AW(24),AW(22),100);
     w->frame=w->client=GrNewWindow(d->client,x,y,width,height,0,GR_RGB(255,255,255),0);
-    if (!w->frame) { w->used=0; return 0; }
+    if (!w->frame) { if(edit)editmulti_free(w);w->used=0;return 0; }
     if (x<0 || y<0) GrMoveWindow(w->frame,x,y);
     GrSelectEvents(w->frame,GR_EVENT_MASK_EXPOSURE|GR_EVENT_MASK_BUTTON_DOWN|
                    GR_EVENT_MASK_BUTTON_UP|GR_EVENT_MASK_FOCUS_OUT|

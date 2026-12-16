@@ -7,10 +7,12 @@
 .global w16_int21_router
 w16_int21_router:
  .byte 0xeb, .Ldispatch-w16_int21_router-2
- .word W16_INT21_MAGIC0, W16_INT21_MAGIC1, 2
+ .word W16_INT21_MAGIC0, W16_INT21_MAGIC1, W16_INT21_VERSION
 .Ltable: .word 0
 .Lold: .word 0,0
 .Ltarget: .word 0,0
+ .word .Lmux_entry // W16_INT2F_ENTRY_AT, private children have different CS
+.Loldmux: .word 0,0
 .Ldispatch:
  push %bp
  push %ds
@@ -65,7 +67,57 @@ w16_int21_router:
  mov $1,%ax
  iret
 
-// begin(table, old offset, old CS) -> 1 installed, 0 ownership changed.
+// Handle only the exact Windows enhanced-mode readiness query for
+// registered Win16 callers. In real mode AL=0 (already in AX=1600h).
+// Keep the caller's original interrupt frame and all registers intact.
+.Lmux_entry:
+ pushf
+ cmp $0x1600,%ax
+ jne .Lmux_other
+ push %ds
+ push %si
+ push %cx
+ push %ax
+ push %bx
+ mov %cs:.Ltable,%ax
+ or %ax,%ax
+ jz .Lmux_miss
+ mov %ax,%ds
+ mov %ss,%bx
+ mov $2,%si
+ mov $W16_INT21_TASKS,%cx
+.Lmux_scan:
+ cmp %bx,(%si)
+ je .Lmux_answer
+ add $8,%si
+ loop .Lmux_scan
+.Lmux_miss:
+ pop %bx
+ pop %ax
+ pop %cx
+ pop %si
+ pop %ds
+.Lmux_other:
+ cmpw $0,%cs:.Loldmux
+ jne .Lmux_chain
+ cmpw $0,%cs:.Loldmux+2
+ jne .Lmux_chain
+ popf
+ iret
+.Lmux_chain:
+ popf
+ ljmpw *%cs:.Loldmux
+.Lmux_answer:
+ pop %bx
+ pop %ax
+ pop %cx
+ pop %si
+ pop %ds
+ popf
+ iret
+
+// begin(table, old DOS offset/CS, old multiplex offset/CS) -> installed.
+
 .global w16_route_begin
 w16_route_begin:
  push %bp
@@ -82,6 +134,16 @@ w16_route_begin:
  mov 10(%bp),%bx
  cmp %bx,%es:0x86
  jne .Lbegin_fail
+ mov 12(%bp),%bx
+ cmp %bx,%es:0xbc
+ jne .Lbegin_fail
+ mov 14(%bp),%bx
+ cmp %bx,%es:0xbe
+ jne .Lbegin_fail
+ mov %bx,%cs:.Loldmux+2
+ mov 12(%bp),%bx
+ mov %bx,%cs:.Loldmux
+ mov 10(%bp),%bx
  mov %bx,%cs:.Lold+2
  mov 8(%bp),%bx
  mov %bx,%cs:.Lold
@@ -91,6 +153,9 @@ w16_route_begin:
  mov %bx,%es:0x84
  mov %cs,%bx
  mov %bx,%es:0x86
+ mov %bx,%es:0xbe
+ mov $.Lmux_entry,%bx
+ mov %bx,%es:0xbc
  mov $1,%ax
  jmp .Lbegin_done
 .Lbegin_fail:
@@ -123,6 +188,13 @@ w16_route_add:
  jne .Ladd_fail
  mov 16(%bp),%ax
  cmp %ax,%es:0x86
+ jne .Ladd_fail
+ cmp %ax,%es:0xbe
+ jne .Ladd_fail
+ mov %ax,%ds
+ mov 14(%bp),%bx
+ mov W16_INT2F_ENTRY_AT(%bx),%ax
+ cmp %ax,%es:0xbc
  jne .Ladd_fail
  mov 6(%bp),%ds
  cmpw $1,0
@@ -186,6 +258,11 @@ w16_route_finish:
  mov %cs,%ax
  cmp %ax,%es:0x86
  jne .Lfinish_foreign
+ cmp %ax,%es:0xbe
+ jne .Lfinish_foreign
+ mov $.Lmux_entry,%ax
+ cmp %ax,%es:0xbc
+ jne .Lfinish_foreign
  mov %cs:.Ltable,%ax
  mov %ax,%ds
  mov $2,%si
@@ -200,6 +277,10 @@ w16_route_finish:
  mov %ax,%es:0x84
  mov %cs:.Lold+2,%ax
  mov %ax,%es:0x86
+ mov %cs:.Loldmux,%ax
+ mov %ax,%es:0xbc
+ mov %cs:.Loldmux+2,%ax
+ mov %ax,%es:0xbe
  movw $0,%cs:.Ltable
  mov $1,%ax
  jmp .Lfinish_done

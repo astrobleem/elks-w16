@@ -31,12 +31,15 @@ BOOL CALLBACK __export TestDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lP
 }
 
 static UINT commands, result, initializations, destroys, bad;
-static BOOL destroy_in_init;
+static BOOL destroy_in_init, parent_system_key;
 static HWND initial_edit;
 
 BOOL CALLBACK __export ModelDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
+    case WM_SYSKEYDOWN:
+        if(wp==VK_F4 && (lp&0x20000000UL))parent_system_key=TRUE;
+        return TRUE;
     case WM_INITDIALOG:
         ++initializations;
         initial_edit = (HWND)wp;
@@ -158,6 +161,42 @@ done:
     return rc;
 }
 
+LRESULT CALLBACK __export TestShortFrame(HWND wnd,UINT msg,WPARAM wp,LPARAM lp)
+{
+    return DefWindowProc(wnd,msg,wp,lp);
+}
+
+static int test_child_dialog(HINSTANCE inst, DLGPROC proc)
+{
+    HWND main,child,edit,with_menu,without_menu;
+    WNDCLASS wc;
+    RECT a,b;
+    if(CreateDialog(inst,"ChildDlg",NULL,proc))return 40;
+    main=CreateDialog(inst,"ModelDlg",NULL,proc);
+    if(!main)return 41;
+    child=CreateDialog(inst,"ChildDlg",main,proc);
+    if(!child||GetParent(child)!=main||!IsChild(main,child))return 42;
+    edit=GetDlgItem(child,ID_EDIT);
+    if(!edit||!IsChild(main,edit)||GetParent(edit)!=child||!IsWindowVisible(child))return 43;
+    if(!test_msg(child,edit,WM_SYSKEYDOWN,VK_F4,0x20000000UL)||!parent_system_key)return 49;
+    DestroyWindow(main);
+    if(IsWindow(child)||IsWindow(edit))return 44;
+    wc.style=0;wc.lpfnWndProc=TestShortFrame;wc.cbClsExtra=0;wc.cbWndExtra=0;wc.hInstance=inst;
+    wc.hIcon=NULL;wc.hCursor=NULL;wc.hbrBackground=NULL;
+    wc.lpszMenuName="DlgMenu";wc.lpszClassName="ShortWithMenu";
+    if(!RegisterClass(&wc))return 45;
+    wc.lpszMenuName=NULL;wc.lpszClassName="ShortNoMenu";
+    if(!RegisterClass(&wc))return 46;
+    with_menu=CreateWindow("ShortWithMenu","",WS_OVERLAPPEDWINDOW,0,0,160,20,0,0,inst,0);
+    without_menu=CreateWindow("ShortNoMenu","",WS_OVERLAPPEDWINDOW,0,0,160,20,0,0,inst,0);
+    if(!with_menu||!without_menu||!GetMenu(with_menu))return 47;
+    MoveWindow(with_menu,0,0,160,80,FALSE);
+    MoveWindow(without_menu,0,0,160,80,FALSE);
+    GetClientRect(with_menu,&a);GetClientRect(without_menu,&b);
+    DestroyWindow(with_menu);DestroyWindow(without_menu);
+    return b.bottom>a.bottom?0:48;
+}
+
 int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, int nCmdShow)
 {
     FARPROC lpfn;
@@ -168,9 +207,10 @@ int PASCAL WinMain(HANDLE hInstance, HANDLE hPrevInstance, LPSTR lpszCmdLine, in
     (void)nCmdShow;
     if (hPrevInstance)
         return 0;
-    if (lpszCmdLine && (*lpszCmdLine == 'M' || *lpszCmdLine == 'm' || *lpszCmdLine == 'F')) {
+    if (lpszCmdLine && (*lpszCmdLine == 'M' || *lpszCmdLine == 'm' || *lpszCmdLine == 'F' || *lpszCmdLine == 'X')) {
         lpfn = MakeProcInstance((FARPROC)ModelDlgProc, hInstance);
-        r = *lpszCmdLine == 'F' ? test_dialog_map(hInstance, (DLGPROC)lpfn) : test_modeless(hInstance, (DLGPROC)lpfn);
+        if (*lpszCmdLine == 'X') r=test_child_dialog(hInstance,(DLGPROC)lpfn);
+        else r = *lpszCmdLine == 'F' ? test_dialog_map(hInstance, (DLGPROC)lpfn) : test_modeless(hInstance, (DLGPROC)lpfn);
         FreeProcInstance(lpfn);
         return r;
     }

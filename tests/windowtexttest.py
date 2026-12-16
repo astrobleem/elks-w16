@@ -18,6 +18,7 @@ code='''#define W16_LAZY_UI
 #define GR_WINDOW_ID u16
 '''+re.search(r'struct wnd \{.*?\n\};',h,re.S)[0]+'''
 static struct wnd wins[MAXWIN];
+static u32 window_order;
 static int left=-1,live;
 static void *checked_calloc(unsigned n,unsigned bytes) {void*p;if(!left)return 0;if(left>0)left--;p=calloc(n,bytes);if(p)live++;return p;}
 static void checked_free(void*p) {if(p){assert(live>0);live--;free(p);}}

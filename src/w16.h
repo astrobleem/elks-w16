@@ -220,7 +220,11 @@ int  ne_load_string(struct ne_module *m, u16 id, char *out, u16 max);   /* STRIN
 int  ne_res_find_t(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len);
 
 /* dialog templates (Windows 3.x DLGTEMPLATE) */
+#if W16_RM_LARGE_WINDOWS
+#define DLG_MAXITEMS 47 /* modeless forms up to the larger window budget */
+#else
 #define DLG_MAXITEMS 32
+#endif
 struct dlg_item {
     i16  x, y, cx, cy;
     u16  id;
@@ -316,6 +320,10 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #endif
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
 extern struct ne_module *w16_mod, *w16_aux;
+u16 local_alloc_for(struct ne_module *,u16 bytes,u16 flags);
+u16 local_resize_for(struct ne_module *,u16 handle,u16 bytes,u16 flags);
+u16 local_free_for(struct ne_module *,u16 handle);
+u16 local_size_for(struct ne_module *,u16 handle);
 struct ne_module *task_instance_module(u16 instance);
 u16 task_callback_instance(u16 code,u16 pc);
 extern u16 w16_app_ss, w16_app_sp, w16_ldr_sp;
@@ -365,6 +373,9 @@ u32 global_size(u16 h);
 void global_shutdown(void);
 int global_clipboard_take(u16 h);
 void global_clipboard_release(u16 h);
+int clipboard_copy_text(u16 hwnd,u16 seg,u16 off,u16 len);
+u16 clipboard_lock_text(u16 *seg,u16 *capacity);
+void clipboard_window_gone(u16 hwnd);
 void clipboard_shutdown(void);
 int clipboard_owns_gdi(u16 h);
 int gdi_clipboard(u16 h,u16 format,int release);

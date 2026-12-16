@@ -30,6 +30,11 @@ struct wnd {int used;};static struct wnd window;
 struct wnd *win_get(u16 h){return h==0x100?&window:0;}
 static int global_clipboard_take(u16 h){(void)h;return 0;}
 static void global_clipboard_release(u16 h){(void)h;assert(!"unexpected global handle");}
+static u16 global_alloc(u32 bytes,u16 flags){(void)bytes;(void)flags;assert(!"unexpected global allocate");return 0;}
+static int global_pointer(u16 h,u32 *ptr){(void)h;(void)ptr;assert(!"unexpected global lock");return 0;}
+static u16 global_free(u16 h){(void)h;assert(!"unexpected global free");return 0;}
+static u32 global_unlock(u16 h){(void)h;assert(!"unexpected global unlock");return 0;}
+static u32 global_size(u16 h){(void)h;assert(!"unexpected global size");return 0;}
 int gdi_clipboard(u16,u16,int);
 '''
 code+=(root/'src/clipboard.c').read_text().replace('#include "w16.h"','')

@@ -49,6 +49,8 @@ static int menu_sys_allows_close(struct wnd *w){(void)w;return 1;}
 int menu_key(struct wnd*w,GR_KEY ch,u32 mods){assert(w==nodes&&w->hmenu==9);assert((mods&MWKMOD_ALT)||ch==MWKEY_F10);menus++;lastchar=ch;return 1;}
 int menu_sys_open(struct wnd*w,int keyboard,u32 hilite){assert(w==nodes&&keyboard&&!hilite);systems++;return 1;}
 static int cancels;
+static int claimed;
+static struct wnd *mnemonic_button(struct wnd *w,u16 wp){(void)wp;return claimed?w:0;}
 #define IDCANCEL 2
 static void dlg_command(struct wnd*w,u16 id){assert(w==nodes&&id==IDCANCEL);cancels++;}
 static u32 default_system_key(struct wnd*,u16,u16,u32);
@@ -60,7 +62,7 @@ state=u[u.index('#define INPUT_KEY'):u.index('/* MSG.time is a real clock tick')
 code=pre+state+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('u_TranslateMessage')+fn('default_system_key')
 modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
 modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
-code+='static void modal_down(u16 key,u32 lp){struct{u16 msg,wp;u32 lp;}m={WM_SYSKEYDOWN,key,lp};struct wnd*d=nodes;switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
+code+='static void modal_down(struct wnd*d,u16 key,u8 ch,u32 lp){struct{u16 msg,wp;u32 lp;u8 ch;}m={WM_SYSKEYDOWN,key,lp,ch};switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
 code+='static void event(GR_EVENT *ev){struct wnd*w;int isclient;switch(ev->type){'+keys+'}}\n'
 code+=r"""
 static void key(int type,int ch,unsigned mods){GR_EVENT e;memset(&e,0,sizeof(e));e.type=type;e.keystroke.wid=3;e.keystroke.ch=ch;e.keystroke.modifiers=mods;e.keystroke.scancode=17;event(&e);}
@@ -82,7 +84,7 @@ int main(void){struct qmsg m,c;
  win_send(nodes+2,WM_SYSKEYDOWN,0x73,1);assert(closes==1);
  win_send(nodes+2,WM_SYSKEYUP,0x79,0xc0000001UL);assert(menus==1); /* handled down never armed default */
  win_send(nodes+2,WM_SYSKEYDOWN,0x79,1);assert(menus==1);win_send(nodes+2,WM_SYSKEYUP,0x79,0xc0000001UL);assert(menus==2&&lastchar==MWKEY_F10);
- nodes[0].hmenu=0;modal_down(0x79,1);win_send(nodes,WM_SYSKEYUP,0x79,0xc0000001UL);assert(systems==2);modal_down(0x73,0x20000001UL);assert(cancels==1);
+ nodes[0].hmenu=0;modal_down(nodes,0x79,0,1);win_send(nodes,WM_SYSKEYUP,0x79,0xc0000001UL);assert(systems==2);modal_down(nodes,0x73,0,0x20000001UL);assert(cancels==1);
  /* Multiple keys can have identical real millisecond stamps. Match the full MSG. */
  key(GR_EVENT_TYPE_KEY_DOWN,'x',0);dequeue(&m);msgclock--;
  key(GR_EVENT_TYPE_KEY_DOWN,'y',0);dequeue(&c);
@@ -107,6 +109,10 @@ int main(void){struct qmsg m,c;
  ttykey(GR_EVENT_TYPE_KEY_DOWN,'j',MWKMOD_CTRL);
  dequeue(&m);assert(state('J')==0x8000 && state(0x11)==0x8000);
  post_tty_keyup();dequeue(&m);assert(state('J')==0 && state(0x11)==0 && !keyup_pending);
+ nodes[0].hmenu=9;
+ modal_down(nodes+1,'F','f',0x20000001UL);assert(menus==3&&lastchar=='f');
+ claimed=1;modal_down(nodes+1,'A','a',0x20000001UL);assert(menus==3);
+ modal_down(nodes+1,0x73,0,0x20000001UL);assert(closes==2&&cancels==1);
  puts("USER system keys and keyboard state: context, real/synthetic releases, translation, MDI default routing, interception and normal characters passed");
 }
 """

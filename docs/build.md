@@ -253,6 +253,12 @@ w16 reversi.exe
 
 Clock's Settings menu switches display mode and opens About. Reversi supports mouse play, Game → Hint, Backspace, Skill selection and About. Other Help commands display a message because there is no Help viewer.
 
+### Notepad and PIF Editor
+
+On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. On the 640 KiB VGA test image this required reducing the heap on a copy of the Nano-X server to 24 KiB (`chmem -h 24576 /path/to/nano-x`). Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Edit → Undo reversed a run of typing. Physical-hardware operation remains unverified.
+
+On an emulated 8088 with CGA, the unchanged Windows 3.0 PIF Editor opened its main form, opened File with Alt+F, saved a test PIF, and exited through Alt+F4. The saved PIF contained the entered program name and window title. Both fields reappeared after rebooting and reopening the file; its bytes did not change. Build with `W16_RM_LARGE_WINDOWS=1` and launch with `w16 -H 6144 pifedit.exe`. The main form has 34 controls; it does not fit the default profile. This does not verify its Advanced Options dialog, VGA within 640 KiB, or physical hardware.
+
 ## Host-side checks
 
 The host build checks loading and resources using simulated memory. **It does not run the application's 16-bit instructions or validate an emulator display.**
@@ -395,7 +401,7 @@ python3 tools/w16compact.py --large-windows --heap-kib 14 \
 Use the same region-enabled VGA Nano-X server with a 14 KiB heap
 (`chmem -h 14336 /path/to/nano-x` on a **copy** of the server). Run
 `w16pipe -l WEPUTIL=weputil.dll pipe.exe` from a writable guest directory.
-The larger profile keeps 40 window slots and enough heap for the
+The earlier 40-window build supplied enough slots and heap for the
 30-control score dialog. On the emulated 8088, an earned score of 50
 accepted a name, drew it in both score lists, saved to the game's own
 score file, and exited with code 0. A cold boot reopened the saved
@@ -411,7 +417,7 @@ font when drawing, just like CreateFontIndirect.
 ### TriPeaks on real-mode VGA
 
 Build the [Taipei VGA profile](#taipei-on-real-mode-vga) with
-`W16_RM_LARGE_WINDOWS=1` as well. This keeps room for 40 Win16 windows;
+`W16_RM_LARGE_WINDOWS=1` as well. This keeps room for 48 Win16 windows;
 the default remains 32. TriPeaks keeps 32 windows live and its first-run
 name dialog needs five additional slots including the dialog itself.
 On a **copy** of the matching region-enabled VGA Nano-X server, use

@@ -2,12 +2,19 @@
  * A zero WinMain exit code means success; nonzero names the failed check. */
 #include <windows.h>
 
+extern BOOL WINAPI IsTwoByteCharPrefix(BYTE);
+
 static char classname[] = "W16StateTest";
 static int check_click, click_step, stress_click;
+static int probe_erase, erase_calls, accept_erase;
 static const UINT click_messages[]={WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP};
 
 LRESULT CALLBACK __export state_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (probe_erase && m==WM_ERASEBKGND) {
+        erase_calls++;
+        return accept_erase;
+    }
     if (check_click && m==WM_PAINT) {
         PAINTSTRUCT ps;
         BeginPaint(h,&ps);
@@ -323,6 +330,218 @@ static int reserved_heap(void)
     return 0;
 }
 
+/* Real multiline controls expose their task-local text handle. */
+static int multiline_state(HINSTANCE inst)
+{
+    HWND parent,edit;
+    HLOCAL old,newbuf;
+    LPSTR p;
+    char buf[40];
+    int rc=0;
+    parent=CreateWindow(classname,"Edit test",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+                        10,10,200,112,NULL,NULL,inst,NULL);
+    if(!parent)return 76;
+    edit=CreateWindow("EDIT","",WS_CHILD|WS_VISIBLE|ES_MULTILINE|ES_AUTOVSCROLL|ES_AUTOHSCROLL,
+                      2,2,150,68,parent,(HMENU)15,inst,NULL);
+    if(!edit){rc=77;goto done;}
+    SetFocus(edit);
+    old=(HLOCAL)SendMessage(edit,EM_GETHANDLE,0,0);
+    if(!old||!LocalSize(old)||SendMessage(edit,EM_GETLINECOUNT,0,0)!=1){rc=78;goto done;}
+    SetWindowText(edit,"abc\r\ndef\r\n");
+    if(GetWindowText(edit,buf,sizeof(buf))!=10 || lstrcmp(buf,"abc\r\ndef\r\n") ||
+       SendMessage(edit,EM_GETLINECOUNT,0,0)!=3 ||
+       SendMessage(edit,EM_GETSEL,0,0)!=0 || SendMessage(edit,EM_GETMODIFY,0,0)){rc=79;goto done;}
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(3,3));
+    SendMessage(edit,WM_CHAR,'!',1);
+    SendMessage(edit,WM_CHAR,VK_RETURN,1);
+    if(SendMessage(edit,EM_GETLINECOUNT,0,0)!=4 || GetWindowTextLength(edit)!=13 ||
+       !SendMessage(edit,EM_GETMODIFY,0,0)){rc=80;goto done;}
+    SendMessage(edit,WM_CHAR,VK_BACK,1);
+    if(GetWindowText(edit,buf,sizeof(buf))!=11 || lstrcmp(buf,"abc!\r\ndef\r\n") ||
+       SendMessage(edit,EM_LINEINDEX,1,0)!=6){rc=81;goto done;}
+    newbuf=LocalAlloc(LMEM_MOVEABLE|LMEM_ZEROINIT,64);
+    p=(LPSTR)LocalLock(newbuf);
+    if(!p){rc=82;goto done;}
+    lstrcpy(p,"one\r\ntwo");
+    LocalUnlock(newbuf);
+    if(!SendMessage(edit,EM_SETHANDLE,newbuf,0)){LocalFree(newbuf);rc=83;goto done;}
+    if(SendMessage(edit,EM_GETHANDLE,0,0)!=newbuf||!LocalSize(old)||
+       SendMessage(edit,EM_GETMODIFY,0,0)||SendMessage(edit,EM_GETSEL,0,0)!=0){rc=84;goto done;}
+    LocalFree(old);
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(0,3));
+    SendMessage(edit,EM_REPLACESEL,0,(LPARAM)(LPCSTR)"XYZ");
+    if(GetWindowText(edit,buf,sizeof(buf))!=8 || lstrcmp(buf,"XYZ\r\ntwo") ||
+       SendMessage(edit,EM_GETSEL,0,0)!=MAKELONG(3,3)){rc=85;goto done;}
+    SendMessage(edit,EM_SETSEL,0,MAKELONG(0,3));
+    SendMessage(edit,WM_COPY,0,0);
+    if(GetClipboardOwner()!=edit || !IsClipboardFormatAvailable(CF_TEXT)){rc=94;goto done;}
+    SendMessage(edit,WM_CUT,0,0);
+    if(GetWindowText(edit,buf,sizeof(buf))!=5||lstrcmp(buf,"\r\ntwo")){rc=95;goto done;}
+    SendMessage(edit,WM_PASTE,0,0);
+    if(GetWindowText(edit,buf,sizeof(buf))!=8||lstrcmp(buf,"XYZ\r\ntwo")){rc=96;goto done;}
+    if(!SendMessage(edit,EM_CANUNDO,0,0) || !SendMessage(edit,WM_UNDO,0,0) ||
+       GetWindowText(edit,buf,sizeof(buf))!=5 || lstrcmp(buf,"\r\ntwo")){rc=98;goto done;}
+    if(!SendMessage(edit,EM_UNDO,0,0) || GetWindowText(edit,buf,sizeof(buf))!=8 ||
+       lstrcmp(buf,"XYZ\r\ntwo") || SendMessage(edit,EM_GETSEL,0,0)!=MAKELONG(0,3)){rc=99;goto done;}
+    SendMessage(edit,EM_EMPTYUNDOBUFFER,0,0);
+    if(SendMessage(edit,EM_CANUNDO,0,0) || SendMessage(edit,EM_UNDO,0,0)){rc=100;goto done;}
+    DestroyWindow(edit);
+    if(LocalSize(newbuf))rc=86;
+    else if(GetClipboardOwner() || !IsClipboardFormatAvailable(CF_TEXT))rc=97;
+done:
+    DestroyWindow(parent);
+    return rc;
+}
+
+static int display_escape_state(void)
+{
+    HDC screen=CreateDC("display",NULL,NULL,NULL),memory;
+    unsigned code;
+    DWORD rgb=0x87654321UL;
+    int rc=0;
+    if(!screen)return 87;
+    if(CreateDC("NoSuchPrinter","NoSuchPrinter","LPT1",NULL) ||
+       CreateDC(NULL,NULL,NULL,NULL)){rc=88;goto release;}
+    memory=CreateCompatibleDC(screen);
+    if(!memory){rc=89;goto release;}
+    code=GETCOLORTABLE;
+    if(Escape(screen,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL)!=1 ||
+       Escape(memory,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL) ||
+       Escape(screen,QUERYESCSUPPORT,1,(LPCSTR)&code,NULL)){rc=90;goto dispose;}
+    code=STARTDOC;
+    if(Escape(screen,QUERYESCSUPPORT,2,(LPCSTR)&code,NULL) ||
+       Escape(screen,STARTDOC,4,"Test",&rgb) || rgb!=0x87654321UL){rc=91;goto dispose;}
+    code=0xffff;
+    if(Escape(screen,GETCOLORTABLE,2,(LPCSTR)&code,&rgb) || rgb!=0x87654321UL){rc=92;goto dispose;}
+    code=0;
+    if(Escape(screen,GETCOLORTABLE,2,(LPCSTR)&code,&rgb)!=1 ||
+       (rgb&0xff000000UL) || Escape(memory,GETCOLORTABLE,2,(LPCSTR)&code,&rgb))
+        rc=93;
+dispose:
+    DeleteDC(memory);
+release:
+    DeleteDC(screen);
+    return rc;
+}
+
+static int dialog_control_state(HINSTANCE inst)
+{
+    HWND parent,a,b,c,d,e;
+    HMENU m;
+    int rc=101;
+    parent=CreateWindow(classname,"Dialog navigation",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                        8,8,200,126,NULL,NULL,inst,NULL);
+    if(!parent)return rc;
+    a=CreateWindow(classname,"A",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,1,60,12,parent,(HMENU)15,inst,NULL);
+    b=CreateWindow(classname,"B",WS_CHILD|WS_TABSTOP,1,14,60,12,parent,(HMENU)81,inst,NULL);
+    c=CreateWindow(classname,"C",WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_DISABLED,1,27,60,12,parent,(HMENU)30,inst,NULL);
+    d=CreateWindow(classname,"D",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,40,60,12,parent,(HMENU)12,inst,NULL);
+    if(!a||!b||!c||!d)goto done;
+    rc=102;
+    if(GetDlgCtrlID(a)!=15||GetDlgCtrlID(d)!=12||GetDlgCtrlID(parent)||
+       GetNextDlgTabItem(parent,a,FALSE)!=d||GetNextDlgTabItem(parent,d,TRUE)!=a)goto done;
+    DestroyWindow(b);
+    e=CreateWindow(classname,"E",WS_CHILD|WS_VISIBLE|WS_TABSTOP,1,53,60,12,parent,(HMENU)77,inst,NULL);
+    rc=103;
+    if(!e||GetDlgCtrlID(e)!=77||GetNextDlgTabItem(parent,d,FALSE)!=e||
+       GetNextDlgTabItem(parent,e,FALSE)!=a||GetNextDlgTabItem(parent,a,TRUE)!=e)goto done;
+    m=GetSystemMenu(parent,FALSE);
+    rc=104;
+    if(!m||!ChangeMenu(m,0,"Sample",0x210,MF_APPEND)||
+       !ChangeMenu(m,0x210,"Edited",0x211,MF_CHANGE)||
+       !ChangeMenu(m,0x211,NULL,0,MF_DELETE)||
+       ChangeMenu(m,0x211,NULL,0,MF_DELETE))goto done;
+    rc=0;
+done:
+    DestroyWindow(parent);
+    return rc;
+}
+
+static int keyboard_module_state(void)
+{
+    HMODULE k=GetModuleHandle("KEYBOARD");
+    UINT (FAR PASCAL *map)(UINT,UINT);
+    int (FAR PASCAL *name)(LONG,LPSTR,int);
+    char text[16];
+    if(!k)return 105;
+    map=(UINT(FAR PASCAL *)(UINT,UINT))GetProcAddress(k,"MapVirtualKey");
+    name=(int(FAR PASCAL *)(LONG,LPSTR,int))GetProcAddress(k,(LPCSTR)133UL);
+    if(!map||!name||GetProcAddress(k,"NoSuchFunction"))return 106;
+    if(map('A',0)!=0x1e||map(0x1e,1)!='A'||map('A',2)!='A'||map(0xffff,0))return 107;
+    if(name(0x011c0000L,text,sizeof(text))<1||lstrcmp(text,"Num Enter"))return 108;
+    if(name(0x000e0000L,text,5)!=4||lstrcmp(text,"Back"))return 109;
+    return 0;
+}
+
+static int popup_state(HINSTANCE inst)
+{
+    HWND owner, child, free_popup, owned;
+    if(AnyPopup())return 110;
+    owner=CreateWindow(classname,"Owner",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                       8,8,192,100,NULL,NULL,inst,NULL);
+    if(!owner)return 111;
+    child=CreateWindow(classname,"Child",WS_VISIBLE|WS_CHILD,
+                       4,4,64,32,owner,(HMENU)1,inst,NULL);
+    free_popup=CreateWindow(classname,"Unowned",WS_VISIBLE|WS_POPUP,
+                            8,8,64,32,NULL,NULL,inst,NULL);
+    owned=CreateWindow(classname,"Owned",WS_POPUP,
+                       8,8,64,32,owner,NULL,inst,NULL);
+    if(!child||!free_popup||!owned||AnyPopup())return 112;
+    ShowWindow(owned,SW_SHOW);
+    if(!AnyPopup())return 113;
+    ShowWindow(owned,SW_HIDE);
+    if(AnyPopup())return 114;
+    ShowWindow(owned,SW_SHOW);
+    DestroyWindow(owned);
+    if(AnyPopup())return 115;
+    owned=CreateWindow(classname,"Owned overlap",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                       8,8,64,42,owner,NULL,inst,NULL);
+    if(!owned||!AnyPopup())return 116;
+    DestroyWindow(owner);
+    DestroyWindow(free_popup);
+    return AnyPopup()?117:0;
+}
+
+static int same_rect(const RECT *a,const RECT *b)
+{
+    return a->left==b->left && a->top==b->top &&
+           a->right==b->right && a->bottom==b->bottom;
+}
+
+static int update_rect_state(HINSTANCE inst)
+{
+    HWND w;
+    RECT dirty,actual;
+    int rc=119;
+    probe_erase=1;
+    w=CreateWindow(classname,"Update rectangle",WS_VISIBLE|WS_OVERLAPPEDWINDOW,
+                   8,8,160,100,NULL,NULL,inst,NULL);
+    if(!w)return rc;
+    ValidateRect(w,NULL);
+    SetRect(&actual,99,99,99,99);
+    if(GetUpdateRect(w,&actual,TRUE)||!IsRectEmpty(&actual))goto done;
+    erase_calls=0;
+    rc=120;
+    SetRect(&dirty,5,6,25,26);
+    InvalidateRect(w,&dirty,FALSE);
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls)goto done;
+    rc=121;
+    InvalidateRect(w,&dirty,TRUE);
+    if(!GetUpdateRect(w,&actual,FALSE)||!same_rect(&dirty,&actual)||erase_calls)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=1)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=2)goto done;
+    rc=122;
+    accept_erase=1;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=3)goto done;
+    if(!GetUpdateRect(w,&actual,TRUE)||!same_rect(&dirty,&actual)||erase_calls!=3)goto done;
+    ValidateRect(w,NULL);
+    if(GetUpdateRect(w,&actual,FALSE)||!IsRectEmpty(&actual))goto done;
+    rc=0;
+done:
+    DestroyWindow(w);
+    return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -351,6 +570,16 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='G') return global_capacity();
     if (*line=='K') return raw_keyboard_state(instance);
     if (*line=='H') return reserved_heap();
+    if (*line=='E') return multiline_state(instance);
+    if (*line=='P') return display_escape_state();
+    if (*line=='F') return dialog_control_state(instance);
+    if (*line=='Y') return keyboard_module_state();
+    if (*line=='U') return update_rect_state(instance);
+    if (*line=='A') {
+        int i;
+        for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;
+        return popup_state(instance);
+    }
     parent=CreateWindow(classname, "W16 USER state test", WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                         8, 8, 200, 120, NULL, NULL, instance, NULL);
     if (!parent) return 2;
