@@ -25,6 +25,9 @@ if [ "${HOSTTEST_ONLY:-}" != optional ]; then   # HOSTTEST_ONLY=optional: sectio
 if gcc -DW16_HOST -Isrc -ffunction-sections -fdata-sections -fsanitize=address,undefined -no-pie \
        tests/privateprofile_test.c src/kernel.c src/profile.c src/mem.c -Wl,--gc-sections -o "$T/privateprofile" \
        && (cd "$T" && ./privateprofile); then ok "private profile reads"; else bad "private profile reads"; fi
+if gcc -DW16_HOST -Isrc -ffunction-sections -fdata-sections -fsanitize=address,undefined -no-pie \
+       tests/profilekeys_test.c src/kernel.c src/profile.c src/mem.c -Wl,--gc-sections -o "$T/profilekeys" \
+       && (cd "$T" && ./profilekeys); then ok "profile key arrays"; else bad "profile key arrays"; fi
 if python3 tests/syskeytest.py; then ok "system key translation and default menu routing"; else bad "system key translation and default menu routing"; fi
 if python3 tests/windowfindtest.py; then ok "window lookup and raise"; else bad "window lookup and raise"; fi
 

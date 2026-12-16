@@ -127,6 +127,41 @@ int prof_get(const char *path, const char *app, const char *key, char *out, int 
     return -1;
 }
 
+/* A null profile key asks for the section's names in file order. */
+int prof_keys(const char *path, const char *app, u16 seg, u16 off, u16 size)
+{
+    const char *p, *a = 0, *v = 0;
+    int an = 0, vn = 0, insec = 0, found = 0;
+    u16 n = 0, limit = size > 2 ? size - 2 : 0;
+    if (load(path) <= 0)
+        return -1;
+    for (p = pbuf; *p; ) {
+        const char *e = strchr(p, '\n');
+        int len = e ? (int)(e - p) : (int)strlen(p);
+        int k = parse_line(p, len, &a, &an, &v, &vn);
+        if (k == 1)
+            found |= insec = ieqn(a, an, app);
+        else if (k == 2 && insec && an) {
+            if (n + an + 1 > limit) {
+                if (n < limit)
+                    fcopy_out(seg, off + n, a, limit - n);
+                if (limit)
+                    wr8(seg, off + limit - 1, 0);
+                n = limit;
+                break;
+            }
+            fcopy_out(seg, off + n, a, an);
+            n += an;
+            wr8(seg, off + n++, 0);
+        }
+        p += len + (e ? 1 : 0);
+    }
+    if (!found)
+        return -1;
+    wr8(seg, off + n, 0);
+    return n;
+}
+
 static int put(int fd, const char *s, int n)
 {
     return write(fd, s, n) == n ? 0 : -1;

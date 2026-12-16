@@ -789,13 +789,20 @@ static u32 profile_string(u16 ss, u16 ap, const char *path)
     int r;
     if (!size)
         return 0;
-    farstr(key, AW(10), AW(12), sizeof(key));
     farstr(app, AW(14), AW(16), sizeof(app));
-    if (!AW(10) && !AW(12)) {
-        wlog("w16: GetProfileString [%s] with no key (list of keys) is not supported; returning the default\n", app);
-        r = -1;
-    } else
-        r = path ? prof_get(path, app, key, v, sizeof(v)) : -1;
+    farstr(key, AW(10), AW(12), sizeof(key));
+    r = -1;
+    if (path) {
+        if (AW(10) || AW(12))
+            r = prof_get(path, app, key, v, sizeof(v));
+        else if (AW(14) || AW(16)) {
+            if ((!rs && !ro) || (u32)ro + size > 65536UL || ((u32)rs << 4) + ro + size > 0x100000UL)
+                return 0;
+            r = prof_keys(path, app, rs, ro, size);
+            if (r >= 0)
+                return r;
+        }
+    }
     if (r < 0)
         farstr(v, AW(6), AW(8), sizeof(v));
     n = (u16)strlen(v);
