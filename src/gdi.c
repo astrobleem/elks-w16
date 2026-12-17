@@ -28,10 +28,14 @@
 struct gobj { u8 type, used, null; u16 style, width; u32 color; };   /* fonts: style = height, width = weight;
                                                                         pattern brushes: style BS_PATTERN, width = bitmap */
 #define BS_PATTERN 3
-#if W16_RM_PATTERN_BRUSH
+#if W16_RM_PATTERN_BRUSH == 1
 #define MAXBMP 8 /* TetraVex keeps eight transition brush snapshots. */
-#else
+#elif W16_RM_PATTERN_BRUSH == 0
 #define MAXBMP 4
+#elif W16_RM_PATTERN_BRUSH >= 4 && W16_RM_PATTERN_BRUSH <= MAXOBJ
+#define MAXBMP W16_RM_PATTERN_BRUSH
+#else
+#error W16_RM_PATTERN_BRUSH must be 0, 1, or a snapshot count from 4 through MAXOBJ
 #endif
 static struct { u8 used, w, h, mono; u16 rows[16]; u32 colors[2]; } bmps[MAXBMP];      /* monochrome bitmaps up to 16x16 */
 static struct gobj stock[NSTOCK];
@@ -676,9 +680,20 @@ static int draw_shape(u16 h,struct poly_point*p,int n)
 {
  struct dc*d=dc_get(h);struct gobj *pen,*brush;
  struct polygon_screen out;GR_SCREEN_INFO si;int i,width,height,stroke,arc=n==OVAL_ARC,count=n<0?-n:n;
+#if W16_RM_PATTERN_BRUSH >= 4
+ int pat=-1;
+#endif
  pen=obj_get(d?d->pen:bitmap_object(h,OBJ_PEN,0));
  brush=arc?0:obj_get(d?d->brush:bitmap_object(h,OBJ_BRUSH,0));
+#if W16_RM_PATTERN_BRUSH >= 4
+ if(!pen||(!arc&&!brush))return 0;
+ if(!arc&&n>=0&&!brush->null&&brush->style){
+  if(d||!n||brush->style!=BS_PATTERN||brush->width>=MAXBMP||!bmps[brush->width].used)return 0;
+  pat=brush->width;
+ }
+#else
  if(!pen||(!arc&&(!brush||(n>=0&&!brush->null&&brush->style))))return 0;
+#endif
  stroke=pen->null?0:pen->width?pen->width:1;
  /* PS_INSIDEFRAME is identical to PS_SOLID at cosmetic widths.
   * Polygons/polylines have no bounding-rectangle inset rule. */
@@ -687,6 +702,15 @@ static int draw_shape(u16 h,struct poly_point*p,int n)
      ((pen->style!=0&&pen->style!=6)||(stroke>1&&pen->style!=6)||stroke>640)))return 0;
  /* Thick logical widths are supported in MM_TEXT only, never silently scaled. */
  if(stroke>1&&d&&d->mapmode!=1)return 0;
+#if W16_RM_PATTERN_BRUSH >= 4
+ if(pat>=0){
+  struct polygon_brush fill;
+  fill.rows=bmps[pat].rows;fill.w=bmps[pat].w;fill.h=bmps[pat].h;
+  fill.colors[0]=bmps[pat].mono?bitmap_getcolor(h,0):bmps[pat].colors[0];
+  fill.colors[1]=bmps[pat].mono?bitmap_getcolor(h,1):bmps[pat].colors[1];
+  return bitmap_pattern_polygon(h,p,n,pen->color,stroke,&fill);
+ }
+#endif
  if(!d)return bitmap_polygon(h,p,n,pen->color,stroke,arc?0:brush->color,arc||brush->null);
  if(n&&!arc){for(i=0;i<count;i++)if(!gdi_map_point(d,&p[i].x,&p[i].y))return 0;}
  else{

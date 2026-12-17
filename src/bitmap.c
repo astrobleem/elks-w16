@@ -291,23 +291,50 @@ int bitmap_lineto(u16 h,i16 x,i16 y,u32 color,u16 style,u16 width,int nullpen)
  }
  return 1;
 }
-struct polygon_memory {struct bitmap *b;u8 pen,brush,rop,gray;i16 brushx,brushy;};
+struct polygon_memory {
+ struct bitmap *b;u8 pen,brush,rop,gray;i16 brushx,brushy;
+#if W16_RM_PATTERN_BRUSH >= 4
+ const struct polygon_brush *tile;u8 colors[2];
+#endif
+};
 static void polygon_memory_span(void *ctx,int x,int y,int width,int kind)
 {
  struct polygon_memory *s=ctx;int end=x+width;
+#if W16_RM_PATTERN_BRUSH >= 4
+ if(kind==1&&s->tile){
+  int px=((long)x-s->brushx)%s->tile->w,py=((long)y-s->brushy)%s->tile->h;
+  u16 row;
+  if(px<0)px+=s->tile->w;if(py<0)py+=s->tile->h;
+  row=s->tile->rows[py];
+  for(;x<end;x++){
+   memory_rop_pixel(s->b,x,y,s->colors[(row>>(15-px))&1],s->rop);
+   if(++px==s->tile->w)px=0;
+  }
+  return;
+ }
+#endif
  for(;x<end;x++){
   u8 color=kind==2?s->pen:s->brush;
   if(kind==1&&s->gray)color=(s->gray>>((((unsigned)y-s->brushy)&1)*2+(((unsigned)x-s->brushx)&1)))&1;
   memory_rop_pixel(s->b,x,y,color,s->rop);
  }
 }
+#if W16_RM_PATTERN_BRUSH >= 4
+static int bitmap_polygon_impl(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,int nb,
+                               const struct polygon_brush *tile)
+#else
 int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,int nb)
+#endif
 {
  int m=di(h),b,i,arc=n==OVAL_ARC,count=arc?4:n<0?-n:n;struct polygon_memory out;
  if(m<0||(b=bi(memory[m].bitmap))<0)return 0;
  for(i=0;i<(count?count:2);i++)if(!memory_point(m,&p[i].x,&p[i].y))return 0;
  out.b=&BITMAP(b);if((stroke||!nb)&&!bitmap_writable(out.b))return 0;out.pen=bitmap_nearest(out.b,pen);
  out.brush=bitmap_nearest(out.b,brush);out.rop=memory[m].rop2;
+#if W16_RM_PATTERN_BRUSH >= 4
+ out.tile=tile;
+ if(tile){out.colors[0]=bitmap_nearest(out.b,tile->colors[0]);out.colors[1]=bitmap_nearest(out.b,tile->colors[1]);}
+#endif
  /* Stock gray brushes realize as 2x2 stipples on monochrome targets, not
   * nearest black/white. Paintbrush uses DKGRAY_BRUSH for its spray mask. */
  out.gray=0;out.brushx=memory[m].brushx;out.brushy=memory[m].brushy;
@@ -321,6 +348,16 @@ int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,
 
           oval_raster(p,out.b->w,out.b->h,stroke,!nb,polygon_memory_span,&out);
 }
+#if W16_RM_PATTERN_BRUSH >= 4
+int bitmap_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,u32 brush,int nb)
+{
+ return bitmap_polygon_impl(h,p,n,pen,stroke,brush,nb,0);
+}
+int bitmap_pattern_polygon(u16 h,struct poly_point*p,int n,u32 pen,int stroke,const struct polygon_brush *tile)
+{
+ return bitmap_polygon_impl(h,p,n,pen,stroke,0,0,tile);
+}
+#endif
 int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int np,u32 brush,u16 bs,int nb)
 {
  int m=di(h),i,x,y,x0,y0,x1,y1;u8 pi,bindex;struct bitmap*b;

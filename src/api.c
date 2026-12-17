@@ -77,6 +77,7 @@ u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
+u32 u_DialogBoxIndirect(u16, u16);
 u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
 u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
 u32 u_GetClassName(u16,u16);
@@ -311,6 +312,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  78, W16_RO_STRING("InflateRect"),       8, 0, H(u_InflateRect) },
     { U,  81, W16_RO_STRING("FillRect"),          8, 0, H(u_FillRect) },
     { U,  87, W16_RO_STRING("DialogBox"),        12, 0, H(u_DialogBox) },
+    { U, 218, W16_RO_STRING("DialogBoxIndirect"),10, 0, H(u_DialogBoxIndirect) },
     { U,  88, W16_RO_STRING("EndDialog"),         4, 0, H(u_EndDialog) },
     { U, 101, W16_RO_STRING("SendDlgItemMessage"), 12, 0, H(u_SendDlgItemMessage) },
     { U, 103, W16_RO_STRING("MapDialogRect"),     6, 0, H(u_MapDialogRect) },

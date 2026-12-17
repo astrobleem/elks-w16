@@ -25,7 +25,7 @@ cold = {
              'u_GetWindow', 'u_GetWindowLong', 'u_GetWindowRect', 'u_GetParent',
              'u_GetWindowText', 'u_GetWindowTextLength', 'u_GetActiveWindow',
              'u_IsIconic', 'u_IsZoomed', 'u_GetDlgItem', 'u_GetDlgItemInt',
-             'u_GetDlgItemText', 'frame_press'),
+             'u_GetDlgItemText', 'frame_press', 'dialog_bytes', 'u_DialogBoxIndirect'),
 }
 for marker,suffix in (('IA-16 segment start markers.', '!'),
                       ('Actual segment contents.', '$'),

@@ -3401,24 +3401,16 @@ struct dlg_stream { u8 *data; u16 len, pos; };
 
 static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless);
 
-/* DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc): modal dialog from a DIALOG resource */
-static u16 resource_dialog(u16 ss, u16 ap, int modeless)
+/* Both resource and movable templates pass one checked stream to the dialog manager. */
+static u16 __attribute__((noinline,noclone))
+dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
+             u16 hinst, u16 owner, int modeless, int allow_menu)
 {
-    u16 procoff = AW(0), procseg = AW(2), noff = AW(6), nseg = AW(8), hinst = AW(10);
-    char name[34];
-    u16 id, len, k, pos;
+    u16 k, pos;
     struct dlg_tmpl *tmpl;
     struct dlg_stream stream;
     struct dlg_item item;
-    u8 *res;
 
-    res_name(noff, nseg, name, &id);
-    res = res_load_module(hinst ? task_instance_module(hinst) : w16_mod,
-                          RT_DIALOG, name, id, &len);
-    if (!res) {
-        wlog("w16: DialogBox: dialog resource %s%s not found\n", name[0] ? name : "#", name[0] ? "" : "(ordinal)");
-        return 0xFFFF;
-    }
     tmpl = dlg_alloc(0);
     if (!tmpl || dlg_header(res, len, tmpl, &stream.pos))
         goto bad;
@@ -3432,14 +3424,54 @@ static u16 resource_dialog(u16 ss, u16 ap, int modeless)
         free(res); free(tmpl);
         return 0xFFFF;
     }
+    if (tmpl->menu[0] && !allow_menu) goto bad;
     if (tmpl->menu[0])
         wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", tmpl->menu);
-    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, AW(4), modeless);
+    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, owner, modeless);
 bad:
     wlog("w16: cannot parse or allocate dialog template %s (limit %d controls)\n", name, DLG_MAXITEMS);
     free(res); free(tmpl);
     return 0xffff;
 }
+/* DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc): modal dialog from a DIALOG resource */
+static u16 resource_dialog(u16 ss, u16 ap, int modeless)
+{
+    u16 procoff = AW(0), procseg = AW(2), noff = AW(6), nseg = AW(8), hinst = AW(10);
+    char name[34];
+    u16 id, len;
+    u8 *res;
+
+    res_name(noff, nseg, name, &id);
+    res = res_load_module(hinst ? task_instance_module(hinst) : w16_mod,
+                          RT_DIALOG, name, id, &len);
+    if (!res) {
+        wlog("w16: DialogBox: dialog resource %s%s not found\n", name[0] ? name : "#", name[0] ? "" : "(ordinal)");
+        return 0xFFFF;
+    }
+    return dialog_bytes(res, len, name, procoff, procseg, hinst, AW(4), modeless, 1);
+}
+
+/* Windows 3.0 modal indirect takes a global handle, not LPSTR.
+ * Snapshot the owned bytes; no global lock or pointer survives into a callback.
+ * This is the ownerless modal path only, not the Win16 owner-disable protocol. */
+u32 u_DialogBoxIndirect(u16 ss, u16 ap)
+{
+    u16 h;
+    u32 n, ptr;
+    u8 *res;
+    if (ap > 0xfff6u || AW(4)) return 0xffffu;
+    h = AW(6);
+    n = global_size(h);
+    if (n < 16 || n > 0xfff0UL || !(res = malloc((u16)n))) return 0xffffu;
+    if (!global_pointer(h, &ptr) || !ptr) {
+        free(res);
+        return 0xffffu;
+    }
+    fcopy_in(res, (u16)(ptr >> 16), (u16)ptr, (u16)n);
+    global_unlock(h);
+    return dialog_bytes(res, (u16)n, "memory", AW(0), AW(2), AW(8), 0, 0, 0);
+}
+
 u32 u_DialogBox(u16 ss, u16 ap)
 {
     return ap > 0xfff4u ? 0xffffu : resource_dialog(ss, ap, 0);

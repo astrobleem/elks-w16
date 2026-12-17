@@ -338,6 +338,14 @@ u32 bitmap_bits(u16 h,u32 count,u16 seg,u16 off,int set);
 struct poly_point;
 /* Pen argument is stroke width (0 = null); polygons accept widths up to32. */
 int bitmap_polygon(u16,struct poly_point *,int,u32,int,u32,int);
+#if W16_RM_PATTERN_BRUSH >= 4
+struct polygon_brush {
+    const u16 *rows;
+    u16 w, h;
+    u32 colors[2];
+};
+int bitmap_pattern_polygon(u16,struct poly_point *,int,u32,int,const struct polygon_brush *);
+#endif
 
 int bitmap_flood(u16,struct dc*,int,int,u32,int,u32,void (*)(void*,int,int,int,int),void*);
 int bitmap_pattern(u16,u8 *,u8 *,u16 *,u32 *);

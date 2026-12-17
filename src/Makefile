@@ -59,10 +59,11 @@ $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-windows
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_LARGE_WINDOWS)"; then \
 	  printf '%s\n' '$(W16_RM_LARGE_WINDOWS)' > $@.tmp && mv $@.tmp $@; fi
 
-# Keep the smaller pattern snapshot table unless the WEP profile opts in.
+# Pattern snapshot slots: 0 uses four, the WEP opt-in 1 uses eight.
+# Larger apps can opt in to an explicit count (e.g. 17 for Cube dithering).
 W16_RM_PATTERN_BRUSH ?= 0
-gdi.o .ro/gdi.o: CFLAGS += -DW16_RM_PATTERN_BRUSH=$(W16_RM_PATTERN_BRUSH)
-gdi.o .ro/gdi.o: .rm-pattern
+gdi.o bitmap.o .ro/gdi.o .ro/bitmap.o: CFLAGS += -DW16_RM_PATTERN_BRUSH=$(W16_RM_PATTERN_BRUSH)
+gdi.o bitmap.o .ro/gdi.o .ro/bitmap.o: .rm-pattern
 .PHONY: force-rm-pattern
 .rm-pattern: force-rm-pattern
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_PATTERN_BRUSH)"; then \
