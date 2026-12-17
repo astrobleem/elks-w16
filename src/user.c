@@ -827,6 +827,28 @@ u32 u_SetSysModalWindow(u16 ss,u16 ap)
 }
 u32 u_GetSysModalWindow(u16 ss,u16 ap){(void)ss;(void)ap;return sysmodal_hwnd;}
 
+/* This separate far section leaves the third code bank's remaining
+ * space available to the region + large-window profile. */
+static void __attribute__((noinline, noclone)) frame_press(struct wnd *w, GR_EVENT *ev)
+{
+    int b = border_of(w->style), x = ev->button.x, y = ev->button.y;
+    if ((w->style & WS_SYSMENU) && x >= b && x < b + CAPH && y >= b && y < b + CAPH)
+        menu_sys_open(w, 0, ev->button.time ? ev->button.time : 1);   /* a second click closes */
+    else if ((ev->button.changebuttons & MWBUTTON_L) && !w->parent &&
+             (w->style & WS_CAPTION) == WS_CAPTION && y >= b && y < b + CAPH) {
+        int left = b + ((w->style & WS_SYSMENU) ? CAPH + 1 : 0);
+        int right = w->w - b - ((w->style & WS_MINIMIZEBOX) ? CAPH + 1 : 0)
+                             - ((w->style & WS_MAXIMIZEBOX) ? CAPH + 1 : 0);
+        /* The application owns any resulting capture and move. Do not
+         * start a second move loop or deliver a client button click. */
+        if (x >= left && x < right &&
+            post(w->hwnd, 0x00a1, 2, /* WM_NCLBUTTONDOWN, HTCAPTION */
+                 (u16)ev->button.rootx | ((u32)(u16)ev->button.rooty << 16),
+                 ev->button.rootx, ev->button.rooty))
+            queue_input(INPUT_MOUSE,ev->button.modifiers,ev->button.buttons);
+    }
+}
+
 /* Independent of the message queue: a key can go down and up before a
  * caller polls it. Store the current state and the unreported press separately. */
 static u8 async_down[32], async_pressed[32];
@@ -1001,11 +1023,8 @@ static void translate_event(GR_EVENT *ev)
                         ev->button.rootx, ev->button.rooty, ev->button.time,ev->button.modifiers);
         } else if (down && w->hmenu && menu_bar_click(w, ev->button.x, ev->button.y)) {
             ;                               /* the menu bar opened or chose an item */
-        } else if (down && (w->style & WS_SYSMENU)) {
-            int b = border_of(w->style);
-            if (ev->button.x >= b && ev->button.x < b + CAPH && ev->button.y >= b && ev->button.y < b + CAPH)
-                menu_sys_open(w, 0, ev->button.time ? ev->button.time : 1);   /* a second click closes */
-        }
+        } else if (down)
+            frame_press(w, ev);
         break;
     }
     case GR_EVENT_TYPE_MOUSE_POSITION: {
