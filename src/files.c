@@ -389,6 +389,45 @@ u32 k_GetTempFileName(u16 ss,u16 ap)
     return 0;
 }
 
+/* When a Windows directory is configured, both a bare private
+ * profile name and that directory's qualified DOS path refer to it. */
+int files_private_profile(const char *input, char *out, int write)
+{
+ char dir[PATHLEN], actual[PATHLEN], candidate[PATHLEN];
+ const char *configured=getenv("W16WINDIR"), *p, *base=input;
+ unsigned n, ext=0;
+ for(p=input;*p;p++)if(*p=='/'||*p=='\\')base=p+1;
+ for(p=base,n=0;*p;p++,n++) {
+     unsigned char c=*p;
+     if(c=='.'){if(ext||!n||n>8)return -1; ext=n+1; continue;}
+     if(!((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='_'||c=='-'))return -1;
+ }
+ if(!n||(!ext&&n>8)||(ext&&(n==ext||n-ext>3)))return -1;
+ if(!configured||!*configured) {
+     if(base!=input)return -1;
+     for(n=0;base[n];n++)out[n]=(base[n]>='A'&&base[n]<='Z')?base[n]+32:base[n];
+     out[n]=0;return 0;
+ }
+ if(strlen(configured)<3||configured[1]!=':'||
+    (configured[2]!='\\'&&configured[2]!='/')||
+    files_directory(configured,dir,0))return -1;
+ if(base!=input) {
+     unsigned prefix=base-input;
+     if(prefix<3||prefix>=sizeof(candidate)||input[1]!=':'||
+        (input[2]!='\\'&&input[2]!='/'))return -1;
+     memcpy(candidate,input,prefix);candidate[prefix]=0;
+     if(files_directory(candidate,actual,0)||strcmp(actual,dir))return -1;
+ }
+ n=strlen(dir);
+ if(n+strlen(base)+5>sizeof(candidate))return -1;
+ strcpy(candidate,"C:\\");strcat(candidate,dir);strcat(candidate,"/");
+ n=strlen(candidate);
+ for(;*base;base++)candidate[n++]=(*base>='A'&&*base<='Z')?*base+32:*base;
+ candidate[n]=0;
+ if(local_path(candidate,actual,write?1:0)||strlen(actual)>=60)return -1;
+ strcpy(out,actual);return 0;
+}
+
 /* There is no implicit Windows installation in a mapped DOS drive. Require
  * an explicitly configured absolute DOS path, and verify its real directory
  * under the existing drive mapping without changing the logical cwd. */

@@ -3,6 +3,9 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <unistd.h>
 u32 k_WritePrivateProfileString(u16,u16);
 u32 k_GetPrivateProfileInt(u16,u16), k_GetPrivateProfileString(u16,u16);
 static void ptr(u16 s,u16 slot,u16 off) {
@@ -36,6 +39,26 @@ int main(void) {
     { char buf[8];assert(prof_get("winmine.ini","Mine","Other",buf,sizeof(buf))==3 && !strcmp(buf,"Bob")); }
     f=fopen("winmine.ini.b","w");assert(f && !fclose(f));
     assert(!k_WritePrivateProfileString(s,0));
+    assert(!mkdir("WINDOWS",0700) && !mkdir("OTHER",0700));
+    assert(!setenv("W16WINDIR","C:\\WINDOWS",1));
+    fcopy_out(s,100,"CUBE.INI",9);fcopy_out(s,150,"Style",6);
+    fcopy_out(s,180,"1",2);fcopy_out(s,130,"Cube",5);
+    ptr(s,0,100);ptr(s,4,180);ptr(s,8,150);ptr(s,12,130);
+    assert(k_WritePrivateProfileString(s,0)==1);
+    assert(access("cube.ini",F_OK) && !access("WINDOWS/cube.ini",F_OK));
+    fcopy_out(s,100,"C:\\WINDOWS\\CUBE.INI",20);
+    ptr(s,0,100);wr16(s,4,99);ptr(s,6,150);ptr(s,10,130);
+    assert(k_GetPrivateProfileInt(s,0)==1);
+    fcopy_out(s,100,"C:\\OTHER\\CUBE.INI",18);
+    assert(k_GetPrivateProfileInt(s,0)==99);
+    fcopy_out(s,100,"C:\\WINDOWS\\..\\CUBE.INI",23);
+    assert(k_GetPrivateProfileInt(s,0)==99);
+    assert(!rename("WINDOWS/cube.ini","WINDOWS/CUBE.INI"));
+    fcopy_out(s,100,"CUBE.INI",9);fcopy_out(s,180,"2",2);
+    ptr(s,0,100);ptr(s,4,180);ptr(s,8,150);ptr(s,12,130);
+    assert(k_WritePrivateProfileString(s,0)==1 && access("WINDOWS/cube.ini",F_OK));
+    assert(!unlink("WINDOWS/CUBE.INI") && !symlink("../winmine.ini","WINDOWS/CUBE.INI"));
+    assert(k_WritePrivateProfileString(s,0)==0);
     seg_free(s);
     return 0;
 }

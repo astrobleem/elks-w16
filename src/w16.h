@@ -84,6 +84,7 @@ void seg_free(u16 seg);
 
 /* DOS directory helpers: outputs need 124 bytes, except label needs 128. */
 int files_directory(const char *input,char *out,int change);
+int files_private_profile(const char *input,char *out,int write);
 void files_directory_label(char *out);
 const char *session_directory(void);
 void session_shutdown(void);

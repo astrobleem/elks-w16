@@ -871,42 +871,30 @@ static u32 profile_string(u16 ss, u16 ap, const char *path)
 u32 k_GetProfileInt(u16 ss, u16 ap) { return profile_int(ss, ap, prof_path()); }
 u32 k_GetProfileString(u16 ss, u16 ap) { return profile_string(ss, ap, prof_path()); }
 
-/* Private profiles: a DOS 8.3 basename in the current app directory.
- * Do not silently turn a DOS absolute path or a truncated name into a
- * different file. ELKS filesystems are case sensitive. */
-static const char *private_ini(u16 seg, u16 off, char *name)
+/* Private profiles stay inside the established Windows directory mapping. */
+static const char *private_ini(u16 seg, u16 off, char *path, int write)
 {
-    int n, dot = -1;
-    if (!seg)
-        return 0;
-    for (n = 0; n < 13; n++) {
-        int c;
+    char input[124];
+    unsigned n;
+    if (!seg) return 0;
+    for (n = 0; n < sizeof(input); ++n) {
         if ((u32)off + n > 0xfffful) return 0;
-        c = rd8(seg, (u16)(off+n));
-        if (!c) break;
-        if (c == '.') {
-            if (dot >= 0 || !n || n > 8) return 0;
-            dot = n;
-        } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-                     (c >= 'A' && c <= 'Z') || c == '_' || c == '-')) return 0;
-        name[n] = c >= 'A' && c <= 'Z' ? c + ('a'-'A') : c;
+        input[n] = rd8(seg, (u16)(off+n));
+        if (!input[n]) return files_private_profile(input,path,write) ? 0 : path;
     }
-    if (n == 13 || !n || (dot < 0 ? n > 8 : n-dot <= 1 || n-dot > 4))
-        return 0;
-    name[n] = 0;
-    return name;
+    return 0;
 }
 
 u32 k_GetPrivateProfileInt(u16 ss, u16 ap)
 {
-    char file[13];
-    return profile_int(ss, ap + 4, private_ini(AW(2), AW(0), file));
+    char file[64];
+    return profile_int(ss, ap + 4, private_ini(AW(2), AW(0), file, 0));
 }
 
 u32 k_GetPrivateProfileString(u16 ss, u16 ap)
 {
-    char file[13];
-    return profile_string(ss, ap + 4, private_ini(AW(2), AW(0), file));
+    char file[64];
+    return profile_string(ss, ap + 4, private_ini(AW(2), AW(0), file, 0));
 }
 
 /* WriteProfileString(lpAppName, lpKeyName, lpString): NULL string deletes the key, NULL key the section */
@@ -930,9 +918,10 @@ u32 k_WriteProfileString(u16 ss,u16 ap) { return write_settings(ss,ap,0); }
 
 u32 k_WritePrivateProfileString(u16 ss,u16 ap)
 {
-    char file[13];
+    char file[64];
     const char *ext;
-    if (!private_ini(AW(2),AW(0),file) || !(ext=strrchr(file,'.')) || strcmp(ext,".ini"))
+    if (!private_ini(AW(2),AW(0),file,1) || !(ext=strrchr(file,'.')) || strlen(ext)!=4 ||
+        (ext[1]|32)!='i' || (ext[2]|32)!='n' || (ext[3]|32)!='i')
         return 0;
     if (!(AW(12) || AW(14))) return !(AW(8)||AW(10)||AW(4)||AW(6)); /* no cached writes */
     return write_settings(ss,ap+4,file);
