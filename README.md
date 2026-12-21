@@ -54,6 +54,7 @@ The supported programs and display configurations are listed below. This is not 
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
+| **BrushBench** | Original Win16 paint app; opened and displayed the 16-colour beach sample on real-mode ELKS VGA in QEMU | [Source, `BRUSH.EXE`, and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |
 | **Windows 3.0 REVERSI** | Play against the computer, menus, hints, cursors, accelerators and About | Bring your own copy |
