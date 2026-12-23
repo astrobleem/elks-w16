@@ -55,6 +55,7 @@ if [ "$#" = 0 ]; then
             echo "  No directories or Windows .EXE files on this page."
         fi
         echo "  U) Parent   D) Demo   Q) Quit"
+        [ -r /lib/w16/brush.exe ] && echo "  B) BrushBench"
         [ "$page" != 0 ] && echo "  P) Previous page"
         [ "$more" = yes ] && echo "  N) Next page"
         echo "Type a choice and press Enter:"
@@ -62,6 +63,13 @@ if [ "$#" = 0 ]; then
         case "$choice" in
             q|Q) exit 0 ;;
             d|D) set -- /lib/w16/dlgtest.exe; break ;;
+            b|B)
+                if [ -r /lib/w16/brush.exe ]; then
+                    set -- /lib/w16/brush.exe
+                    break
+                else
+                    echo "W16: BrushBench is not bundled in this build." >&2
+                fi ;;
             u|U) if cd ..; then page=0; fi ;;
             p|P) if [ "$page" != 0 ]; then page=`expr "$page" - 1`; fi ;;
             n|N) if [ "$more" = yes ]; then page=`expr "$page" + 1`; fi ;;

@@ -44,6 +44,42 @@ Captured in the same 8088 emulator run on stock ELKS. Click either screenshot fo
 
 The supported programs and display configurations are listed below. This is not a general-purpose Windows compatibility environment.
 
+### Try BrushBench with the EPT CGA package
+
+Once the proposed bundled `w16` recipe appears in the official EPT nightly, install the single package with `ept install -n w16`. From a writable launch directory, run `w16` and choose **B) BrushBench**, or run `brush` directly. Use **D) Demo** for DLGTEST. No separate BrushBench package or Windows files are needed.
+
+![The W16 menu offers the bundled BrushBench and DLGTEST demos](docs/screenshots/brush-bundle-menu.png)
+
+[BrushBench](https://github.com/astrobleem/BrushBench-w16) is an original Win16 paint program. On real-mode ELKS 0.9.3-dev in QEMU, the matched 640×200 CGA runtime launched normally, drew a keyboard pen stroke, undid it and returned to the shell with 8 KiB conventional disk buffers or a 64 KiB XMS cache. In a separate 8 KiB-cache run it saved and reopened an 8-bit BMP, refused to overwrite existing files and cleaned up its temporary files. The stock 64 KiB and 16 KiB conventional-buffer configurations ran out of memory with a resident shell; physical CGA use remains unverified. BrushBench needs a writable working directory for its canvas files.
+
+Without a mouse, run `export MOUSE_PORT=none` before starting `w16`. In BrushBench the arrow keys move the pen, **K** toggles drawing, **Alt+Backspace** undoes, **File → Save As** saves a new BMP, and **Alt+F4** exits. Existing pictures are not overwritten.
+
+#### Free enough conventional memory for BrushBench
+
+If W16 reports out of memory when starting BrushBench, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are measured working configurations, not a guaranteed minimum. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
+
+```sh
+cp /bootopts /boot.bak
+```
+
+Edit `/bootopts` with your usual text editor or, if its length is comfortably below the 1023-byte limit, append the appropriate settings below. Lines beginning with `#` are comments and do not set options. Use **one** of these alternatives.
+
+**XT/8088 or a machine without XMS:** reduce the conventional disk buffer cache to 8 KiB.
+
+```sh
+echo "buf=8" >> /bootopts
+```
+
+**386/486 real-mode ELKS with working XMS:** keep a 64 KiB cache in extended memory.
+
+```sh
+echo "xms=on" >> /bootopts
+echo "xmsbuf=64" >> /bootopts
+echo "buf=64" >> /bootopts
+```
+
+Run `sync`, then restart ELKS and run `meminfo -mf` again before launching `w16`. This does not resize the disk or erase files, but a smaller conventional cache may slow disk operations. If ELKS cannot boot normally or the setting is unsuitable, restore `/boot.bak` to `/bootopts` from your working boot media and restart. Do not use the XMS alternative on an XT. Both configurations were tested in emulation only; use your existing hardware settings unless the app needs more memory.
+
 ## What runs
 
 | Program | Working features | Where to get it |
@@ -54,7 +90,7 @@ The supported programs and display configurations are listed below. This is not 
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
-| **BrushBench** | Original Win16 paint app; opened and displayed the 16-colour beach sample on real-mode ELKS VGA in QEMU | [Source, `BRUSH.EXE`, and animated demo](https://github.com/astrobleem/BrushBench-w16) |
+| **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | Bundled in the proposed EPT CGA package; [source, `BRUSH.EXE`, and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |
 | **Windows 3.0 REVERSI** | Play against the computer, menus, hints, cursors, accelerators and About | Bring your own copy |

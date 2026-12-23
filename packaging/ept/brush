@@ -1,0 +1,8 @@
+#!/bin/sh
+if [ "$#" -gt 0 ] && [ "$1" = --help ]; then
+    echo 'BrushBench: a Win16 drawing and bitmap editor.'
+    echo 'Usage: brush [IMAGE.BMP]'
+    echo 'Run in a writable directory.'
+    exit 0
+fi
+exec /bin/w16 /lib/w16/brush.exe "$@"
