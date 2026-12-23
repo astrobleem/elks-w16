@@ -115,10 +115,12 @@ struct gcstate { GR_GC_ID gc; u8 known, usebg; int mode; GR_COLOR fg, bg; };
 #define K_FG    2
 #define K_BG    4
 #define K_USEBG 8
+#define K_PIXEL 16
 static struct gcstate gcs[MAXDC + 1];
 static u8 nocache, servertext;   /* W16_NOCACHE, W16_SERVERTEXT: before/after measurements */
 #define GS(d) (&gcs[((d)->hdc - HDC_BASE) >> 1])
 
+static GR_PIXELVAL invert_mask;
 static u8 srv_exclend;                  /* the server implements GR_MODE_EXCLUDEENDPOINT */
 #ifdef GR_MODE_HAVE_PALETTE16
 static u8 srv_palette16;               /* queried once; palette values stay live */
@@ -137,10 +139,28 @@ static void gs_mode(struct gcstate *g, int mode)
 
 static void gs_fg(struct gcstate *g, GR_COLOR c)
 {
-    if (nocache || !(g->known & K_FG) || g->fg != c) {
+    if (nocache || !(g->known & K_FG) || (g->known & K_PIXEL) || g->fg != c) {
         GrSetGCForeground(g->gc, c);
         g->fg = c;
-        g->known |= K_FG;
+        g->known = (g->known | K_FG) & ~K_PIXEL;
+    }
+}
+
+/* VGA planar drivers implement XOR but may treat INVERT as COPY.
+ * On an indexed screen with a power-of-two palette, XOR every pixel bit
+ * is exactly destination inversion, even if the palette has been changed. */
+static void gs_invert(struct gcstate *g)
+{
+    if (invert_mask) {
+        gs_mode(g,GR_MODE_XOR);
+        if (nocache || !(g->known & K_FG) || !(g->known & K_PIXEL) || g->fg != invert_mask) {
+            GrSetGCForegroundPixelVal(g->gc,invert_mask);
+            g->fg=invert_mask;
+            g->known|=K_FG|K_PIXEL;
+        }
+    } else {
+        gs_mode(g,GR_MODE_INVERT);
+        gs_fg(g,GR_RGB(255,255,255));
     }
 }
 
@@ -191,6 +211,14 @@ int gdi_init(void)
     for (i = 10; i <= 16; i++)              /* fonts: all map to the Nano-X system font */
         if (i != 15) { stock[i].type = OBJ_FONT; stock[i].used = 1; }
     stock[15].type=5;stock[15].used=1; /* DEFAULT_PALETTE */
+    {
+        GR_SCREEN_INFO si;
+        GrGetScreenInfo(&si);
+        invert_mask=0;
+        if(si.pixtype==MWPF_PALETTE && si.ncolors>=2 && si.ncolors<=256 &&
+           !(si.ncolors & (si.ncolors-1)))
+            invert_mask=si.ncolors-1;
+    }
     gdi_gc = GrNewGC();
     memset(gcs, 0, sizeof(gcs));
     gcs[MAXDC].gc = gdi_gc;
@@ -616,7 +644,7 @@ static int set_rop(struct dc *d, GR_COLOR c)
     case R2_BLACK:       c = GR_RGB(0, 0, 0); break;
     case R2_WHITE:       c = GR_RGB(255, 255, 255); break;
     case R2_NOTCOPYPEN:  mode = GR_MODE_COPYINVERTED; break;
-    case R2_NOT:         mode = GR_MODE_INVERT; r = 2; break;
+    case R2_NOT:         gs_invert(GS(d)); return 2;
     case R2_XORPEN:      mode = GR_MODE_XOR; r = 2; break;
     case R2_NOTXORPEN:   mode = GR_MODE_EQUIV; r = 2; break;
     case R2_MERGEPEN:    mode = GR_MODE_OR; break;
@@ -863,7 +891,7 @@ u32 u_InvertRect(u16 ss,u16 ap)
     if(r>width)r=width;
     if(b>height)b=height;
     if(r>l&&b>t){
-        gs_mode(GS(d),GR_MODE_INVERT); gs_fg(GS(d),GR_RGB(255,255,255));
+        gs_invert(GS(d));
         GrFillRect(d->wid,d->gc,l,t,r-l,b-t);
     }
     return 1;
@@ -1014,7 +1042,7 @@ u32 g_PatBlt(u16 ss, u16 ap)
         gs_mode(GS(d), GR_MODE_XOR); gs_fg(GS(d), c);
         break;
     case 0x00550009ul:                                      /* DSTINVERT */
-        gs_mode(GS(d), GR_MODE_INVERT); gs_fg(GS(d), GR_RGB(255, 255, 255));
+        gs_invert(GS(d));
         break;
     case 0x00000042ul:                                      /* BLACKNESS */
         gs_mode(GS(d), GR_MODE_COPY); gs_fg(GS(d), GR_RGB(0, 0, 0));

@@ -99,7 +99,7 @@ Run `sync`, then restart ELKS and run `meminfo -mf` again before launching your 
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
-| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA in QEMU | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
+| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA and experimental 16-color VGA in QEMU; [VGA capture](docs/screenshots/w16-pinball-vga.png) | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
 | **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | [Download `BRUSH.EXE`, source and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |
