@@ -15,8 +15,8 @@ if [ "$#" -eq 2 ]; then
         /*) PINBALL_EXE=$2 ;;
         *) PINBALL_EXE=$PWD/$2 ;;
     esac
-    # The original Tandy Pinball build, supplied separately by the EPT FETCH step.
-    PINBALL_SHA256=af4b434d8eb3b720b5b2490ec8cfbffd69d434f34f9c6ecea9ba3f098e78f89f
+    # The Wonderland Royal Pinball build, supplied separately by the EPT FETCH step.
+    PINBALL_SHA256=0c7f2b328be91bc729870d1a5a312290dc87e56dacd1d37e26fa8aa22ad450f7
     test -s "$PINBALL_EXE"
     printf '%s  %s\n' "$PINBALL_SHA256" "$PINBALL_EXE" | sha256sum --check --status
 fi

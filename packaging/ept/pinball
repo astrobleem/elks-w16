@@ -1,6 +1,6 @@
 #!/bin/sh
 if [ "$#" -gt 0 ] && [ "x$1" = x--help ]; then
-    echo 'Tandy Pinball: A and L flippers, Space to plunge, P pause, S sound.'
+    echo 'Wonderland Pinball: A and L flippers, Space to plunge, P pause, S sound.'
     echo 'Usage: pinball'
     exit 0
 fi
