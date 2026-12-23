@@ -65,7 +65,7 @@ The exact original Pinball EXE loaded in real-mode ELKS 0.9.3-dev in QEMU, accep
 
 #### Free enough conventional memory
 
-If W16 reports out of memory when starting BrushBench, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are measured working configurations, not a guaranteed minimum. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
+If W16 reports out of memory when starting a Windows program, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are example configurations, not a guaranteed minimum. Pinball starts with the standard cache; change the settings only if you need to free more memory. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
 
 ```sh
 cp /bootopts /boot.bak
