@@ -1,24 +1,48 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Standalone W16 launcher. Do not replace the stock Nano-X server.
+# Keep the installed Nano-X and reuse existing sessions.
 if [ "$#" -gt 0 ] && [ "x$1" = x--help ]; then
     echo 'W16: run compatible Windows 3.0 real-mode programs.'
     echo 'Usage: w16 [options] PROGRAM.EXE [arguments]'
     echo 'With no arguments, open the graphical program browser.'
+    echo 'MODE=VGA|EGA|CGA selects display when starting a session.'
     [ -r /lib/w16/pinball.exe ] && echo 'Try the bundled game: pinball'
     exit 0
 fi
-if [ -r /tmp/nxsock ] || [ -w /tmp/nxsock ]; then
-    echo "W16: close the existing Nano-X session first." >&2
+if [ ! -x /lib/w16/w16 ] || [ ! -x /lib/w16/w16run ]; then
+    echo "W16: runtime and program browser are required." >&2
     exit 1
 fi
-if [ ! -x /lib/w16/w16 ] || [ ! -x /lib/w16/nano-x ]; then
-    echo "W16: the matching CGA runtime and Nano-X server are required." >&2
-    exit 1
+# The mode belongs to the running Nano-X server, not each client.
+if [ ! -r /tmp/nxsock ] && [ ! -w /tmp/nxsock ]; then
+    if [ -z "$NXSERVER" ]; then
+        if [ -z "$MODE" ]; then
+            MODE=`/lib/w16/w16run --video`
+        fi
+        case "$MODE" in
+            VGA) NXSERVER=/lib/w16/nx-vga; unset EGAMODE ;;
+            EGA) NXSERVER=/lib/w16/nx-vga; EGAMODE=1; export EGAMODE ;;
+            CGA) NXSERVER=/lib/w16/nano-x ;;
+            HWVGA)
+                # Respect the user's installed driver rather than pretending
+                # the pinned BIOS VGA/CGA server implements these modes.
+                NXSERVER=/bin/nano-x ;;
+            TANDY|PCJR)
+                echo "W16: use your configured Tandy/PCjr Nano-X server (NXSERVER)." >&2
+                exit 1 ;;
+            *)
+                echo "W16: unknown display; specify MODE or NXSERVER." >&2
+                exit 1 ;;
+        esac
+        export MODE
+    fi
+    if [ ! -x "$NXSERVER" ]; then
+        echo "W16: selected Nano-X server is not installed." >&2
+        exit 1
+    fi
+    [ -n "$NXPERSIST" ] || NXPERSIST=0
+    export NXSERVER NXPERSIST
 fi
-NXSERVER=/lib/w16/nano-x
-NXPERSIST=0
-export NXSERVER NXPERSIST
 if [ "$#" = 0 ]; then
     exec /lib/w16/w16run
 fi

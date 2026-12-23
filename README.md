@@ -46,7 +46,7 @@ The supported programs and display configurations are listed below. This is not 
 
 ### Try W16 and Pinball with EPT
 
-Once the proposed CGA recipe is available in the official EPT nightly, install one package:
+Once the proposed W16 recipe is available in the official EPT nightly, install one package:
 
 ```sh
 ept install -n w16
@@ -55,12 +55,16 @@ w16
 
 With no arguments, `w16` opens a graphical Run/Explorer dialog. Browse folders and Windows EXEs; choose **Drives** (F2) to see actual mounted filesystems. Select a folder or EXE with the mouse or arrow keys, then **Open/Run** or Enter; use Up (or Backspace from the list) for the parent folder, Prev/Next or PgUp/PgDn for more entries, Tab to edit the path, and Esc to cancel. No filesystem is mounted automatically. Select an accessible mount to open that directory.
 
-![W16 graphical Run dialog displaying two actual ELKS mounted drives in QEMU](docs/screenshots/w16-mounted-drives.png)
+If Nano-X is already running, W16 uses that session's display. At a text console it checks the BIOS display type and starts the matching driver, preferring 640×480×16 VGA, then 640×350×16 EGA, with 640×200 CGA for CGA-compatible systems. To select a mode explicitly, use Microwindows' `MODE` convention: set `MODE=VGA`, `MODE=EGA`, or `MODE=CGA` using `export`, then run `w16`. A configured `NXSERVER` is respected. No mode switch is attempted in an existing session. Automatic VGA selection and the three explicit modes were verified in QEMU.
+
+![W16 graphical Run dialog displaying two actual ELKS mounted drives at 640×480 VGA in QEMU](docs/screenshots/w16-mounted-drives.png)
 
 The package includes the original [Tandy Pinball](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) game (15,487 bytes). Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
 
 
-The exact original Pinball EXE loaded in real-mode ELKS 0.9.3-dev in QEMU, accepted the plunger and keyboard input, moved the ball, registered a score and exited to a responsive shell. Both the standard 64 KiB and the reduced 8 KiB conventional disk cache launched it; the 64 KiB configuration could not allocate the cached bitmap and fell back to direct drawing. Physical XT speed and sound are not verified. Use `w16 program.exe` to run another compatible program directly, or `w16 --help` / `pinball --help` for help.
+![Pinball playing in the automatically selected 640×480 VGA mode on native ELKS in QEMU](docs/screenshots/w16-pinball-vga.png)
+
+Pinball was exercised in real-mode ELKS 0.9.3-dev in QEMU, including plunger, ball motion, scoring and exit. If an existing Nano-X session uses the older text keyboard driver, held keys may not work: start `pinball` from the text console to use the matching raw-key driver. Physical XT speed and sound are not verified. Use `w16 program.exe` to run another compatible program directly, or `w16 --help` / `pinball --help` for help.
 
 
 #### Free enough conventional memory
@@ -99,7 +103,7 @@ Run `sync`, then restart ELKS and run `meminfo -mf` again before launching your 
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
-| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA and experimental 16-color VGA in QEMU; [VGA capture](docs/screenshots/w16-pinball-vga.png) | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
+| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA and 16-color VGA in QEMU; [VGA capture](docs/screenshots/w16-pinball-vga.png) | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
 | **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | [Download `BRUSH.EXE`, source and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |

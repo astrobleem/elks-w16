@@ -24,6 +24,7 @@ static int count, page, more, selected, editing, width, drives;
 static GR_WINDOW_ID win;
 static GR_GC_ID gc;
 static const GR_COLOR black=GR_RGB(0,0,0), white=GR_RGB(255,255,255);
+static GR_COLOR chrome, active;
 
 static int isexe(const char *s)
 {
@@ -106,9 +107,10 @@ static void draw(void)
 {
     int i;
     char row[PATHMAX+32];
-    box(0,0,width,H,white); border(0,0,width,H);
-    box(1,1,width-2,16,black); label(6,2,"Run Windows program",white);
+    box(0,0,width,H,chrome); border(0,0,width,H);
+    box(1,1,width-2,16,active); label(6,2,"Run Windows program",white);
     label(6,20,cwd,black);
+    box(5,35,width-10,17,white);
     border(5,35,width-10,17);
     label(9,37,input,black);
     if(editing) {
@@ -116,11 +118,12 @@ static void draw(void)
         GrGetGCTextSize(gc,input,strlen(input),GR_TFASCII,&w,&h,&b);
         if(w<width-18) { fg(black); GrLine(win,gc,10+w,38,10+w,48); }
     }
+    box(5,LISTY,width-10,ROWS*ROWH+2,white);
     border(5,LISTY,width-10,ROWS*ROWH+2);
     for(i=0;i<count;i++) {
         int y=LISTY+1+i*ROWH;
         int hilite=!editing&&i==selected;
-        if(hilite) box(6,y,width-12,ROWH,black);
+        if(hilite) box(6,y,width-12,ROWH,active);
         if(drives) sprintf(row,"[HD] %s %s",items[i].device,items[i].name);
         else sprintf(row,"%s%s",items[i].dir?"[DIR] ":"      ",items[i].name);
         label(9,y+1,row,hilite?white:black);
@@ -164,19 +167,31 @@ static int activate(void)
     }
     return 1;
 }
-int main(void)
+extern int protected_mode(void);
+extern int w16_video(void);
+
+int main(int argc,char **argv)
 {
     GR_SCREEN_INFO si;
     GR_EVENT ev;
     int run=0;
     char target[PATHMAX+2];
-    /* Wrapper rejects existing sessions and sets the matching server path. */
+    if(argc==2 && !strcmp(argv[1],"--video")) {
+        int v;
+        if(protected_mode()) { puts("unknown"); return 0; }
+        v=w16_video();
+        puts(v==2?"VGA":v==1?"EGA":v==0?"CGA":"unknown");
+        return 0;
+    }
+    /* Wrapper sets the matching server path or reuses the current session. */
     if(GrOpen()<0) { fputs("w16: could not open Run dialog\n",stderr); return 1; }
     GrGetScreenInfo(&si);
     width=si.cols>400?400:si.cols-4;
+    chrome=si.ncolors>=4?GR_RGB(192,192,192):white;
+    active=si.ncolors>=4?GR_RGB(0,0,170):black;
     if(width<300||si.rows<198) { GrClose(); fputs("w16: screen too small for Run dialog\n",stderr); return 1; }
     win=GrNewWindowEx(GR_WM_PROPS_NODECORATE|GR_WM_PROPS_NOMOVE,"Run Windows program",
-        GR_ROOT_WINDOW_ID,(si.cols-width)/2,4,width,H,white);
+        GR_ROOT_WINDOW_ID,(si.cols-width)/2,(si.rows-H)/2,width,H,chrome);
     gc=GrNewGC();
     GrSetGCUseBackground(gc,GR_FALSE);
     GrSelectEvents(win,GR_EVENT_MASK_EXPOSURE|GR_EVENT_MASK_KEY_DOWN|GR_EVENT_MASK_BUTTON_DOWN|GR_EVENT_MASK_CLOSE_REQ);

@@ -44,6 +44,7 @@ done
 CGA_MODE=mono CGA_PAN=0 CGA_VWIDTH=640 CGA_VHEIGHT=300 ELKS_KBD=scancode \
     NANOX_HEAP=0x2000 NANOX_STARTUP_TRACE=0 W16_OPTIONAL_COM1=0 CGA_OUT="$WORK/nanox" MWDIR="$MWDIR" \
     sh scripts/build-nanox-cga.sh
+VGA_OUT="$WORK/vga" MWDIR="$MWDIR" ELKS_KBD=scancode NANOX_HEAP=0x2000 NANOX_REGIONS=0     sh scripts/build-nanox-vga.sh
 make -C src clean
 make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$WORK/nanox" \
     W16_RM_CLIP=0 W16_RM_LARGE_WINDOWS=0 W16_RM_PATTERN_BRUSH=0 \
@@ -52,9 +53,9 @@ ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
     -mno-segment-relocation-stuff -DELKS=1 -DUNIX=1 -DNDEBUG=1 \
     '-DMWCONFIG_FILE="mwconfig.elks"' -DMWPIXEL_FORMAT=MWPF_PALETTE \
     -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
-    -I"$WORK/nanox/src/include" packaging/ept/w16run.c "$WORK/nanox/libnano-X.a" \
+    -I"$WORK/nanox/src/include" packaging/ept/w16run.c packaging/ept/video.S packaging/ept/mode.S "$WORK/nanox/libnano-X.a" \
     -Wl,--gc-sections -o "$WORK/w16run"
-set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/w16run" \
+set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/vga/nano-x" "$WORK/w16run" \
     LICENSE dependencies/Microwindows-LICENSE
 if [ -n "$PINBALL_EXE" ]; then
     set -- "$@" "$PINBALL_EXE"
