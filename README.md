@@ -44,15 +44,26 @@ Captured in the same 8088 emulator run on stock ELKS. Click either screenshot fo
 
 The supported programs and display configurations are listed below. This is not a general-purpose Windows compatibility environment.
 
-### Try BrushBench with the EPT CGA package
+### Try W16 and Pinball with EPT
 
-Once the proposed bundled `w16` recipe appears in the official EPT nightly, install the single package with `ept install -n w16`. From a writable launch directory, run `w16` and choose **B) BrushBench**, or run `brush` directly. Use **D) Demo** for DLGTEST. No separate BrushBench package or Windows files are needed.
+Once the proposed CGA recipe is available in the official EPT nightly, install one package:
 
-![The W16 menu offers the bundled BrushBench and DLGTEST demos](docs/screenshots/brush-bundle-menu.png)
+```sh
+ept install -n w16
+w16
+```
 
-[BrushBench](https://github.com/astrobleem/BrushBench-w16) is an original Win16 paint program. On real-mode ELKS 0.9.3-dev in QEMU, the matched 640×200 CGA runtime launched normally, drew a keyboard pen stroke, undid it and returned to the shell with 8 KiB conventional disk buffers or a 64 KiB XMS cache. In a separate 8 KiB-cache run it saved and reopened an 8-bit BMP, refused to overwrite existing files and cleaned up its temporary files. The stock 64 KiB and 16 KiB conventional-buffer configurations ran out of memory with a resident shell; physical CGA use remains unverified. BrushBench needs a writable working directory for its canvas files.
+With no arguments, `w16` opens a graphical Run/Explorer dialog. Browse folders and Windows EXEs; choose **Drives** (F2) to see actual mounted filesystems. Select a folder or EXE with the mouse or arrow keys, then **Open/Run** or Enter; use Up (or Backspace from the list) for the parent folder, Prev/Next or PgUp/PgDn for more entries, Tab to edit the path, and Esc to cancel. No filesystem is mounted automatically. Select an accessible mount to open that directory.
 
-Without a mouse, run `export MOUSE_PORT=none` before starting `w16`. In BrushBench the arrow keys move the pen, **K** toggles drawing, **Alt+Backspace** undoes, **File → Save As** saves a new BMP, and **Alt+F4** exits. Existing pictures are not overwritten.
+![W16 graphical Run dialog displaying two actual ELKS mounted drives in QEMU](docs/screenshots/w16-mounted-drives.png)
+
+The package includes the original [Tandy Pinball](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) game (15,487 bytes), not the development dialog test or a separate paint app. Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
+
+![Pinball in actual native ELKS CGA gameplay in QEMU](docs/screenshots/w16-pinball-cga.png)
+
+The exact original Pinball EXE loaded in real-mode ELKS 0.9.3-dev in QEMU, accepted the plunger and keyboard input, moved the ball, registered a score and exited to a responsive shell. Both the standard 64 KiB and the reduced 8 KiB conventional disk cache launched it; the 64 KiB configuration could not allocate the cached bitmap and fell back to direct drawing. Physical XT speed and sound are not verified. Use `w16 program.exe` to run another compatible program directly, or `w16 --help` / `pinball --help` for help.
+
+**Optional paint program:** [BrushBench](https://github.com/astrobleem/BrushBench-w16) remains available as an original Win16 EXE you can download separately. Copy it to a writable working directory and run `w16 BRUSH.EXE`. Its native CGA test drew, undid, saved and reopened an 8-bit BMP and returned to the shell with an 8 KiB conventional cache or a 64 KiB XMS-backed cache. With the ordinary resident shell, 64 KiB and 16 KiB conventional caches ran out of memory. This is a separate compatibility example, not part of the W16 EPT payload.
 
 #### Free enough conventional memory for BrushBench
 
@@ -78,7 +89,7 @@ echo "xmsbuf=64" >> /bootopts
 echo "buf=64" >> /bootopts
 ```
 
-Run `sync`, then restart ELKS and run `meminfo -mf` again before launching `w16`. This does not resize the disk or erase files, but a smaller conventional cache may slow disk operations. If ELKS cannot boot normally or the setting is unsuitable, restore `/boot.bak` to `/bootopts` from your working boot media and restart. Do not use the XMS alternative on an XT. Both configurations were tested in emulation only; use your existing hardware settings unless the app needs more memory.
+Run `sync`, then restart ELKS and run `meminfo -mf` again before launching your Win16 program. This does not resize the disk or erase files, but a smaller conventional cache may slow disk operations. If ELKS cannot boot normally or the setting is unsuitable, restore `/boot.bak` to `/bootopts` from your working boot media and restart. Do not use the XMS alternative on an XT. Both configurations were tested in emulation only; use your existing hardware settings unless the app needs more memory.
 
 ## What runs
 
@@ -90,7 +101,8 @@ Run `sync`, then restart ELKS and run `meminfo -mf` again before launching `w16`
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
-| **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | Bundled in the proposed EPT CGA package; [source, `BRUSH.EXE`, and animated demo](https://github.com/astrobleem/BrushBench-w16) |
+| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA in QEMU | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
+| **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | [Download `BRUSH.EXE`, source and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |
 | **Windows 3.0 REVERSI** | Play against the computer, menus, hints, cursors, accelerators and About | Bring your own copy |
@@ -136,7 +148,7 @@ See the [game captures](docs/gallery.md#windows-entertainment-pack) for the actu
 - **Real-mode ELKS, QEMU:** HELLO16 accepted keyboard input, and Browse navigated into a folder, opened `colors.bmp`, and returned to a usable shell on both CGA and VGA. Earlier **emulated 4.77 MHz 8088 XT** (544 KiB, VGA) and **86Box Tandy HX** runs also exercised Browse, not just startup.
 - **Protected-mode ELKS, QEMU 486:** a matching experimental kernel and VGA server ran those same two open applications and returned to the prompt. This does not verify protected-mode operation on the physical CompuADD, PCjr, or arbitrary Win16 programs.
 
-`src/w16` takes the name of a Windows executable. The optional [CGA text launcher](packaging/ept/w16) is a separate wrapper for choosing an EXE; the two picker examples above are Windows programs, not part of the native runtime.
+`src/w16` takes the name of a Windows executable. The [CGA launcher](packaging/ept/w16) passes a named EXE to the matching runtime, or opens its [graphical Run browser](packaging/ept/w16run.c) with no arguments; the two picker examples above are Windows programs, not part of the native runtime.
 
 ### Win16 API binding coverage
 

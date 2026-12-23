@@ -1,0 +1,7 @@
+#!/bin/sh
+if [ "$#" -gt 0 ] && [ "x$1" = x--help ]; then
+    echo 'Tandy Pinball: A and L flippers, Space to plunge, P pause, S sound.'
+    echo 'Usage: pinball'
+    exit 0
+fi
+exec /bin/w16 /lib/w16/pinball.exe "$@"

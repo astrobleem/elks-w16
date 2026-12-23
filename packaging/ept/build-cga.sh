@@ -2,28 +2,27 @@
 set -eu
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo 'usage: build-cga.sh PINNED_MICROWINDOWS_TARBALL [PINNED_BRUSH_EXE]' >&2
+    echo 'usage: build-cga.sh PINNED_MICROWINDOWS_TARBALL [PINNED_PINBALL_EXE]' >&2
     exit 2
 fi
 case "$1" in
     /*) MW_ARCHIVE=$1 ;;
     *) MW_ARCHIVE=$PWD/$1 ;;
 esac
-BRUSH_EXE=
+PINBALL_EXE=
 if [ "$#" -eq 2 ]; then
     case "$2" in
-        /*) BRUSH_EXE=$2 ;;
-        *) BRUSH_EXE=$PWD/$2 ;;
+        /*) PINBALL_EXE=$2 ;;
+        *) PINBALL_EXE=$PWD/$2 ;;
     esac
-    # The original BrushBench build, supplied separately by the EPT FETCH step.
-    BRUSH_SHA256=02e6e5819a09d0d08164d433745fe07aac92060070d0a827ca6d84406bff08a1
-    test -s "$BRUSH_EXE"
-    printf '%s  %s\n' "$BRUSH_SHA256" "$BRUSH_EXE" | sha256sum --check --status
+    # The original Tandy Pinball build, supplied separately by the EPT FETCH step.
+    PINBALL_SHA256=af4b434d8eb3b720b5b2490ec8cfbffd69d434f34f9c6ecea9ba3f098e78f89f
+    test -s "$PINBALL_EXE"
+    printf '%s  %s\n' "$PINBALL_SHA256" "$PINBALL_EXE" | sha256sum --check --status
 fi
 
 : "${TOPDIR:=${ELKS:?set ELKS or TOPDIR to the configured ELKS source tree}}"
-: "${WATCOM:?set WATCOM to the Open Watcom v2 directory}"
-export TOPDIR WATCOM
+export TOPDIR
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 OUT=$ROOT/build/ept-cga
@@ -49,11 +48,16 @@ make -C src clean
 make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$WORK/nanox" \
     W16_RM_CLIP=0 W16_RM_LARGE_WINDOWS=0 W16_RM_PATTERN_BRUSH=0 \
     W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0
-sh test/dlgtest/build.sh
-set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" \
-    test/dlgtest/DLGTEST.EXE LICENSE dependencies/Microwindows-LICENSE
-if [ -n "$BRUSH_EXE" ]; then
-    set -- "$@" "$BRUSH_EXE"
+ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
+    -mno-segment-relocation-stuff -DELKS=1 -DUNIX=1 -DNDEBUG=1 \
+    '-DMWCONFIG_FILE="mwconfig.elks"' -DMWPIXEL_FORMAT=MWPF_PALETTE \
+    -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
+    -I"$WORK/nanox/src/include" packaging/ept/w16run.c "$WORK/nanox/libnano-X.a" \
+    -Wl,--gc-sections -o "$WORK/w16run"
+set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/w16run" \
+    LICENSE dependencies/Microwindows-LICENSE
+if [ -n "$PINBALL_EXE" ]; then
+    set -- "$@" "$PINBALL_EXE"
 fi
 sh packaging/ept/stage-cga.sh "$@"
 rm -rf -- "$OUT/files"
