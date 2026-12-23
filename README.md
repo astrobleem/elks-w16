@@ -49,7 +49,11 @@ A real Win16 game with an adaptive playfield, a compact scorecard, and original 
 
 Both runs used the exact same instrumented 8086-compatible Win16 executable, identical scripted flipper and plunger inputs, and the same QEMU 486 configuration (4 MB RAM, VGA, real mode, without CPU throttling). Three hundred timer-driven simulation updates completed with identical scoring. The captures are from the actual games running, not mockups. This is a timer-limited gameplay comparison; it is not a maximum-throughput or physical 8088 benchmark.
 
-The final Wonderland Royal executable also played and exited cleanly under W16 in explicit VGA, EGA, and monochrome CGA modes. Tandy-specific server qualification is a separate gate before submitting the EPT recipe.
+The final Wonderland Royal executable also played and exited cleanly under W16 in explicit VGA, EGA, monochrome CGA, and Tandy-specific 320×200×16 modes.
+
+<a href="docs/screenshots/w16-pinball-tandy.png"><img src="docs/screenshots/w16-pinball-tandy.png" width="480" alt="Wonderland Royal Pinball in actual emulated Tandy 320×200 16-color graphics; the game has scored 20 points"></a>
+
+**Tandy 1000 · DOSBox-X, emulated 8086 · mode 09h.** The matched raw-key Nano-X server and Tandy-reservation kernel ran the exact Royal EXE with a real emulated Space hold/release, flipper movement, scoring, and Alt+F4 returning to mode 03h. The earlier stock-kernel Tandy server with `mem=608` also rendered, completed scripted gameplay and exited, but its tty keyboard backend did not support held-key gameplay. The screenshot above is decoded from actual emulated video memory. These are functional emulator results, not physical EX speed measurements. Automatic stock Tandy raw-key support remains a separate qualification before EPT.
 
 **Current Program Manager milestone:** stock Windows 3.0 Program Manager opens its Games group and launches and closes stock Solitaire on an emulated **4.77 MHz 8088, 640 KiB, stock scancode ELKS and 640×200 monochrome CGA**. The first full deal, child cleanup, recovered RAM and a responsive parent were observed using a lean shell-free boot and `w16 -T`. This is an emulator result. Full Program Manager on physical hardware is unverified; the open DLGTEST example has passed one Escape back to a working shell on a real Tandy 1000 EX in its separate hardware setup.
 
