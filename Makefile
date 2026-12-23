@@ -14,6 +14,7 @@ samples:
 
 test-input:
 	python3 tests/elksrawkbdtest.py
+	python3 tests/w16launchtest.py
 
 test: test-input host samples
 	bash tests/hosttest.sh
