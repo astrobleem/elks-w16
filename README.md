@@ -57,15 +57,13 @@ With no arguments, `w16` opens a graphical Run/Explorer dialog. Browse folders a
 
 ![W16 graphical Run dialog displaying two actual ELKS mounted drives in QEMU](docs/screenshots/w16-mounted-drives.png)
 
-The package includes the original [Tandy Pinball](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) game (15,487 bytes), not the development dialog test or a separate paint app. Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
+The package includes the original [Tandy Pinball](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) game (15,487 bytes). Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
 
-![Pinball in actual native ELKS CGA gameplay in QEMU](docs/screenshots/w16-pinball-cga.png)
 
 The exact original Pinball EXE loaded in real-mode ELKS 0.9.3-dev in QEMU, accepted the plunger and keyboard input, moved the ball, registered a score and exited to a responsive shell. Both the standard 64 KiB and the reduced 8 KiB conventional disk cache launched it; the 64 KiB configuration could not allocate the cached bitmap and fell back to direct drawing. Physical XT speed and sound are not verified. Use `w16 program.exe` to run another compatible program directly, or `w16 --help` / `pinball --help` for help.
 
-**Optional paint program:** [BrushBench](https://github.com/astrobleem/BrushBench-w16) remains available as an original Win16 EXE you can download separately. Copy it to a writable working directory and run `w16 BRUSH.EXE`. Its native CGA test drew, undid, saved and reopened an 8-bit BMP and returned to the shell with an 8 KiB conventional cache or a 64 KiB XMS-backed cache. With the ordinary resident shell, 64 KiB and 16 KiB conventional caches ran out of memory. This is a separate compatibility example, not part of the W16 EPT payload.
 
-#### Free enough conventional memory for BrushBench
+#### Free enough conventional memory
 
 If W16 reports out of memory when starting BrushBench, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are measured working configurations, not a guaranteed minimum. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
 
