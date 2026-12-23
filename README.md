@@ -29,6 +29,28 @@ The logo was drawn with Paintbrush’s line tool using emulated mouse input. Thi
 
 `w16` loads a Windows NE executable, binds its supported Win16 imports to native handlers, and runs its code on ELKS. The Windows 3.0 examples use unchanged application executables; Windows 3.1 Minesweeper needs a converted private copy. Nano-X supplies display and input. No Microsoft executables or system files are included.
 
+## Wonderland Royal Pinball: W16 vs Windows 3.0
+
+A real Win16 game with an adaptive playfield, a compact scorecard, and original Wonderland artwork, running on the two operating environments.
+
+<table>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/w16-pinball-vga.png"><img src="docs/screenshots/w16-pinball-vga.png" width="640" alt="Wonderland Royal Pinball playing under W16 on ELKS in 640×480 VGA"></a><br><b>W16 on ELKS</b> · real mode, 640×480 VGA</td>
+<td width="50%" align="center"><a href="docs/screenshots/pinball-windows30-vga.png"><img src="docs/screenshots/pinball-windows30-vga.png" width="640" alt="The same Wonderland Royal Pinball game playing under Microsoft Windows 3.0 in 640×480 VGA"></a><br><b>Windows 3.0</b> · real mode, 640×480 VGA</td>
+</tr>
+</table>
+
+**W16 completed the same gameplay workload within 1.4% of native Windows 3.0.**
+
+| Runtime | 300 game updates | Updates/sec | Final score |
+| :--- | ---: | ---: | ---: |
+| Windows 3.0 real mode | 17.741 s | 16.9 | 2,220 |
+| W16 on ELKS real mode | 17.990 s | 16.7 | 2,220 |
+
+Both runs used the exact same instrumented 8086-compatible Win16 executable, identical scripted flipper and plunger inputs, and the same QEMU 486 configuration (4 MB RAM, VGA, real mode, without CPU throttling). Three hundred timer-driven simulation updates completed with identical scoring. The captures are from the actual games running, not mockups. This is a timer-limited gameplay comparison; it is not a maximum-throughput or physical 8088 benchmark.
+
+The final Wonderland Royal executable also played and exited cleanly under W16 in explicit VGA, EGA, and monochrome CGA modes. Tandy-specific server qualification is a separate gate before submitting the EPT recipe.
+
 **Current Program Manager milestone:** stock Windows 3.0 Program Manager opens its Games group and launches and closes stock Solitaire on an emulated **4.77 MHz 8088, 640 KiB, stock scancode ELKS and 640×200 monochrome CGA**. The first full deal, child cleanup, recovered RAM and a responsive parent were observed using a lean shell-free boot and `w16 -T`. This is an emulator result. Full Program Manager on physical hardware is unverified; the open DLGTEST example has passed one Escape back to a working shell on a real Tandy 1000 EX in its separate hardware setup.
 
 ### Program Manager on CGA
@@ -55,21 +77,18 @@ w16
 
 With no arguments, `w16` opens a graphical Run/Explorer dialog. Browse folders and Windows EXEs; choose **Drives** (F2) to see actual mounted filesystems. Select a folder or EXE with the mouse or arrow keys, then **Open/Run** or Enter; use Up (or Backspace from the list) for the parent folder, Prev/Next or PgUp/PgDn for more entries, Tab to edit the path, and Esc to cancel. No filesystem is mounted automatically. Select an accessible mount to open that directory.
 
-If Nano-X is already running, W16 uses that session's display. At a text console it checks the BIOS display type and starts the matching driver, preferring 640×480×16 VGA, then 640×350×16 EGA, with 640×200 CGA for CGA-compatible systems. To select a mode explicitly, use Microwindows' `MODE` convention: set `MODE=VGA`, `MODE=EGA`, or `MODE=CGA` using `export`, then run `w16`. A configured `NXSERVER` is respected. No mode switch is attempted in an existing session. Automatic VGA selection and the three explicit modes were verified in QEMU.
+If Nano-X is already running, W16 uses that session's display. At a text console it checks the BIOS display type and starts the matching driver, preferring 640×480×16 VGA, then 640×350×16 EGA, with 640×200 CGA for CGA-compatible systems. To select a mode explicitly, use Microwindows' `MODE` convention: set `MODE=VGA`, `MODE=EGA`, or `MODE=CGA` using `export`, then run `w16`. A configured `NXSERVER` is respected. Tandy/PCjr uses its [matching target-specific server and kernel setup](docs/build.md#tandypcjr-user-space-build). No mode switch is attempted in an existing session. Automatic VGA selection and the three explicit modes were verified in QEMU.
 
 ![W16 graphical Run dialog displaying two actual ELKS mounted drives at 640×480 VGA in QEMU](docs/screenshots/w16-mounted-drives.png)
 
-The package includes the original [Tandy Pinball](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) game (15,487 bytes). Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
-
-
-![Pinball playing in the automatically selected 640×480 VGA mode on native ELKS in QEMU](docs/screenshots/w16-pinball-vga.png)
+The proposed single package bundles **Wonderland Royal Pinball** (22,974 bytes). Type `pinball` to play, or browse to `/lib/w16/pinball.exe`. Use Space to start, then hold and release Space to plunge, **A/L** for flippers, **P** to pause, and **Alt+F4** to quit.
 
 Pinball was exercised in real-mode ELKS 0.9.3-dev in QEMU, including plunger, ball motion, scoring and exit. If an existing Nano-X session uses the older text keyboard driver, held keys may not work: start `pinball` from the text console to use the matching raw-key driver. Physical XT speed and sound are not verified. Use `w16 program.exe` to run another compatible program directly, or `w16 --help` / `pinball --help` for help.
 
 
 #### Free enough conventional memory
 
-If W16 reports out of memory when starting a Windows program, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are example configurations, not a guaranteed minimum. Pinball starts with the standard cache; change the settings only if you need to free more memory. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
+If W16 reports out of memory when starting a Windows program, check the free conventional memory with `meminfo -mf`. The tested emulated 486 had about 445 KiB free with an 8 KiB disk cache, and about 452 KiB free using XMS buffers. These are example configurations, not a guaranteed minimum. Use the existing cache settings first; change them only if you need to free more memory. On the machine where ELKS boots, back up its writable boot configuration first (choose a different backup name if it already exists):
 
 ```sh
 cp /bootopts /boot.bak
@@ -103,7 +122,7 @@ Run `sync`, then restart ELKS and run `meminfo -mf` again before launching your 
 | **MBTEST** | Message boxes, icons and button results | [Source included](test/mbtest) |
 | **Windows 3.1 Minesweeper** | Reveal cells, flag them and change board size on emulated 8086 | Bring your own supported WINMINE.EXE; convert a private copy as below |
 | **Windows 3.0 Paintbrush** | Line drawing in colour; opens indexed BMPs on the experimental VGA configuration | Bring your own EXE and companion DLL |
-| **Tandy Pinball** | Keyboard play, ball motion, scoring and exit on real-mode CGA and 16-color VGA in QEMU; [VGA capture](docs/screenshots/w16-pinball-vga.png) | Included in the proposed EPT package; [source and game details](https://github.com/astrobleem/oemdisplay-tandy/tree/main/examples/PINBALL) |
+| **Wonderland Royal Pinball** | Keyboard play, ball motion, scoring and exit in real-mode VGA, EGA and CGA; [Windows vs W16 timing and captures](#wonderland-royal-pinball-w16-vs-windows-30) | Bundled in the proposed EPT package |
 | **BrushBench** | Original Win16 paint app; keyboard drawing and Undo in real-mode CGA; opened the 16-colour beach sample on real-mode VGA, both in QEMU | [Download `BRUSH.EXE`, source and animated demo](https://github.com/astrobleem/BrushBench-w16) |
 | **Windows 3.0 WINVER** | Version dialog | Bring your own copy |
 | **Windows 3.0 CLOCK** | Analog/digital display, timer, Settings menu, About and WIN.INI preferences | Bring your own copy |
