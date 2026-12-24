@@ -261,7 +261,7 @@ struct dlg_tmpl *dlg_parse(const u8 *d, u16 len);  /* caller owns result; null o
 #define MF_SEPARATOR  0x0800
 #define MENU_MAXITEMS 128
 struct menu_item {
-    u16  flags, id;
+    u16  flags, id;           /* command id, or loaded popup token (resource parser leaves 0) */
     u8   parent;                /* index of the popup item it belongs to, 0xFF on the menu bar */
     char text[28];
 };

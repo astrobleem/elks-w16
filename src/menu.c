@@ -51,14 +51,29 @@ static struct {
 static struct menu *mdi_sync(struct menu *mn);
 static void close_popup(int redraw);
 
+/* Resource popups keep their original, unique 1-based token in id.
+ * Physical indices and parent indices may move; issued handles must not. */
+static int popup_index(struct menu *mn,u16 token)
+{
+    int k;
+    if(!token || token>MENU_MAXITEMS)return -1;
+    for(k=0;k<mn->t.n;k++)
+        if((mn->t.it[k].flags&MF_POPUP)&&mn->t.it[k].id==token)return k;
+    return -1;
+}
+
+static u16 menu_popup_handle(struct menu *mn,int k)
+{
+    return (u16)(HMENU_BASE+HMENU_STRIDE*mn->idx+2*mn->t.it[k].id);
+}
+
 static struct menu *menu_of(u16 h, int *sub)
 {
     u16 k = (u16)(h - HMENU_BASE), mi = k / HMENU_STRIDE, r = k % HMENU_STRIDE;
     if (h < HMENU_BASE || mi >= MENU_SLOTS || (r & 1) || !USED(mi))
         return 0;
-    *sub = r ? r / 2 - 1 : -1;
-    if (*sub >= menus[mi]->t.n || (*sub >= 0 && !(menus[mi]->t.it[*sub].flags & MF_POPUP)))
-        return 0;
+    *sub = r ? popup_index(menus[mi],r/2) : -1;
+    if(r&&*sub<0)return 0;
     return mdi_sync(menus[mi]);
 }
 
@@ -159,7 +174,7 @@ static int mdi_entry(struct menu *mn,u16 base,u16 ordinal,struct menu_item *it)
  memset(it,0,sizeof(*it));
  for(k=0;k<base;k++) {
   if(!(mn->t.it[k].flags&MF_POPUP))continue;
-  h=HMENU_BASE+HMENU_STRIDE*mn->idx+2*(k+1);separator=0;number=0;
+  h=menu_popup_handle(mn,k);separator=0;number=0;
   for(n=0;(w=mdi_menu_child(h,n,&checked))!=0;n++) {
    /* A custom command with this id must retain its meaning. */
    for(j=0;j<base;j++)if(!(mn->t.it[j].flags&(MF_POPUP|MF_SEPARATOR))&&mn->t.it[j].id==w->id)break;
@@ -247,7 +262,7 @@ u16 menu_load(struct wnd *w, const char *name, u16 id)
     u32 off;
     u16 len;
     u8 count;
-    int i;
+    int i,k;
     for (i = 0; i < MAXMENU && USED(i); i++)
         ;
     if (i == MAXMENU) {
@@ -268,6 +283,7 @@ u16 menu_load(struct wnd *w, const char *name, u16 id)
     }
     if(!(mn=slot(i,count)))return 0;
     if(menu_parse_into(buf,len,mn->t.it,count,&mn->t.n))return 0;
+    for(k=0;k<mn->t.n;k++)if(mn->t.it[k].flags&MF_POPUP)mn->t.it[k].id=k+1;
     mn->mdi_count=0;
     GrGetScreenInfo(&si);
     if (si.cols > 0) {
@@ -510,27 +526,27 @@ static void open_popup(int mi, int top, int sel_first)
     struct wnd *w = win_get(mn->hwnd);
     int k, y = 1, wmax = 0, entering = !pop.open;
     GR_WINDOW_ID frame;
-    u16 owner;
-    if (!w)
+    u16 owner,token;
+    if (!w || top<0 || top>=mn->t.n || !(mn->t.it[top].flags&MF_POPUP))
         return;
-    frame=w->frame;owner=w->hwnd;
+    frame=w->frame;owner=w->hwnd;token=mn->t.it[top].id;
     if (pop.open)
         close_popup(0);
     if (entering)
         win_send(w, WM_INITMENU, (u16)(HMENU_BASE + HMENU_STRIDE * mi + (mi>=SYSMENU?2:0)), 0);
     mn=menus[mi];
-    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||top>=mn->t.n)return;
+    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||(top=popup_index(mn,token))<0)return;
     {
         int pos = 0;
         for (k = 0; k < top; k++)
             if (mn->t.it[k].parent == 0xFF)
                 pos++;
         /* the high word of lParam is TRUE for the system menu */
-        win_send(w, WM_INITMENUPOPUP, (u16)(HMENU_BASE + HMENU_STRIDE * mi + 2 * (top + 1)),
+        win_send(w, WM_INITMENUPOPUP, menu_popup_handle(mn,top),
                  (u32)pos | (mi >= SYSMENU ? 0x10000ul : 0));
     }
     mn=menus[mi];
-    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||top>=mn->t.n)
+    if(!mn||!mn->used||mn->hwnd!=owner||win_get(owner)!=w||w->frame!=frame||(top=popup_index(mn,token))<0)
         return;                             /* the program destroyed its window meanwhile */
     mn=mdi_sync(mn);
     memset(&pop, 0, sizeof(pop));
@@ -590,7 +606,7 @@ static struct menu *system_menu(struct wnd *w)
     if(USED(i))return menus[i];
     if(!(mn=slot(i,2)))return 0;
     mn->used=1;mn->hwnd=w->hwnd;mn->t.n=2;
-    mn->t.it[0].flags=MF_POPUP;
+    mn->t.it[0].flags=MF_POPUP;mn->t.it[0].id=1;
     mn->t.it[0].parent=0xff;
     mn->t.it[1]=close_item;
     measure(mn,0);
@@ -878,27 +894,44 @@ u32 u_GetSubMenu(u16 ss, u16 ap)
         return 0;
     for (k = 0; k < mn->t.n; k++)
         if (mn->t.it[k].parent == (sub < 0 ? 0xFF : sub) && pos++ == want)
-            return (mn->t.it[k].flags & MF_POPUP) ? (u16)(HMENU_BASE + HMENU_STRIDE * mn->idx + 2 * (k + 1)) : 0;
+            return (mn->t.it[k].flags & MF_POPUP) ? menu_popup_handle(mn,k) : 0;
     return 0;
+}
+
+/* By command searches the chosen menu tree, not its siblings. Parent
+ * indices always precede children even after insertion/compaction. */
+static int menu_descendant(struct menu *mn,int k,int sub)
+{
+    if(sub<0)return 1;
+    while(k>sub){
+        int p=mn->t.it[k].parent;
+        if(p==0xff||p>=k)return 0;
+        k=p;
+    }
+    return k==sub;
+}
+
+static int menu_position(struct menu *mn,int sub,u16 idpos,u16 flags)
+{
+    int k,pos=0;
+    for(k=0;k<mn->t.n;k++){
+        struct menu_item *it=&mn->t.it[k];
+        if(flags&MF_BYPOSITION){
+            if(it->parent==(sub<0?0xff:sub)&&pos++==idpos)return k;
+        }else if(!(it->flags&(MF_POPUP|MF_SEPARATOR))&&it->id==idpos&&
+                 menu_descendant(mn,k,sub))return k;
+    }
+    return -1;
 }
 
 /* the item of menu h (bar or popup) named by id or by position */
 static struct menu_item *find_item(u16 h, u16 idpos, u16 flags, struct menu **pmn)
 {
-    int sub, k, pos = 0;
-    struct menu *mn = menu_of(h, &sub);
-    if (!mn)
-        return 0;
-    *pmn = mn;
-    for (k = 0; k < mn->t.n; k++) {
-        struct menu_item *it = &mn->t.it[k];
-        if (flags & MF_BYPOSITION) {
-            if (it->parent == (sub < 0 ? 0xFF : sub) && pos++ == idpos)
-                return it;
-        } else if (!(it->flags & (MF_POPUP | MF_SEPARATOR)) && it->id == idpos)
-            return it;
-    }
-    return 0;
+    int sub,k;
+    struct menu *mn=menu_of(h,&sub);
+    if(!mn)return 0;
+    *pmn=mn;k=menu_position(mn,sub,idpos,flags);
+    return k<0?0:&mn->t.it[k];
 }
 
 /* GetMenuItemCount(hMenu): direct items only, including separators/popups. */
@@ -954,21 +987,44 @@ static void menu_changed(struct menu *mn)
         menu_draw_bar(w, mn->bar_y);
 }
 
-/* Append string/separator items to an existing owned menu or submenu.
- * Keep popup indices stable and insert ahead of any generated MDI tail. */
-static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
+/* Closing a changed popup must return focus to its still-live owner. Avoid
+ * redraw until after compaction, as a redraw may synchronise the MDI tail. */
+static int close_menu_edit(struct menu *mn)
+{
+    struct wnd *w;
+    if(!pop.open||pop.mi!=mn->idx)return 0;
+    close_popup(0);
+    if((w=win_get(mn->hwnd)))user_menu_restore_focus(w);
+    return 1;
+}
+
+/* The actual menu is flat storage with nested parent links. Shift only
+ * indices, not popup tokens. MDI-generated rows remain an owned tail. */
+static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int append)
 {
     struct menu *mn,*next;
     struct menu_item item;
-    u16 i,n,base,cap,bytes;
-    int sub,x;
-    if(flags&~(MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))return 0;
+    u16 i,n,base,at,cap,bytes;
+    int sub,x,k,count,closed;
+    if((flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))||
+       (append&&(flags&MF_BYPOSITION)))return 0;
     if(!(mn=menu_of(hm,&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
-    n=mn->t.n;
+    n=mn->t.n;base=n-mn->mdi_count;at=base;
     if(n>=MENU_MAXITEMS)return 0;
+    if(!append){
+        k=menu_position(mn,sub,pos,flags);
+        if(k>=0){
+            if(k>=base)return 0; /* generated rows are not application items */
+            at=k;sub=mn->t.it[k].parent;
+        }else{
+            if(!(flags&MF_BYPOSITION))return 0;
+            for(i=0,count=0;i<n;i++)if(mn->t.it[i].parent==(sub<0?0xff:sub))count++;
+            if(pos!=0xffffu&&pos!=count)return 0;
+        }
+    }
     memset(&item,0,sizeof(item));
     item.parent=(u8)sub;
-    item.flags=flags;
+    item.flags=flags&~MF_BYPOSITION;
     if(!(flags&MF_SEPARATOR)){
         if(!(seg||off))return 0;
         for(i=0;i<sizeof(item.text);i++){
@@ -979,7 +1035,6 @@ static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
         item.id=id;
     }
     x=mn->x0[0];
-    base=n-mn->mdi_count;
     if(n==mn->capacity){
         cap=n+1;
         bytes=sizeof(*mn)+cap*(sizeof(item)+6*sizeof(i16));
@@ -990,14 +1045,27 @@ static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
         next->tw=next->x1+cap;next->aw=next->tw+cap;
         next->mx=next->aw+cap;next->mw=next->mx+cap;
     }else next=mn;
-    if(pop.open&&pop.mi==mn->idx)close_popup(0);
+    closed=close_menu_edit(mn);
     if(next!=mn){menus[mn->idx]=next;free(mn);mn=next;}
-    if(base<n)memmove(mn->t.it+base+1,mn->t.it+base,(n-base)*sizeof(item));
-    mn->t.it[base]=item;
+    for(i=0;i<n;i++)
+        if(mn->t.it[i].parent!=0xff&&mn->t.it[i].parent>=at)mn->t.it[i].parent++;
+    if(at<n)memmove(mn->t.it+at+1,mn->t.it+at,(n-at)*sizeof(item));
+    mn->t.it[at]=item;
     mn->t.n=(u8)(n+1);
     measure(mn,x);
     menu_changed(mn);
+    if(closed)ready_write();
     return 1;
+}
+
+static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
+{
+    return insert_menu(hm,0xffff,flags,id,seg,off,1);
+}
+
+u32 u_InsertMenu(u16 ss,u16 ap)
+{
+    return ap<=0xfff4u?insert_menu(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0),0):0;
 }
 
 u32 u_AppendMenu(u16 ss,u16 ap)
@@ -1039,32 +1107,64 @@ u32 u_ModifyMenu(u16 ss,u16 ap)
     return ap<=0xfff4u?modify_menu(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0)):0;
 }
 
-/* Win16 ChangeMenu compatibility for existing string and separator items.
- * Submenu handles identify their popup's table index: never renumber one.
- * The old insert form and detached popup ownership are not implemented. */
-u32 u_ChangeMenu(u16 ss,u16 ap)
+/* Delete a command, separator or an entire owned popup subtree. The
+ * parent-index remap is computed in parent-before-child order. Deleted popup
+ * tokens are never assigned to a new item in this loaded menu. RemoveMenu's
+ * detached popup ownership is deliberately still unsupported. */
+static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
 {
     struct menu *mn;
     struct menu_item *it;
-    u16 h,id,pos,flags,op,i,k,n,x;
+    u8 remap[MENU_MAXITEMS];
+    u16 i,k,n,base,kept=0,out=0;
+    int x,closed;
+    if(flags&~MF_BYPOSITION)return 0;
+    it=find_item(h,pos,flags,&mn);
+    if(!it||(!destroy_popup&&(it->flags&MF_POPUP)))return 0;
+    if(mn->idx>=SYSMENU && h!=menu_popup_handle(mn,0))return 0;
+    n=mn->t.n;base=n-mn->mdi_count;k=it-mn->t.it;
+    if(k>=base)return 0; /* generated MDI entries belong to the client */
+    /* Refuse before any mutation if the internal nesting is inconsistent. */
+    for(i=0;i<n;i++){
+        u8 p=mn->t.it[i].parent;
+        if(p!=0xff&&(p>=i||!(mn->t.it[p].flags&MF_POPUP)))return 0;
+    }
+    x=mn->x0[0];
+    closed=close_menu_edit(mn);
+    for(i=0;i<n;i++){
+        u8 p=mn->t.it[i].parent;
+        if(i==k||(p!=0xff&&remap[p]==0xff)){remap[i]=0xff;continue;}
+        remap[i]=(u8)out;mn->t.it[out]=mn->t.it[i];
+        if(p!=0xff)mn->t.it[out].parent=remap[p];
+        if(i<base)kept++;
+        out++;
+    }
+    memset(mn->t.it+out,0,(n-out)*sizeof(*it));
+    mn->t.n=(u8)out;mn->mdi_count=(u8)(out-kept);
+    measure(mn,x);
+    menu_changed(mn);
+    if(closed)ready_write();
+    return 1;
+}
+
+u32 u_DeleteMenu(u16 ss,u16 ap)
+{
+    return ap<=0xfffau?delete_menu(AW(4),AW(2),AW(0),1):0;
+}
+
+/* Win16 ChangeMenu compatibility. The old insert form edits the same
+ * owned string/separator tree; detached popup ownership remains refused. */
+u32 u_ChangeMenu(u16 ss,u16 ap)
+{
+    u16 h,id,pos,flags,op;
     if(ap>0xfff4u)return 0;
     flags=AW(0);id=AW(2);pos=AW(8);h=AW(10);
     op=flags&0x1380;flags&=~0x1380;
     if(op==0x0100)return append_menu(h,flags,id,AW(6),AW(4));
     if(op==0x0080)return modify_menu(h,pos,flags,id,AW(6),AW(4));
-    if((op!=0x0200&&op!=0x1000)||(flags&~MF_BYPOSITION))return 0;
-    it=find_item(h,pos,flags,&mn);
-    if(!it || (it->flags&MF_POPUP))return 0;
-    n=mn->t.n;k=it-mn->t.it;
-    if(k>=n-mn->mdi_count)return 0;
-    for(i=k+1;i<n;i++)if(mn->t.it[i].flags&MF_POPUP)return 0;
-    x=mn->x0[0];
-    if(pop.open&&pop.mi==mn->idx)close_popup(1);
-    memmove(it,it+1,(n-k-1)*sizeof(*it));
-    mn->t.n=(u8)(n-1);
-    measure(mn,x);
-    menu_changed(mn);
-    return 1;
+    if(!op)return insert_menu(h,pos,flags,id,AW(6),AW(4),0);
+    if(op==0x0200||op==0x1000)return delete_menu(h,pos,flags,op==0x0200);
+    return 0;
 }
 
 /* Highlight the actual menu bar item owned by this window. */

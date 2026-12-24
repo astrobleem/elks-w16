@@ -29,6 +29,8 @@ static void redraw_bar(struct wnd *w){assert(w==&win);}
 static struct menu *mdi_sync(struct menu *m){return m;}
 static void measure(struct menu *m,int x){(void)m;(void)x;}
 static void menu_changed(struct menu *m){(void)m;}
+static void user_menu_restore_focus(struct wnd *w){assert(w==&win);}
+static void ready_write(void){}
 static struct menu *menus[3];
 static struct { int open,mi; } pop;
 static int closes;
@@ -44,7 +46,7 @@ wr16(0x1000,0,flags);wr16(0x1000,2,count);wr16(0x1000,4,200);wr16(0x1000,6,0x100
 int main(void){
 static struct menu m;static struct menu_item items[3];static i16 metrics[3];
 menus[0]=&m;m.used=1;m.hwnd=win.hwnd;m.t.n=3;m.t.it=items;m.x0=metrics;
-m.t.it[0].parent=255;m.t.it[0].flags=MF_POPUP;strcpy(m.t.it[0].text,"&File");
+m.t.it[0].parent=255;m.t.it[0].flags=MF_POPUP;m.t.it[0].id=1;strcpy(m.t.it[0].text,"&File");
 m.t.it[1].parent=0;m.t.it[1].id=301;strcpy(m.t.it[1].text,"&Open\tCtrl+O");
 m.t.it[2].parent=0;m.t.it[2].flags=MF_SEPARATOR;
 wr16(0x1000,0,HMENU_BASE);assert(u_GetMenuItemCount(0x1000,0)==1);
@@ -55,7 +57,7 @@ wr16(0x1000,0,HMENU_BASE+1);assert(u_GetMenuItemCount(0x1000,0)==0xffff);
 wr16(0x1000,0,HMENU_BASE);m.t.n=0;assert(u_GetMenuItemCount(0x1000,0)==0);m.t.n=3;
 {
  struct menu_item nested[5];memset(nested,0,sizeof nested);memcpy(nested,items,sizeof items);
- nested[1].flags=MF_POPUP;nested[3].parent=1;nested[3].flags=MF_DISABLED;
+ nested[1].flags=MF_POPUP;nested[1].id=2;nested[3].parent=1;nested[3].flags=MF_DISABLED;
  nested[4].parent=1;nested[4].flags=MF_SEPARATOR;m.t.it=nested;m.t.n=5;
  wr16(0x1000,0,HMENU_BASE);assert(u_GetMenuItemCount(0x1000,0)==1);
  wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==2);
@@ -113,6 +115,11 @@ assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
  wr16(0x1000,6,MF_SEPARATOR);assert(u_AppendMenu(0x1000,0));
  menu=menus[0];assert(menu->t.n==5&&menu->t.it[3].flags==MF_SEPARATOR);
  wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==4);
+ /* Existing generated row is still owned by MDI, never moved into the app tail. */
+ wr16(0x1000,0,MF_BYPOSITION);wr16(0x1000,2,3);wr16(0x1000,4,HMENU_BASE+2);
+ assert(!u_DeleteMenu(0x1000,0));
+ wr16(0x1000,2,1);assert(u_DeleteMenu(0x1000,0));
+ assert(menu->t.n==4&&menu->mdi_count==1&&menu->t.it[3].flags==MF_SEPARATOR);
  menu->used=0;assert(u_GetMenuItemCount(0x1000,0)==0xffff);menu->used=1;
  free(menu);
 }
@@ -120,6 +127,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','append_menu','u_AppendMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','close_menu_edit','insert_menu','append_menu','u_AppendMenu','u_InsertMenu','delete_menu','u_DeleteMenu','u_GetSubMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

@@ -65,6 +65,10 @@ int main(void) {
  assert(api_table[api_find_ord(MOD_USER,142)].argbytes==2);
  assert(api_table[api_find_ord(MOD_USER,402)].argbytes==6);
  assert(api_table[api_find_ord(MOD_USER,414)].argbytes==12);
+ i=api_find_ord(MOD_USER,410);assert(i>=0&&api_table[i].argbytes==12&&!api_table[i].flags);
+ assert(api_find_name(MOD_USER,"InsertMenu")==i);
+ i=api_find_ord(MOD_USER,413);assert(i>=0&&api_table[i].argbytes==6&&!api_table[i].flags);
+ assert(api_find_name(MOD_USER,"DeleteMenu")==i);
  assert(api_table[api_find_ord(MOD_USER,161)].argbytes==12);
  assert(api_table[api_find_ord(MOD_GDI,70)].argbytes==14);
  assert(api_table[api_find_ord(MOD_KERNEL,169)].argbytes==2);

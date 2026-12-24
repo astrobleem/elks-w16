@@ -187,7 +187,7 @@ struct dc {
 #define HACCEL_BASE 0x0800      /* accelerator tables */
 #define HBMP_BASE  0x0900       /* monochrome bitmaps (gdi.c) */
 #define HMENU_BASE 0x2000       /* disjoint from object, resource and bitmap handle ranges */
-#define HMENU_STRIDE 0x0200    /* room for 128 item-indexed popup handles per menu */
+#define HMENU_STRIDE 0x0200    /* room for 128 stable popup tokens per menu */
 
 u32 u_CreateCaret(u16 ss,u16 ap);
 u32 u_DestroyCaret(u16 ss,u16 ap);

@@ -10,3 +10,5 @@ wlink system windows name USERSTAT.EXE file USERSTAT.OBJ \
   import ISTWOBYTECHARPREFIX USER.51 \
   option stack=4096,heapsize=1024,packcode=0,map=USERSTAT.MAP,quiet \
   libpath "$WATCOM/lib286:$WATCOM/lib286/win"
+wrc -q -r -30 -bt=windows -fo=USERSTAT.RES USERSTAT.RC
+wrc -q -30 -bt=windows USERSTAT.RES USERSTAT.EXE

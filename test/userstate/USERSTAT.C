@@ -668,6 +668,58 @@ done:
     return result;
 }
 
+/* Dynamic menu strings like a Win3 application's bounded font list. */
+static int menu_mutation_state(HINSTANCE instance)
+{
+    HWND parent=CreateWindow(classname,"Menu mutation",WS_OVERLAPPEDWINDOW,
+                            4,4,180,100,NULL,NULL,instance,NULL);
+    HMENU menu,font,style,nest,size;
+    char label[4],actual[24];int i,result=133;
+    if(!parent)return result;
+    menu=LoadMenu(instance,MAKEINTRESOURCE(101));
+    if(!menu||!SetMenu(parent,menu))goto done;
+    font=GetSubMenu(menu,0);style=GetSubMenu(menu,1);size=GetSubMenu(menu,2);
+    nest=GetSubMenu(style,0);
+    if(!font||!style||!nest||!size||GetMenuItemCount(menu)!=3||
+       GetMenuItemCount(font)!=1||GetMenuItemCount(style)!=2||GetMenuItemCount(size)!=1)goto done;
+    result=134;
+    label[0]='F';label[3]=0;
+    for(i=0;i<15;i++){
+        label[1]='0'+i/10;label[2]='0'+i%10;
+        if(!InsertMenu(font,301,MF_BYCOMMAND,400+i,label))goto done;
+        if(GetSubMenu(menu,1)!=style||GetSubMenu(menu,2)!=size||GetSubMenu(style,0)!=nest)goto done;
+    }
+    if(GetMenuItemCount(font)!=16||GetMenuItemCount(menu)!=3||
+       GetMenuItemCount(style)!=2||GetMenuItemCount(nest)!=1)goto done;
+    result=135;
+    for(i=0;i<15;i++){
+        label[1]='0'+i/10;label[2]='0'+i%10;
+        if(GetMenuString(font,i,actual,sizeof(actual),MF_BYPOSITION)!=3||lstrcmp(actual,label))goto done;
+    }
+    if(!GetMenuString(font,301,actual,sizeof(actual),MF_BYCOMMAND)||lstrcmp(actual,"Placeholder"))goto done;
+    for(i=14;i>=0;i--)if(!DeleteMenu(font,400+i,MF_BYCOMMAND))goto done;
+    if(GetMenuItemCount(font)!=1||GetSubMenu(menu,1)!=style||GetSubMenu(menu,2)!=size)goto done;
+    result=136;
+    if(!InsertMenu(font,0,MF_BYPOSITION,420,"First")||
+       !InsertMenu(font,(UINT)-1,MF_BYPOSITION,421,"Last")||
+       !ChangeMenu(font,301,"Middle",422,MF_INSERT|MF_BYCOMMAND))goto done;
+    if(GetMenuItemCount(font)!=4||GetMenuString(font,0,actual,sizeof(actual),MF_BYPOSITION)!=5||lstrcmp(actual,"First"))goto done;
+    if(GetMenuString(font,1,actual,sizeof(actual),MF_BYPOSITION)!=6||lstrcmp(actual,"Middle"))goto done;
+    if(GetMenuString(font,3,actual,sizeof(actual),MF_BYPOSITION)!=4||lstrcmp(actual,"Last"))goto done;
+    if(!DeleteMenu(font,0,MF_BYPOSITION)||!DeleteMenu(font,421,MF_BYCOMMAND)||
+       !DeleteMenu(font,422,MF_BYCOMMAND)||GetMenuItemCount(font)!=1)goto done;
+    result=137;
+    if(!DeleteMenu(style,0,MF_BYPOSITION)||GetMenuItemCount(nest)!=-1||
+       GetMenuItemCount(style)!=1||GetSubMenu(menu,2)!=size)goto done;
+    if(!DeleteMenu(menu,0,MF_BYPOSITION)||GetMenuItemCount(font)!=-1||
+       GetMenuItemCount(menu)!=2||GetSubMenu(menu,0)!=style||GetSubMenu(menu,1)!=size)goto done;
+    if(!GetMenuString(style,502,actual,sizeof(actual),MF_BYCOMMAND)||lstrcmp(actual,"&Xray"))goto done;
+    if(!GetMenuString(size,601,actual,sizeof(actual),MF_BYCOMMAND)||lstrcmp(actual,"Size"))goto done;
+    result=0;
+done:
+    DestroyWindow(parent);return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -703,6 +755,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='U') return update_rect_state(instance);
     if (*line=='V') return rectvisible_state();
     if (*line=='B') return brushorigin_state();
+    if (*line=='N') return menu_mutation_state(instance);
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

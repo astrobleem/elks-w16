@@ -1,0 +1,20 @@
+/* Synthetic GUI menu for the native dynamic command/handle test. */
+101 MENU
+BEGIN
+    POPUP "&Font"
+    BEGIN
+        MENUITEM "Placeholder", 301
+    END
+    POPUP "&Style"
+    BEGIN
+        POPUP "Nested"
+        BEGIN
+            MENUITEM "Nested child", 501
+        END
+        MENUITEM "&Xray", 502
+    END
+    POPUP "Si&ze"
+    BEGIN
+        MENUITEM "Size", 601
+    END
+END

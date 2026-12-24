@@ -30,6 +30,7 @@ u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharA
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
+u32 u_InsertMenu(u16,u16),u_DeleteMenu(u16,u16);
 u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 u_GetMenuItemCount(u16,u16);
@@ -529,8 +530,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 282, W16_RO_STRING("SELECTPALETTE"), 6, 0, H(u_SelectPalette) },
     { U, 283, W16_RO_STRING("REALIZEPALETTE"), 2, 0, H(u_RealizePalette) },
     { U, 402, W16_RO_STRING("GETPRIORITYCLIPBOARDFORMAT"), 6, 0, H(u_GetPriorityClipboardFormat) },
-    { U, 410, W16_RO_STRING("INSERTMENU"), 0, API_MISSING, 0 },
-    { U, 413, W16_RO_STRING("DELETEMENU"), 0, API_MISSING, 0 },
+    { U, 410, W16_RO_STRING("InsertMenu"), 12, 0, H(u_InsertMenu) },
+    { U, 413, W16_RO_STRING("DeleteMenu"), 6, 0, H(u_DeleteMenu) },
     { U, 153, W16_RO_STRING("ChangeMenu"), 12, 0, H(u_ChangeMenu) },
     { U, 411, W16_RO_STRING("AppendMenu"), 10, 0, H(u_AppendMenu) },
     { U, 414, W16_RO_STRING("ModifyMenu"), 12, 0, H(u_ModifyMenu) },

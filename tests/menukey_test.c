@@ -47,16 +47,30 @@ struct wnd *win_get(u16 hwnd)
     return 0;
 }
 static u16 init_handle,popup_handle,popup_flags;
-static int reset_in_init;
+static int reset_in_init,mutate_in_init;
+static u16 mutate_menu;
+static void mutate_font_menu(int insert)
+{
+    if(insert){
+        strcpy((char*)fake_mem+100,"New font");
+        wr16(0,0,100);wr16(0,2,0);wr16(0,4,400);wr16(0,6,0);
+        wr16(0,8,301);wr16(0,10,mutate_menu);
+        if(!u_InsertMenu(0,0))mutate_in_init=-1;
+    }else{
+        wr16(0,0,0);wr16(0,2,400);wr16(0,4,mutate_menu);
+        if(!u_DeleteMenu(0,0))mutate_in_init=-1;
+    }
+}
 u32 win_send(struct wnd *w, u16 msg, u16 wp, u32 lp)
 {
     if(msg==WM_INITMENU) {
         init_handle=wp;
+        if(mutate_in_init==1)mutate_font_menu(1);
         if(reset_in_init) {
             wr16(0,0,1);wr16(0,2,w->hwnd);u_GetSystemMenu(0,0);
         }
     }
-    if(msg==WM_INITMENUPOPUP){popup_handle=wp;popup_flags=(u16)(lp>>16);}
+    if(msg==WM_INITMENUPOPUP){popup_handle=wp;popup_flags=(u16)(lp>>16);if(mutate_in_init==2)mutate_font_menu(0);}
     return 0;
 }
 void w16_post(u16 hwnd, u16 msg, u16 wp, u32 lp) { nposts++; post_hwnd = hwnd; post_msg = msg; post_wp = wp; }
@@ -237,7 +251,7 @@ int main(void)
       menus[0]->used=1;menus[0]->t.n=MENU_MAXITEMS;
       for(i=0;i<MENU_MAXITEMS;i++) {
           menus[0]->t.it[i].parent=0xff;
-          menus[0]->t.it[i].flags=MF_POPUP;
+          menus[0]->t.it[i].flags=MF_POPUP;menus[0]->t.it[i].id=i+1;
       }
       for(i=0;i<MENU_MAXITEMS;i++) {
           h=HMENU_BASE+2*(i+1);
@@ -252,7 +266,7 @@ int main(void)
       struct menu *m;int sub;u16 h=HMENU_BASE+2;
       menu_free(w->hmenu);m=slot(0,3);m->used=1;m->hwnd=w->hwnd;m->t.n=3;w->hmenu=HMENU_BASE;
       memset(m->t.it,0,3*sizeof(*m->t.it));
-      m->t.it[0].flags=MF_POPUP;m->t.it[0].parent=255;strcpy(m->t.it[0].text,"&Window");
+      m->t.it[0].flags=MF_POPUP;m->t.it[0].id=1;m->t.it[0].parent=255;strcpy(m->t.it[0].text,"&Window");
       m->t.it[1].parent=0;m->t.it[1].id=301;strcpy(m->t.it[1].text,"&Cascade");
       m->t.it[2].parent=0;m->t.it[2].id=302;strcpy(m->t.it[2].text,"Custom");
       measure(m,5);
@@ -293,6 +307,58 @@ int main(void)
        m=menu_of(w->hmenu,&sub);
        check(m->t.n==7&&!m->mdi_count&&m->t.it[6].id==26,"resource reload cannot inherit the old generated-tail ownership");}
 
+    }
+    /* Paintbrush-like dynamic font entries precede later popups. The
+     * actual resource parser, menu lookup, rendering and callbacks are used. */
+    {
+      static const u8 mutation_res[]={
+        0,0,0,0,
+        0x10,0,'&','F','o','n','t',0,
+        0x80,0,0x2d,1,'P','l','a','c','e',0,
+        0x10,0,'&','S','t','y','l','e',0,
+        0x10,0,'N','e','s','t',0,
+        0x80,0,0xf5,1,'N','e','s','t','e','d',0,
+        0x80,0,0xf6,1,'&','X','r','a','y',0,
+        0x90,0,'S','i','&','z','e',0,
+        0x80,0,0x59,2,'S','i','z','e',0
+      };
+      struct menu *m;int sub,j;
+      u16 font,style,nest,size,h;
+      for(j=2;j<MAXWIN;j++)wins[j].used=0;
+      menu_free(w->hmenu);active_res=mutation_res;active_len=sizeof(mutation_res);h=menu_load(w,0,1);
+      check(h!=0,"ordinary nested menu resource loads");
+      wr16(0,2,h);wr16(0,0,0);font=u_GetSubMenu(0,0);
+      wr16(0,0,1);style=u_GetSubMenu(0,0);
+      wr16(0,0,2);size=u_GetSubMenu(0,0);
+      wr16(0,2,style);wr16(0,0,0);nest=u_GetSubMenu(0,0);
+      check(font&&style&&nest&&size&&font!=style&&style!=size,"later and nested popup handles are distinct");
+      m=menu_of(h,&sub);
+      check(m&&m->t.n==8,"initial eight items");
+      strcpy((char*)fake_mem+100,"New font");
+      wr16(0,0,100);wr16(0,2,0);wr16(0,4,400);wr16(0,6,0);wr16(0,8,301);wr16(0,10,font);
+      allocation_limit=1;
+      check(!u_InsertMenu(0,0)&&menu_of(h,&sub)==m&&m->t.n==8,"allocation failure leaves every item and handle untouched");
+      allocation_limit=65535;
+      wr16(0,10,size);check(!u_InsertMenu(0,0),"by-command insert cannot target a sibling menu");
+      wr16(0,10,font);wr16(0,6,MF_POPUP);check(!u_InsertMenu(0,0),"unsupported popup insertion refuses without mutation");
+      wr16(0,6,0);check(u_InsertMenu(0,0)&&menu_of(style,&sub)&&sub==3,"insert before command shifts later popup index but not handle");
+      check(menu_of(nest,&sub)&&sub==4&&menu_of(size,&sub)&&sub==7,"all original nested/later popup handles still resolve");
+      check(item_flags(font,0,MF_BYPOSITION)==0&&item_flags(font,400,0)==0&&item_flags(size,400,0)==0xffff,"new item is first in the correct popup");
+      wr16(0,0,0);wr16(0,2,400);wr16(0,4,font);
+      check(u_DeleteMenu(0,0)&&menu_of(style,&sub)&&sub==2&&!u_DeleteMenu(0,0),"delete new command restores original order, missing id refused");
+      mutate_menu=font;mutate_in_init=1;
+      check(menu_key(w,'s',MWKMOD_ALT)&&mutate_in_init==1&&popup_handle==style&&pop.open,"WM_INITMENU can insert before requested popup without retargeting");
+      nposts=0;key('x',0);
+      check(nposts==1&&post_msg==WM_COMMAND&&post_wp==502,"real keyboard selects original Style command after insertion");
+      mutate_in_init=2;
+      check(menu_key(w,'s',MWKMOD_ALT)&&mutate_in_init==2&&popup_handle==style&&pop.open,"WM_INITMENUPOPUP can delete earlier item without retargeting");
+      mutate_in_init=0;key(27,0);
+      wr16(0,0,MF_BYPOSITION);wr16(0,2,0);wr16(0,4,style);
+      check(u_DeleteMenu(0,0)&&!menu_of(nest,&sub)&&menu_of(size,&sub)&&sub==4,"delete popup removes descendants and invalidates only its handle");
+      wr16(0,0,MF_BYPOSITION);wr16(0,2,0);wr16(0,4,h);
+      check(u_DeleteMenu(0,0)&&!menu_of(font,&sub)&&menu_of(style,&sub)&&menu_of(size,&sub),"delete first popup preserves remaining original handles");
+      wr16(0,0,0);wr16(0,2,h);check(u_GetSubMenu(0,0)==style,"remaining first popup has original Style handle");
+      wr16(0,0,1);check(u_GetSubMenu(0,0)==size,"remaining second popup has original Size handle");
     }
     printf("== menus: %d passed, %d failed\n", cases - fails, fails);
     return fails != 0;
