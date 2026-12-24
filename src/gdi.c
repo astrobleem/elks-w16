@@ -1201,6 +1201,29 @@ u32 g_ExtTextOut(u16 ss, u16 ap)
     return text_out(d, (i16)AW(18), (i16)AW(16), sg, so, (i16)n, opts, (rs || ro) ? rc : 0);
 }
 
+/* Win3.0 MulDiv: signed WORD inputs, wide product, nearest integer
+ * (ties away from zero). Match the actual original rather than the later
+ * Win32 -1 error convention. Overflow/divisor zero saturates by sign;
+ * original DX is 1 on success, 0 on that error. The legacy minimum-short
+ * divisor has one extra unit of magnitude after normal rounding. */
+u32 g_MulDiv(u16 ss,u16 ap)
+{
+    i16 a,b,c;
+    u32 ma,mb,den,q;
+    u16 negative;
+    if(ap>0xfffau)return 0x7fff;
+    a=(i16)AW(4);b=(i16)AW(2);c=(i16)AW(0);
+    negative=(a<0)^(b<0)^(c<0);
+    ma=a<0?(u32)(-(i32)a):(u32)a;
+    mb=b<0?(u32)(-(i32)b):(u32)b;
+    den=c<0?(u32)(-(i32)c):(u32)c;
+    if(!den)return negative?0x8000u:0x7fffu;
+    q=(ma*mb+den/2)/den;
+    if(c==(-32767-1))q++; /* observed legacy signed-minimum divisor quirk */
+    if(q>32767UL)return negative?0x8000u:0x7fffu;
+    return 0x00010000UL|(u16)(negative?-(i16)q:(i16)q);
+}
+
 /* SetTextAlign(hdc, wFlags) */
 u32 g_SetTextAlign(u16 ss, u16 ap)
 {

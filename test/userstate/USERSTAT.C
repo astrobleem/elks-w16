@@ -720,6 +720,66 @@ done:
     DestroyWindow(parent);return result;
 }
 
+/* Exact ordinary and edge case observations of the Windows 3.0 GDI
+ * arithmetic API; Watcom consumes its documented signed AX result. */
+static int muldiv_state(void)
+{
+#define MIN16 (-32767-1)
+    static const int cases[][4]={
+        {0,7,3,0},
+        {1,1,2,1},
+        {-1,1,2,-1},
+        {1,-1,2,-1},
+        {1,1,-2,-1},
+        {-1,-1,2,1},
+        {-1,1,-2,1},
+        {-1,-1,-2,-1},
+        {1,1,3,0},
+        {2,1,3,1},
+        {3,1,2,2},
+        {-3,1,2,-2},
+        {7,11,5,15},
+        {-7,11,5,-15},
+        {12345,23456,32767,8837},
+        {10000,30000,10001,29997},
+        {30000,20000,32767,18311},
+        {-30000,20000,-32767,18311},
+        {32767,2,2,32767},
+        {MIN16,2,2,MIN16},
+        {32767,32767,32767,32767},
+        {32767,32767,32766,32767},
+        {32767,32767,1,32767},
+        {-32767,32767,1,MIN16},
+        {32767,32767,-1,MIN16},
+        {MIN16,MIN16,1,32767},
+        {1,1,0,32767},
+        {-1,1,0,MIN16},
+        {0,-1,0,MIN16},
+        {0,0,0,32767},
+        {MIN16,1,1,MIN16},
+        {MIN16,-1,1,32767},
+        {MIN16,1,2,-16384},
+        {32767,1,2,16384},
+        {1,1,MIN16,-1},
+        {MIN16,1,MIN16,2},
+        {32767,1,MIN16,-2},
+        {0,1,MIN16,-1},
+        {0,-1,MIN16,1},
+        {MIN16,MIN16,MIN16,MIN16},
+        {MIN16,MIN16,32767,32767},
+        {32767,32767,MIN16,-32767},
+        {32767,MIN16,MIN16,32767},
+        {MIN16,32767,MIN16,32767},
+        {2,4,3,3},
+        {-2,-4,-3,-3},
+    };
+    unsigned i;
+    for(i=0;i<sizeof cases/sizeof cases[0];i++)
+        if(MulDiv(cases[i][0],cases[i][1],cases[i][2])!=cases[i][3])return 138+i;
+    return 0;
+#undef MIN16
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -756,6 +816,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='V') return rectvisible_state();
     if (*line=='B') return brushorigin_state();
     if (*line=='N') return menu_mutation_state(instance);
+    if (*line=='D') return muldiv_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

@@ -119,6 +119,7 @@ u32 g_CreateFont(u16,u16),g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFon
 u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
+u32 g_MulDiv(u16,u16);
 u32 k_GetModuleUsage(u16, u16);
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
 u32 k_GetCurPID(u16,u16);
@@ -401,6 +402,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 350, W16_RO_STRING("GetCharWidth"),10,0,H(g_GetCharWidth) },
     { G,  93, W16_RO_STRING("GetTextMetrics"),    6, 0, H(g_GetTextMetrics) },
     { G, 119, W16_RO_STRING("AddFontResource"),   4, 0, H(g_AddFontResource) },
+    { G, 128, W16_RO_STRING("MulDiv"), 6, 0, H(g_MulDiv) },
     { G, 136, W16_RO_STRING("RemoveFontResource"), 4, 0, H(g_RemoveFontResource) },
     { G, 150, W16_RO_STRING("UnrealizeObject"),   2, 0, H(g_UnrealizeObject) },
     { G, 154, W16_RO_STRING("GetNearestColor"),   6, 0, H(g_GetNearestColor) },
