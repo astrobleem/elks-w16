@@ -17,7 +17,16 @@
 #define GAME W16_ROOT "/pinball.exe"
 extern int protected_mode(void), tandy_bios(void), w16_video(void);
 extern char **environ;
-static void out(int fd,const char*s){write(fd,s,strlen(s));}
+static void out(int fd,const char*s)
+{
+    size_t left=strlen(s);
+    while(left) {
+        ssize_t written=write(fd,s,left);
+        if(written<=0)break;
+        s+=written;
+        left-=(size_t)written;
+    }
+}
 static int fail(const char*s){out(2,s);return 1;}
 static const char *detect(void){int n;if(protected_mode())return NULL;if(tandy_bios())return "TANDY";n=w16_video();return n==2?"VGA":n==1?"EGA":n==0?"CGA":NULL;}
 struct choice {char *mode,*server;int ega;};

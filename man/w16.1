@@ -1,0 +1,57 @@
+.TH W16 1
+.SH NAME
+w16 - run compatible real-mode Windows 3.0 programs on ELKS
+.SH SYNOPSIS
+.B w16
+.br
+.B w16
+[options] program.exe [arguments]
+.br
+.B w16 --help
+.SH DESCRIPTION
+W16 loads compatible 16-bit Windows NE executables and implements
+Windows services on ELKS using Nano-X. It does not require a Windows
+installation. Not all Windows programs or imports are supported.
+Supply your own compatible executable and any files it requires.
+.PP
+With no arguments, W16 opens a graphical program browser.
+Use arrow keys to select files, F2 to list mounted drives,
+Tab to edit the path, Enter to open a directory or run a program,
+and Esc to cancel.
+.SH OPTIONS
+.TP
+.B -n
+Check the executable and its imports without running it.
+.TP
+.B -t
+Trace Windows API calls.
+.TP
+.B --help
+Show a short usage summary without starting graphics.
+.SH DISPLAY
+W16 uses an existing Nano-X session if available. Otherwise it
+detects the display and starts a matching server.
+Use MODE=VGA, MODE=EGA, MODE=CGA or MODE=TANDY to override detection
+when starting a new session.
+VGA is 640x480 in 16 colors, EGA 640x350 in 16 colors,
+CGA 640x200 monochrome and onboard Tandy 320x200 in 16 colors.
+NXSERVER selects a configured compatible Nano-X server.
+.PP
+Stock Tandy EX/SX/HX requires its shared video memory reserved.
+Back up /bootopts, preserve existing disk and console settings,
+and configure mem=608 and xms=off. Remove conflicting UMB/HMA
+and RAM disk settings, set dmesg=0 and reboot. The driver refuses
+an unsafe memory layout. A cooperating kernel with tandyvideo=1
+can also reserve the video area.
+.SH EXAMPLES
+.TP
+.B w16
+Browse for a Windows executable.
+.TP
+.B w16 /tmp/app.exe
+Run a compatible executable directly.
+.TP
+.B pinball
+Play the included Wonderland Pinball game.
+.SH SEE ALSO
+pinball(1)

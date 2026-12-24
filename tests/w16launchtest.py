@@ -42,21 +42,31 @@ else:
     detector = base / "detector.c"
     detector.write_text(r"""
 #include <stdio.h>
+#include <unistd.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+extern ssize_t __real_write(int fd,const void *s,size_t n);
+ssize_t __wrap_write(int fd,const void *s,size_t n) {
+    const char *m=getenv("WRITE_TEST");
+    if(m && !strcmp(m,"zero"))return 0;
+    if(m && !strcmp(m,"error")){errno=EIO;return -1;}
+    if(m && !strcmp(m,"short") && n>2)n=2;
+    return __real_write(fd,s,n);
+}
 static int mode(const char *s){const char *v=getenv("DETECTED_MODE");return v&&!strcmp(v,s);}
 int protected_mode(void){FILE *f=fopen(getenv("PROBE_LOG"),"a");if(f){fputs("probe\n",f);fclose(f);}return mode("PROTECTED");}
 int tandy_bios(void){return mode("TANDY");}
 int w16_video(void){return mode("VGA")?2:mode("EGA")?1:mode("CGA")?0:-1;}
 """)
-    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2",
+    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2", "-D_FORTIFY_SOURCE=2", "-Wl,--wrap=write",
                     f'-DW16_ROOT="{lib}"', f'-DW16_SOCKET="{socket}"',
                     f'-DW16_HWVGA="{bindir / "nano-x"}"',
                     str(root/"packaging/ept/w16sel.c"), str(detector), "-o", str(bindir/"w16")],check=True)
     shutil.copy2(bindir/"w16",bindir/"pinball")
 
     def run(args=(), mode=None, detected="VGA", server=None, ega=None,
-            persist=None, active=False, cmd="w16"):
+            persist=None, active=False, cmd="w16", write_mode=None):
         socket.unlink(missing_ok=True)
         probe.unlink(missing_ok=True)
         if active:
@@ -64,7 +74,7 @@ int w16_video(void){return mode("VGA")?2:mode("EGA")?1:mode("CGA")?0:-1;}
         env = {"PATH": os.environ["PATH"], "HOME": str(base),
                "DETECTED_MODE": detected, "PROBE_LOG": str(probe)}
         for k, v in (("MODE", mode), ("NXSERVER", server), ("EGAMODE", ega),
-                     ("NXPERSIST", persist)):
+                     ("NXPERSIST", persist), ("WRITE_TEST", write_mode)):
             if v is not None:
                 env[k] = str(v)
         result = subprocess.run([str(bindir / cmd), *args], env=env,
@@ -120,8 +130,16 @@ int w16_video(void){return mode("VGA")?2:mode("EGA")?1:mode("CGA")?0:-1;}
     assert p.returncode == 0 and not probed and "MODE=VGA|EGA|CGA" in p.stdout
     p, probed = run(["--help"], cmd="pinball")
     assert p.returncode == 0 and not probed and "Usage: pinball" in p.stdout
+    normal, _ = run(["--help"])
+    short, _ = run(["--help"], write_mode="short")
+    assert short.returncode == 0 and short.stdout == normal.stdout
+    for write_mode in ("zero", "error"):
+        p, _ = run(["--help"], write_mode=write_mode)
+        assert p.returncode == 0 and not p.stdout
+        p, _ = run(mode="invalid", write_mode=write_mode)
+        assert p.returncode != 0 and not p.stderr
     (lib / "w16").unlink()
     p, probed = run()
     assert p.returncode != 0 and not probed and "runtime" in p.stderr
 
-print("W16 launcher: 22 display-selection, existing-session, direct launch and refusal checks passed")
+print("W16 launcher: 27 display-selection, existing-session, direct launch, refusal and write checks passed")
