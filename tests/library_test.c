@@ -1,12 +1,13 @@
 #include <assert.h>
 #include <stdio.h>
+#include <unistd.h>
 #include "w16.h"
 #include "launch.h"
 /* Standalone loader check: inject session counts without a native launcher. */
 static u16 session_task_count=1;
 u16 launch_tasks(void){return session_task_count;}
 extern int host_live,host_fail_after;
-u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
+u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetCurrentTask(u16,u16),k_GetDriveType(u16,u16);
 u32 k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16),k_GetProcAddress(u16,u16);
 int main(int argc,char **argv)
 {
@@ -62,7 +63,9 @@ int main(int argc,char **argv)
     {u16 args;assert(!seg_alloc(16,&args));w16_mod=&app;
      wr32(args,0,0);assert(k_GetModuleHandle(args,0)==app.dgroup&&k_GetNumTasks(0,0)==1);
      session_task_count=3;assert(k_GetNumTasks(0,0)==3);
-     app.loaded=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0));app.loaded=1;session_task_count=1;
+     {u32 id=(u32)getpid();u16 task=task_current_handle();assert(task==(id<0xffffUL?(u16)id:0)&&k_GetCurrentTask(0,0)==task);
+      app.library=1;assert(!task_current_handle());app.library=0;assert(task_current_handle()==task);}
+     app.loaded=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0)&&!k_GetCurrentTask(0,0));app.loaded=1;session_task_count=1;
      fcopy_out(args,32,"dllname.exe",12);wr16(args,0,32);wr16(args,2,args);
      assert(k_GetModuleHandle(args,0)==app.dgroup);
      fcopy_out(args,32,"test.DLL",9);assert(k_GetModuleHandle(args,0)==dll.dgroup);
@@ -104,7 +107,7 @@ int main(int argc,char **argv)
       wr16(args,0,999);assert(!k_GetProcAddress(args,0));
      }
      w16_aux=0;app.dependencies[0]=&dll;
-     w16_mod=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0));seg_free(args);
+     w16_mod=0;assert(!k_GetModuleHandle(args,0)&&!k_GetNumTasks(0,0)&&!task_current_handle());seg_free(args);
     }
     assert(ne_bind_library(&app,0,&dll)==W16_EIMPORT);
     ne_free(&app); ne_free(&dll); assert(host_live==0);

@@ -31,7 +31,7 @@ u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u1
 u32 u_InvertRect(u16,u16), u_DrawFocusRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
 u32 u_InsertMenu(u16,u16),u_DeleteMenu(u16,u16);
-u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16);
+u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16),u_EnumTaskWindows(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 u_GetMenuItemCount(u16,u16);
 u32 g_EnumFonts(u16,u16);
@@ -121,7 +121,7 @@ u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
 u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_GetTextAlign(u16,u16), g_ExtTextOut(u16, u16);
 u32 g_MulDiv(u16,u16);
 u32 k_GetModuleUsage(u16, u16);
-u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
+u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16),k_GetCurrentTask(u16,u16);
 u32 k_GetCurPID(u16,u16);
 u32 k_GetWindowsDirectory(u16,u16),u_ExitWindows(u16,u16),k_WinExec(u16,u16);
 u32 u_GlobalAddAtom(u16,u16),u_GlobalDeleteAtom(u16,u16),u_GlobalFindAtom(u16,u16);
@@ -605,6 +605,8 @@ const struct api W16_RO_FAR api_table[] = {
     { K, 134, W16_RO_STRING("GetWindowsDirectory"), 6, 0, H(k_GetWindowsDirectory) },
     { K, 166, W16_RO_STRING("WinExec"), 6, 0, H(k_WinExec) },
     { U, 7, W16_RO_STRING("ExitWindows"), 6, 0, H(u_ExitWindows) },
+    { K, 36, W16_RO_STRING("GetCurrentTask"), 0, 0, H(k_GetCurrentTask) },
+    { U,225,W16_RO_STRING("EnumTaskWindows"),10,0,H(u_EnumTaskWindows) },
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];
@@ -612,7 +614,6 @@ typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_
 /* Names of common Windows 3.0 entry points this layer does NOT implement, for diagnostics only. */
 struct known { u8 mod; u16 ord; const char W16_RO_FAR *name; };
 static const struct known W16_RO_FAR known_names[] = {
-    { K, 36, W16_RO_STRING("GetCurrentTask") },
     { U, 421, W16_RO_STRING("wvsprintf") },
     { G, 58, W16_RO_STRING("CreateHatchBrush") },
 };

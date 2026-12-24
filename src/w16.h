@@ -334,6 +334,7 @@ u16 local_free_for(struct ne_module *,u16 handle);
 u16 local_size_for(struct ne_module *,u16 handle);
 struct ne_module *task_instance_module(u16 instance);
 u16 task_callback_instance(u16 code,u16 pc);
+u16 task_current_handle(void);
 extern u16 w16_app_ss, w16_app_sp, w16_ldr_sp;
 extern u16 w16_ret_bx, w16_ret_cx, w16_ret_es;
 u16  W16_CDECL w16_init16(const u16 *regs); /* far-call DLL initializer; traps unwind here */

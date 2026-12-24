@@ -224,6 +224,22 @@ u32 k_GetNumTasks(u16 ss,u16 ap)
  return w16_mod && w16_mod->loaded && !w16_mod->library?launch_tasks():0;
 }
 
+/* A loaded guest task is owned by this native process, not by one particular
+ * NE module. A PID is a stable opaque 16-bit identity for its lifetime only.
+ * No handle gives access to another process or its address space. */
+u16 task_current_handle(void)
+{
+ u32 id;
+ if(!w16_mod||!w16_mod->loaded||w16_mod->library)return 0;
+ id=(u32)getpid();
+ return id<0xffffUL?(u16)id:0;
+}
+u32 k_GetCurrentTask(u16 ss,u16 ap)
+{
+ (void)ss;(void)ap;
+ return task_current_handle();
+}
+
 /* GetModuleFileName(hModule, lpFilename, nSize) */
 u32 k_GetModuleFileName(u16 ss, u16 ap)
 {

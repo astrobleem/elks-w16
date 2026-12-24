@@ -12,7 +12,8 @@ int main(void) {
  i=api_find_ord(MOD_KERNEL,16);assert(i>=0&&!strcmp(api_table[i].name,"GlobalReAlloc"));
  i=api_find_ord(MOD_KERNEL,17);assert(i>=0&&!strcmp(api_table[i].name,"GlobalFree"));
  i=api_find_ord(MOD_KERNEL,20);assert(i>=0&&!strcmp(api_table[i].name,"GlobalSize"));
- assert(api_find_ord(MOD_KERNEL,36)<0 && !strcmp(api_known_name(MOD_KERNEL,36),"GetCurrentTask"));
+ i=api_find_ord(MOD_KERNEL,36);assert(i>=0&&!strcmp(api_table[i].name,"GetCurrentTask")&&api_table[i].argbytes==0&&!api_table[i].flags);
+ i=api_find_ord(MOD_USER,225);assert(i>=0&&!strcmp(api_table[i].name,"EnumTaskWindows")&&api_table[i].argbytes==10&&!api_table[i].flags);
  i=api_find_ord(MOD_KERNEL,47);assert(i>=0&&!strcmp(api_table[i].name,"GetModuleHandle"));
  i=api_find_ord(MOD_KERNEL,50);assert(i>=0&&!strcmp(api_table[i].name,"GetProcAddress"));
  i=api_find_ord(MOD_KERNEL,74);assert(i>=0&&!strcmp(api_table[i].name,"OpenFile"));
