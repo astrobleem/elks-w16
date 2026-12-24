@@ -57,6 +57,12 @@ int main(void) {
  i=api_find_ord(MOD_GDI,52);assert(i>=0&&!strcmp(api_table[i].name,"CreateCompatibleDC"));
  i=api_find_ord(MOD_GDI,56);assert(i>=0&&!strcmp(api_table[i].name,"CreateFont"));
  assert(api_find_ord(MOD_GDI,58)<0 && !strcmp(api_known_name(MOD_GDI,58),"CreateHatchBrush"));
+#if W16_RM_CLIP
+ i=api_find_ord(MOD_GDI,63);assert(i>=0&&api_table[i].argbytes==8&&!api_table[i].flags);
+ assert(api_find_name(MOD_GDI,"CreatePolygonRgn")==i);
+#else
+ assert(api_find_ord(MOD_GDI,63)<0&&api_find_name(MOD_GDI,"CreatePolygonRgn")<0);
+#endif
  assert(api_table[api_find_ord(MOD_USER,232)].argbytes==14);
  assert(api_table[api_find_ord(MOD_USER,137)].argbytes==2);
  assert(api_table[api_find_ord(MOD_USER,138)].argbytes==0);

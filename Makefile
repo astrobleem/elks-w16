@@ -24,6 +24,7 @@ test: test-input host samples
 	python3 tests/winmine8088test.py
 	python3 tests/mappingtest.py
 	python3 tests/rectvisibletest.py
+	python3 tests/regionpolytest.py
 	python3 tests/menucapacitytest.py
 	python3 tests/dialogcapacitytest.py
 	python3 tests/menustringtest.py

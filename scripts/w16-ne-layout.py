@@ -22,6 +22,8 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
     near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible','bitmap_get_brushorg'))+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
     near=near.replace(comment,comment+'\n'+''.join('        *menu.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
         ('popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','close_menu_edit','insert_menu','append_menu','delete_menu','u_InsertMenu','u_DeleteMenu')),1)
+    near=near.replace(comment,comment+'\n'+''.join('        *clip.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
+        ('region_poly_bands','g_CreatePolygonRgn')),1)
     far=far.replace(comment,comment+'\n'+''.join('        *%s.o(".fartext.s.%s.*%s")\n'%(obj,n,suffix) for obj,names in cold.items() for n in names),1)
 head=near+partition+far
 before=head+"""

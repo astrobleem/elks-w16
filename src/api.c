@@ -149,6 +149,7 @@ u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_Se
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_RM_CLIP
 u32 g_IntersectClipRect(u16,u16),g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16);
+u32 g_CreatePolygonRgn(u16,u16);
 #endif
 u32 g_RectVisible(u16,u16);
 u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
@@ -430,7 +431,11 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  44, W16_RO_STRING("SELECTCLIPRGN"), 0, API_MISSING, 0 },
 #endif
     { G,  58, W16_RO_STRING("CREATEHATCHBRUSH"), 0, API_MISSING, 0 },
+#if W16_RM_CLIP
+    { G,  63, W16_RO_STRING("CreatePolygonRgn"), 8, 0, H(g_CreatePolygonRgn) },
+#else
     { G,  63, W16_RO_STRING("CREATEPOLYGONRGN"), 0, API_MISSING, 0 },
+#endif
 #if !W16_RM_CLIP
     { G,  64, W16_RO_STRING("CREATERECTRGN"), 0, API_MISSING, 0 },
 #endif

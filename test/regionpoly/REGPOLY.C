@@ -1,0 +1,60 @@
+/* Independently authored Win16 native test; requires the optional region pair. */
+#include <windows.h>
+static POINT twice[]={{10,10},{20,10},{20,20},{10,20},{10,10},{20,10},{20,20},{10,20}};
+static POINT concave[]={{10,10},{34,10},{34,18},{18,18},{18,34},{10,34}};
+static POINT slope[]={{10,10},{38,14},{30,36},{12,32}};
+static POINT bad[]={{-8192,0},{0,0},{1,1}};
+static int check_box(HDC dc,int l,int t,int r,int b)
+{
+    RECT rc;
+    return GetClipBox(dc,&rc)!=ERROR &&rc.left==l&&rc.top==t&&rc.right==r&&rc.bottom==b;
+}
+int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
+{
+    HDC dc=GetDC(NULL);
+    HRGN r=NULL;
+    RECT rect;
+    int result=1;
+    (void)instance;(void)previous;(void)cmd;(void)show;
+    if(!dc)return result;
+    r=CreatePolygonRgn(twice,8,ALTERNATE);
+    if(!r||SelectClipRgn(dc,r)!=NULLREGION||PtVisible(dc,15,15))goto done;
+    if(!DeleteObject(r))goto done;
+    r=NULL;
+    result=2;
+    r=CreatePolygonRgn(twice,8,WINDING);
+    if(!r||SelectClipRgn(dc,r)==ERROR||!check_box(dc,10,10,20,20))goto done;
+    if(!PtVisible(dc,15,15)||PtVisible(dc,25,15))goto done;
+    if(!DeleteObject(r)||!PtVisible(dc,15,15))goto done;
+    r=NULL;
+    result=3;
+    r=CreatePolygonRgn(concave,6,WINDING);
+    if(!r||SelectClipRgn(dc,r)!=COMPLEXREGION||!check_box(dc,10,10,34,34))goto done;
+    if(!PtVisible(dc,12,32)||!PtVisible(dc,32,12)||PtVisible(dc,24,24))goto done;
+    SetRect(&rect,22,22,28,28);
+    if(RectVisible(dc,&rect))goto done;
+    SetRect(&rect,15,15,24,24);
+    if(!RectVisible(dc,&rect))goto done;
+    if(!DeleteObject(r))goto done;
+    r=NULL;
+    /* Actual clipped native paint, not just a queried region shape. */
+    result=4;
+    if(SelectClipRgn(dc,NULL)==ERROR||!PatBlt(dc,0,0,48,48,BLACKNESS))goto done;
+    r=CreatePolygonRgn(slope,4,ALTERNATE);
+    if(!r||SelectClipRgn(dc,r)==ERROR)goto done;
+    if(!PtVisible(dc,20,20)||!PtVisible(dc,25,30)||PtVisible(dc,4,20)||PtVisible(dc,37,32))goto done;
+    if(!PatBlt(dc,0,0,48,48,WHITENESS)||!DeleteObject(r))goto done;
+    r=NULL;
+    if(SelectClipRgn(dc,NULL)==ERROR)goto done;
+    if(GetPixel(dc,20,20)!=RGB(255,255,255)||GetPixel(dc,25,30)!=RGB(255,255,255)||
+       GetPixel(dc,4,20)!=RGB(0,0,0)||GetPixel(dc,37,32)!=RGB(0,0,0))goto done;
+    result=5;
+    if(CreatePolygonRgn(NULL,4,ALTERNATE)||CreatePolygonRgn(concave,2,WINDING)||
+       CreatePolygonRgn(concave,6,0)||CreatePolygonRgn(bad,3,WINDING))goto done;
+    result=0;
+done:
+    SelectClipRgn(dc,NULL);
+    if(r)DeleteObject(r);
+    ReleaseDC(NULL,dc);
+    return result;
+}

@@ -229,6 +229,136 @@ u32 g_CreateRectRgn(u16 ss,u16 ap)
     if(i==RGN_MAX||!(wrgn[i]=new_rect(&rect)))return 0;
     return RGN_BASE+2*i;
 }
+/* The pinned small Nano-X pair has rectangular regions but not
+ * GrNewPolygonRegion (POLYREGIONS=0). Build exact half-open integer
+ * scanline intervals without drawing any pixels, then coalesce equal rows.
+ * Coordinates follow the existing W16 polygon edge convention. No implicit
+ * display clipping: a region has coordinates, not a DC. Limit near/client
+ * and server work before constructing a region. */
+#define RGP_POINTS 64
+#define RGP_BANDS 256
+#define RGP_HEIGHT 2048
+#define RGP_EDGEWORK 32768UL
+struct region_poly_point {i16 x,y;};
+struct region_poly_edge {i16 x,delta;};
+struct region_poly_span {i16 left,right;};
+
+static int region_poly_bands(const struct region_poly_point *p,u16 n,u16 mode,
+                            GR_RECT **boxes,u16 *num)
+{
+    struct region_poly_edge edges[RGP_POINTS],edge;
+    struct region_poly_span spans[RGP_POINTS/2];
+    GR_RECT *list=0,*grown;
+    u16 i,j,k,count=0,cap=0,last=0,previous=0,ne,nr,needed;
+    int top,bottom,y,winding,before,after,x,left=0,same;
+    long dy,product;
+    *boxes=0;*num=0;
+    if(n<3||n>RGP_POINTS||(mode!=1&&mode!=2))return 0;
+    top=bottom=p[0].y;
+    for(i=0;i<n;i++){
+        if(p[i].x< -8191||p[i].x>8191||p[i].y< -8191||p[i].y>8191)return 0;
+        if(p[i].y<top)top=p[i].y;
+        if(p[i].y>bottom)bottom=p[i].y;
+    }
+    if((long)bottom-top>RGP_HEIGHT||(u32)n*(bottom-top)>RGP_EDGEWORK)return 0;
+    for(y=top;y<bottom;y++){
+        ne=0;
+        for(i=0,j=n-1;i<n;j=i++){
+            if((p[i].y>y)==(p[j].y>y))continue;
+            dy=(long)p[i].y-p[j].y;
+            product=((long)y-p[j].y)*((long)p[i].x-p[j].x);
+            edge.delta=dy>0?1:-1;
+            if(dy<0){dy=-dy;product=-product;}
+            /* Strict x < intersection becomes x < ceil(intersection).
+             * The input limits keep all active-edge products within int32. */
+            edge.x=(i16)((long)p[j].x+(product>0?(product+dy-1)/dy:product/dy));
+            k=ne;
+            while(k&&edges[k-1].x>edge.x){edges[k]=edges[k-1];k--;}
+            edges[k]=edge;ne++;
+        }
+        winding=0;nr=0;i=0;
+        while(i<ne){
+            x=edges[i].x;before=mode==1?(winding%2!=0):(winding!=0);
+            do{winding+=edges[i++].delta;}while(i<ne&&edges[i].x==x);
+            after=mode==1?(winding%2!=0):(winding!=0);
+            if(!before&&after)left=x;
+            else if(before&&!after&&x>left){
+                if(nr==RGP_POINTS/2)goto failed;
+                spans[nr].left=left;spans[nr++].right=x;
+            }
+        }
+        if(winding)goto failed;
+        if(!nr){previous=0;continue;}
+        same=nr==previous;
+        if(same)for(k=0;k<nr;k++){
+            GR_RECT *r=&list[last+k];
+            if(r->x!=spans[k].left||r->width!=spans[k].right-spans[k].left||
+               r->y+r->height!=y){same=0;break;}
+        }
+        if(same){
+            for(k=0;k<nr;k++)list[last+k].height++;
+            continue;
+        }
+        needed=count+nr;
+        if(needed>RGP_BANDS)goto failed;
+        if(needed>cap){
+            cap=cap?cap*2:16;
+            while(cap<needed)cap*=2;
+            grown=realloc(list,cap*sizeof(*list));
+            if(!grown)goto failed;
+            list=grown;
+        }
+        last=count;previous=nr;
+        for(k=0;k<nr;k++){
+            list[count].x=spans[k].left;list[count].width=spans[k].right-spans[k].left;
+            list[count].y=y;list[count++].height=1;
+        }
+    }
+    *boxes=list;*num=count;return 1;
+failed:
+    free(list);return 0;
+}
+
+/* CreatePolygonRgn(lpPoints,nPoints,ALTERNATE/WINDING), ordinary owned
+ * optional region. A void Nano-X union is not proof of success: query the
+ * completed bounds and every positive band before exposing an HRGN. */
+u32 g_CreatePolygonRgn(u16 ss,u16 ap)
+{
+    struct region_poly_point p[RGP_POINTS];
+    GR_RECT *boxes,actual;
+    u16 n,mode,seg,off,i,count;
+    int slot,kind,l,t,r,b;
+    GR_REGION_ID id;
+    if(ap>0xfff8u)return 0;
+    n=AW(2);mode=AW(0);off=AW(4);seg=AW(6);
+    if(n<3||n>RGP_POINTS||(mode!=1&&mode!=2)||!(seg||off)||
+       (u32)off+4UL*n>65536UL||((u32)seg<<4)+off+4UL*n>0x100000UL)return 0;
+    for(slot=0;slot<RGN_MAX&&wrgn[slot];slot++);
+    if(slot==RGN_MAX)return 0;
+    for(i=0;i<n;i++){p[i].x=(i16)rd16(seg,off+4*i);p[i].y=(i16)rd16(seg,off+4*i+2);}
+    if(!region_poly_bands(p,n,mode,&boxes,&count))return 0;
+    id=GrNewRegion();
+    if(!id){free(boxes);return 0;}
+    if(count){
+        l=boxes[0].x;t=boxes[0].y;r=l+boxes[0].width;b=t+boxes[0].height;
+        for(i=0;i<count;i++){
+            GR_RECT *rc=&boxes[i];
+            if(rc->x<l)l=rc->x;if(rc->y<t)t=rc->y;
+            if(rc->x+rc->width>r)r=rc->x+rc->width;
+            if(rc->y+rc->height>b)b=rc->y+rc->height;
+            GrUnionRectWithRegion(id,rc);
+        }
+        kind=GrGetRegionBox(id,&actual);
+        if((kind!=MWREGION_SIMPLE&&kind!=MWREGION_COMPLEX)||
+           actual.x!=l||actual.y!=t||actual.width!=r-l||actual.height!=b-t)goto failed;
+        for(i=0;i<count;i++)
+            if(GrRectInRegion(id,boxes[i].x,boxes[i].y,boxes[i].width,boxes[i].height)!=MWRECT_ALLIN)goto failed;
+    }else if(GrGetRegionBox(id,&actual)!=MWREGION_NULL)goto failed;
+    free(boxes);wrgn[slot]=id;return RGN_BASE+2*slot;
+failed:
+    GrDestroyRegion(id);free(boxes);return 0;
+}
+
 u32 g_CombineRgn(u16 ss,u16 ap)
 {
     int i,j,k,mode,kind;
