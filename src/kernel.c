@@ -215,7 +215,11 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
   idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
   return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
+#if W16_STABLE_ENTRIES
+ return ne_export_target(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)s<<16)|o;
+#else
  return ne_export(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)m->seg[s-1].sel<<16)|o;
+#endif
 }
 u32 k_GetNumTasks(u16 ss,u16 ap)
 {
@@ -402,6 +406,9 @@ struct ne_module *task_instance_module(u16 ds)
 static u16 code_instance(struct ne_module*m,u16 seg,u16 off)
 {
     u16 i;
+#if W16_STABLE_ENTRIES
+    if(ne_stable_callback(m,seg,off))return m->dgroup;
+#endif
     if(m&&m->loaded)for(i=0;i<m->nseg;i++)
         if(m->seg[i].sel==seg && !(m->seg[i].flags&1) &&
            m->seg[i].fileoff && off<m->seg[i].size)return m->dgroup;

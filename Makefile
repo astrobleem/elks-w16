@@ -22,6 +22,7 @@ samples:
 	sh test/assetremap/build.sh
 	sh test/settext/build.sh
 	sh test/idstretch/build.sh
+	sh test/movtest/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -56,6 +57,7 @@ test: test-input host samples
 	python3 tests/iteratedtest.py
 	python3 tests/resource_lifetimetest.py
 	python3 tests/librarytest.py
+	python3 tests/stableentrytest.py
 	python3 tests/localheaptest.py
 	python3 tests/filestest.py
 	python3 tests/image_setup_test.py

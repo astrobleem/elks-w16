@@ -50,6 +50,15 @@ $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-exports
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_COMPACT_EXPORTS)"; then \
 	  printf '%s\n' '$(W16_COMPACT_EXPORTS)' > $@.tmp && mv $@.tmp $@; fi
 
+# Optional RM entry indirection. Every NE segment still stays resident.
+W16_STABLE_ENTRIES ?= 0
+CFLAGS += -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES)
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-entry
+.PHONY: force-rm-entry
+.rm-entry: force-rm-entry
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_STABLE_ENTRIES)"; then \
+	  printf '%s\n' '$(W16_STABLE_ENTRIES)' > $@.tmp && mv $@.tmp $@; fi
+
 # The matching Nano-X server and client must be built with NANOX_REGIONS=1.
 W16_RM_CLIP ?= 0
 CFLAGS += -DW16_RM_CLIP=$(W16_RM_CLIP)
@@ -126,12 +135,12 @@ HOSTCFLAGS = -DW16_HOST -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-
 
 host: w16host
 
-w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h
-	$(HOSTCC) $(HOSTCFLAGS) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
+w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry
+	$(HOSTCC) $(HOSTCFLAGS) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 

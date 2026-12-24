@@ -177,6 +177,9 @@ struct ne_module {
     u16  rsrc_len;
     char name[9];               /* module name from the resident-name table */
     u16  thunkseg;              /* MakeProcInstance thunks (runtime) */
+#if W16_STABLE_ENTRIES
+    u16 entryseg, entrycount;   /* resident RM movable code entry stubs */
+#endif
     /* runtime */
     u16  dgroup;                /* automatic data segment = hInstance */
     u16  dgroup_size;           /* bytes, including stack and local heap */
@@ -205,6 +208,10 @@ int  ne_reserve_program_heap(struct ne_module *m, u16 bytes);
 int  ne_open_library(struct ne_module *m, const char *path); /* single-data DLL, not initialized */
 int  ne_bind_library(struct ne_module *m, u16 import_index, struct ne_module *dll);
 int  ne_export(struct ne_module *m, const char *name, u16 ordinal, u16 *seg, u16 *off);
+#if W16_STABLE_ENTRIES
+int  ne_export_target(struct ne_module *m, const char *name, u16 ordinal, u16 *seg, u16 *off);
+int  ne_stable_callback(struct ne_module *m,u16 seg,u16 off);
+#endif
 int  ne_check_imports(struct ne_module *m);            /* every import provided? */
 int  ne_load(struct ne_module *m);                     /* allocate, read, relocate */
 #ifndef W16_HOST

@@ -50,3 +50,7 @@ __pycache__/
 
 /src/.ro/heap
 /src/.ro/heap.tmp
+
+/src/.rm-entry
+/src/.rm-entry.tmp
+/test/movtest/MOVTEST.map

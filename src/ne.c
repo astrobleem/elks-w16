@@ -54,6 +54,7 @@ int w16_host_api_usage;
 /* segment flags */
 #define NES_DATA        0x0001
 #define NES_ITERATED    0x0008
+#define NES_MOVEABLE    0x0010
 #define NES_RELOC       0x0100
 
 /* relocation source types and target flags */
@@ -555,6 +556,101 @@ int ne_entry(struct ne_module *m, u16 ord, u16 *seg, u16 *off)
     return -1;
 }
 
+#if W16_STABLE_ENTRIES
+/*
+ * The real-mode guest owns a single segment of stable far JMP entry stubs.
+ * Keep all image segments resident; this does not implement discard or move.
+ * A tail jump retains the caller's original far return and all registers.
+ * The immutable logical entry table supplies the ordinal-to-slot mapping.
+ */
+#define STABLE_ENTRY_BYTES 5u
+enum { SE_COUNT, SE_WRITE, SE_ORDINAL, SE_SLOT };
+static int stable_entries(struct ne_module *m,int mode,u16 key,u16 *seg,u16 *off,u16 *slot)
+{
+    u16 p=0,used=0;
+    u32 ord=1;
+    if(!m->ent_len){*slot=0;return 0;}
+    while(p<m->ent_len){
+        u8 cnt=m->enttab[p++],type;
+        u16 stride,i;
+        u32 end;
+        if(!cnt){*slot=used;return 0;}
+        if(p>=m->ent_len)return -1;
+        type=m->enttab[p++];
+        stride=type==0?0:type==0xff?6:3;
+        end=(u32)p+(u32)cnt*stride;
+        if(end>m->ent_len||ord+cnt>0x10000UL)return -1;
+        if(type==0xff)for(i=0;i<cnt;i++){
+            const u8 *q=m->enttab+p+6*i;
+            u16 s=q[3],o=g16(q+4),at;
+            struct ne_seg *sp;
+            if(!s||s>m->nseg)return -1;
+            sp=&m->seg[s-1];
+            if(sp->flags&NES_DATA)continue; /* data addresses remain real */
+            if(!(sp->flags&NES_MOVEABLE)||!sp->fileoff||o>=sp->size||
+               q[1]!=0xcd||q[2]!=0x3f)return -1;
+            if((mode==SE_ORDINAL&&ord+i==key)||(mode==SE_SLOT&&used==key)){
+                *seg=s;*off=o;*slot=used;return 1;
+            }
+            if(mode==SE_WRITE){
+                if(used>=m->entrycount||!sp->paras)return -1;
+                at=used*STABLE_ENTRY_BYTES;
+                wr8(m->entryseg,at,0xea);
+                wr16(m->entryseg,at+1,o);
+                wr16(m->entryseg,at+3,sp->sel);
+            }
+            ++used;
+        }
+        ord+=cnt;p=(u16)end;
+    }
+    return -1;
+}
+
+static int stable_allocate(struct ne_module *m)
+{
+    u16 count,s,o,paras;
+#ifndef W16_HOST
+    if(w16_pm)return 0; /* no additional executable selectors in PM */
+#endif
+    if(stable_entries(m,SE_COUNT,0,&s,&o,&count)<0)return W16_ERELOC;
+    if(!count)return 0;
+    paras=(u16)(((u32)count*STABLE_ENTRY_BYTES+15)>>4);
+    if(seg_alloc(paras,&m->entryseg))return W16_ENOMEM;
+    m->entrycount=count;
+    fzero(m->entryseg,0,paras<<4);
+    m->total_bytes+=(u32)paras<<4;
+    return stable_entries(m,SE_WRITE,0,&s,&o,&count)<0||count!=m->entrycount?W16_ERELOC:0;
+}
+
+/* Returns a real data/fixed address or the corresponding stable code stub.
+ * ne_entry itself remains logical so exported prologue patching is unchanged. */
+static int entry_target(struct ne_module *m,u16 ord,u16 *seg,u16 *off)
+{
+    u16 s,o,slot;
+    int found;
+    if(!ord||ne_entry(m,ord,&s,&o))return -1;
+    if(m->entryseg){
+        found=stable_entries(m,SE_ORDINAL,ord,&s,&o,&slot);
+        if(found<0)return -1;
+        if(found){*seg=m->entryseg;*off=slot*STABLE_ENTRY_BYTES;return 0;}
+        /* stable_entries does not alter s/o on a miss. */
+    }
+    *seg=m->seg[s-1].sel;*off=o;return 0;
+}
+
+/* Reject interior/padding addresses and altered jump targets. Accept only
+ * an exact generated entry of this loaded module, to its own resident code. */
+int ne_stable_callback(struct ne_module *m,u16 seg,u16 off)
+{
+    u16 s,o,slot;
+    return m&&m->loaded&&m->entryseg&&seg==m->entryseg&&
+           !(off%STABLE_ENTRY_BYTES)&&off/STABLE_ENTRY_BYTES<m->entrycount&&
+           stable_entries(m,SE_SLOT,off/STABLE_ENTRY_BYTES,&s,&o,&slot)==1&&
+           m->seg[s-1].paras&&rd8(seg,off)==0xea&&rd16(seg,off+1)==o&&
+           rd16(seg,off+3)==m->seg[s-1].sel;
+}
+#endif
+
 /* Read export names within their own table, never into adjacent NE records.
  * Ordinal zero is a module name/description, not an exported entry point. */
 static int export_name(struct ne_module *m,u32 pos,u32 size,const char *name,u16 *ordinal)
@@ -588,9 +684,24 @@ static int export_name(struct ne_module *m,u32 pos,u32 size,const char *name,u16
     return -1; /* missing table terminator */
 }
 
+#if W16_STABLE_ENTRIES
+static int export_ordinal(struct ne_module *m,const char *name,u16 *ordinal)
+{
+    int found;
+    if(m->modref_off<m->resn_off)return -1;
+    found=export_name(m,m->ne_off+m->resn_off,m->modref_off-m->resn_off,name,ordinal);
+    if(found<0)return -1;
+    if(!found&&m->nonres_len)found=export_name(m,m->nonres_off,m->nonres_len,name,ordinal);
+    return found==1?0:-1;
+}
+#endif
+
 int ne_export(struct ne_module *m,const char *name,u16 ordinal,u16 *seg,u16 *off)
 {
     u16 p=0,first=1,s,o;
+#if W16_STABLE_ENTRIES
+    if(name&&export_ordinal(m,name,&ordinal))return -1;
+#else
     if(name) {
         int found;
         if(m->modref_off<m->resn_off) return -1;
@@ -600,6 +711,7 @@ int ne_export(struct ne_module *m,const char *name,u16 ordinal,u16 *seg,u16 *off
             found=export_name(m,m->nonres_off,m->nonres_len,name,&ordinal);
         if(found!=1) return -1;
     }
+#endif
     if(!ordinal || ne_entry(m,ordinal,&s,&o) ||
        (m->seg[s-1].flags&NES_DATA) || !m->seg[s-1].fileoff || o>=m->seg[s-1].size)
         return -1;
@@ -624,6 +736,15 @@ int ne_export(struct ne_module *m,const char *name,u16 ordinal,u16 *seg,u16 *off
     }
     return -1;
 }
+
+#if W16_STABLE_ENTRIES
+int ne_export_target(struct ne_module *m,const char *name,u16 ordinal,u16 *seg,u16 *off)
+{
+    u16 s,o;
+    if(!m->loaded||(name&&export_ordinal(m,name,&ordinal))||ne_export(m,0,ordinal,&s,&o))return -1;
+    return entry_target(m,ordinal,seg,off);
+}
+#endif
 
 /* Binding is explicit: never search the current directory or silently select a
  * DLL from its filename. The caller must initialize it before running imports.
@@ -736,6 +857,16 @@ static int library_target(struct ne_module *m,struct reloc *r,u16 *seg,u16 *off)
     char name[33];
     if(r->t1<1 || r->t1>m->nmod || !(dll=m->dependencies[r->t1-1])) return 0;
     if(!dll->loaded) return -1;
+#if W16_STABLE_ENTRIES
+    if((r->fl&3)==RT_IMPORDINAL) {
+        if(ne_export_target(dll,0,r->t2,&s,&o))return -1;
+    } else {
+        if(rd_pstr(m,m->ne_off+m->impn_off+r->t2,name,32,"imported entry name")<0||
+           ne_export_target(dll,name,0,&s,&o))return -1;
+    }
+    *seg=s;*off=o;
+    return dll->entryseg&&s==dll->entryseg?2:1; /* stable entry for interior-addend checking */
+#else
     if((r->fl&3)==RT_IMPORDINAL) {
         if(ne_export(dll,0,r->t2,&s,&o)) return -1;
     } else {
@@ -744,6 +875,7 @@ static int library_target(struct ne_module *m,struct reloc *r,u16 *seg,u16 *off)
     }
     *seg=dll->seg[s-1].sel; *off=o;
     return 1;
+#endif
 }
 
 /* pass 1: every relocation is of a supported kind and every import is provided */
@@ -852,14 +984,22 @@ static int apply_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
     u16 sel = sp->sel, tseg = 0, toff = 0, src = r->src, width, guard = 0;
     int t = r->fl & 3, isconst = 0;
     char desc[64];
+#if W16_STABLE_ENTRIES
+    int stable=0;
+#endif
 
     (void)ctx;
     if (t == RT_INTERNAL) {
         if (r->t1 == 0xFF) {
+#if W16_STABLE_ENTRIES
+            if(entry_target(m,r->t2,&tseg,&toff))return W16_ERELOC;
+            stable=m->entryseg&&tseg==m->entryseg;
+#else
             u16 s, o;
             if (ne_entry(m, r->t2, &s, &o))
                 return W16_ERELOC;
             tseg = m->seg[s - 1].sel; toff = o;
+#endif
         } else {
             if (r->t1 < 1 || r->t1 > m->nseg)
                 return W16_ERELOC;
@@ -868,6 +1008,9 @@ static int apply_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
     } else if (t == RT_IMPORDINAL || t == RT_IMPNAME) {
         int idx, bound=library_target(m,r,&tseg,&toff);
         if(bound<0) return W16_EIMPORT;
+#if W16_STABLE_ENTRIES
+        if(bound==2)stable=1;
+#endif
         if(bound>0) goto resolved_import;
         idx = resolve_import(m, r, desc, sizeof(desc));
         if (idx < 0)
@@ -884,6 +1027,15 @@ resolved_import:
     (void)isconst;
 
     width = r->st == RS_LOBYTE ? 1 : r->st == RS_FARADDR ? 4 : 2;
+#if W16_STABLE_ENTRIES
+    /* An interior address into a five-byte entry stub is not the original
+     * code address. The measured split segment/offset fixups use zero addends. */
+    if(stable&&(r->st==RS_LOBYTE||((r->fl&RF_ADDITIVE)&&
+       ((u32)src+width>sp->size||rd16(sel,src)||(width==4&&rd16(sel,src+2)))))){
+        wlog("w16: unsupported movable-entry relocation addend or low byte\n");
+        return W16_ERELOC;
+    }
+#endif
     if (r->fl & RF_ADDITIVE) {
         if ((u32)src + width > sp->size) {
             wlog("w16: %s: segment %d: additive fixup at %04x outside the segment data (%u bytes)\n",
@@ -991,6 +1143,9 @@ static void patch_prologues(struct ne_module *m)
 int ne_load(struct ne_module *m)
 {
     int i, e;
+#if W16_STABLE_ENTRIES
+    if(m->loaded||m->entryseg)return W16_EUNSUPP;
+#endif
 #if W16_COMPACT_EXPORTS
     /* The post-load snapshot is never a relocation input. */
     if(m->loaded||m->compact_export_count)return W16_EUNSUPP;
@@ -1015,6 +1170,12 @@ int ne_load(struct ne_module *m)
               (sp->flags & NES_RELOC) ? ", has relocations" : "");
     }
     m->dgroup = m->seg[m->autodata - 1].sel;
+#if W16_STABLE_ENTRIES
+    if((e=stable_allocate(m))){
+        wlog("w16: cannot prepare stable movable entries\n");
+        return e;
+    }
+#endif
     for (i = 0; i < m->nseg; i++)
         if ((e = each_reloc(m, i, apply_one, 0)))
             return e;
@@ -1022,6 +1183,9 @@ int ne_load(struct ne_module *m)
     rmod = 0;
     m->loaded = 1;
 #if W16_COMPACT_EXPORTS
+#if W16_STABLE_ENTRIES
+    if(!m->entryseg)
+#endif
     compact_exports(m);
 #endif
     vlog("w16: %s: %u fixups applied, %u prologues patched, %lu bytes of segments\n", m->path, m->nreloc,
@@ -1061,6 +1225,10 @@ void ne_free(struct ne_module *m)
 #endif
     if (m->rsrc) { free(m->rsrc); m->rsrc = 0; }
     if (m->thunkseg) { seg_free(m->thunkseg); m->thunkseg = 0; }
+#if W16_STABLE_ENTRIES
+    if(m->entryseg){seg_free(m->entryseg);m->entryseg=0;}
+    m->entrycount=0;
+#endif
     if (m->fd >= 0) { close(m->fd); m->fd = -1; }
 }
 
