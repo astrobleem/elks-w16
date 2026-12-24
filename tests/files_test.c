@@ -119,7 +119,7 @@ static void windir_tests(void)
 }
 int main(int argc,char **argv)
 {
-    u16 h,i,slots[16];char path[128];
+    u16 h,i,slots[15];char path[128];
     assert(!seg_alloc(8,&ss));assert(!seg_alloc(16,&ns));assert(!seg_alloc(256,&ds));assert(!seg_alloc(16,&ofs));
 
     if(argc>1) {
@@ -134,7 +134,7 @@ int main(int argc,char **argv)
         session_shutdown();seg_free(ss);seg_free(ns);seg_free(ds);seg_free(ofs);return 0;
     }
     atom_tests(argv[0]);
-    h=create("Mixed.BMP");assert(h!=0xffff&&h>255);
+    h=create("Mixed.BMP");assert(h==5);
     for(i=0;i<1400;i++)wr8(ds,i,(u8)(i*17));
     assert(transfer(h,1400,1)==1400);
     assert(seekh(h,-4,2)==1396);assert(transfer(h,4,0)==4);
@@ -189,9 +189,9 @@ int main(int argc,char **argv)
     h=openfile("Exists.BMP",0x1000);assert(h!=0xffff);closeh(h);
     assert(openfile("exists.bmp",0x4000)!=0xffff);
     assert(openfile("exists.bmp",0x200)==0);assert(openh("exists.bmp")==0xffff);
-    for(i=0;i<16;i++){slots[i]=openh("mixed.bmp");assert(slots[i]!=0xffff);}
+    for(i=0;i<15;i++){slots[i]=openh("mixed.bmp");assert(slots[i]==5+i);}
     assert(create("Mixed.BMP")==0xffff); /* full table cannot truncate file */
-    files_shutdown();for(i=0;i<16;i++){arg(0,slots[i]);assert(k_lclose(ss,0)==0xffff);}
+    files_shutdown();for(i=0;i<15;i++){arg(0,slots[i]);assert(k_lclose(ss,0)==0xffff);}
     h=openh("mixed.bmp");assert(h!=0xffff&&seekh(h,0,2)==1400);
     arg(0,32);arg(2,65530);arg(4,ds);arg(6,h);assert(k_lread(ss,0)==0xffff);
     closeh(h);files_shutdown();

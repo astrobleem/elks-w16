@@ -835,17 +835,31 @@ void W16_CDECL w16_int21_dispatch(void)
         wr16(ss,f+R_AX,error);wr16(ss,f+R_BX,detail);wr16(ss,f+R_CX,locus);
         break;
     }
-    case 0x40:                  /* write: only stdout/stderr, forwarded to the log */
-        if (rd16(ss, f + R_BX) == 1 || rd16(ss, f + R_BX) == 2) {
-            char buf[81];
-            u16 n = rd16(ss, f + R_CX), k = n > 80 ? 80 : n;
-            fcopy_in(buf, rd16(ss, f + R_DS), rd16(ss, f + R_DX), k);
-            buf[k] = 0;
-            wlog("w16: program output: %s\n", buf);
-            wr16(ss, f + R_AX, n);
-            break;
+    case 0x3E: {               /* close a mapped ordinary file, not a native fd */
+        u16 error=files_close(rd16(ss,f+R_BX));
+        wr16(ss,f+R_AX,error);if(error)fl|=1;
+        break;
+    }
+    case 0x42: {               /* seek shared HFILE; signed CX:DX, result DX:AX */
+        u32 position;
+        i32 offset=(i32)(((u32)rd16(ss,f+R_CX)<<16)|rd16(ss,f+R_DX));
+        u16 error=files_seek(rd16(ss,f+R_BX),offset,al,&position);
+        if(error){wr16(ss,f+R_AX,error);fl|=1;}
+        else{wr16(ss,f+R_AX,(u16)position);wr16(ss,f+R_DX,(u16)(position>>16));}
+        break;
+    }
+    case 0x3F: case 0x40: {   /* actual bounded read/write on a mapped HFILE */
+        u16 handle=rd16(ss,f+R_BX),n=rd16(ss,f+R_CX),done,error;
+        if(ah==0x40 && (handle==1||handle==2)) {
+            char buf[81];u16 k=n>80?80:n;
+            fcopy_in(buf,rd16(ss,f+R_DS),rd16(ss,f+R_DX),k);
+            buf[k]=0;wlog("w16: program output: %s\n",buf);
+            wr16(ss,f+R_AX,n);break;
         }
-        /* fall through */
+        error=files_transfer(handle,rd16(ss,f+R_DS),rd16(ss,f+R_DX),n,ah==0x40,&done);
+        wr16(ss,f+R_AX,error?error:done);if(error)fl|=1;
+        break;
+    }
     default:
     unsupported:
         wlog("w16: unsupported INT 21h function AH=%02x AL=%02x at %04x:%04x; returning error 1\n", ah, al,

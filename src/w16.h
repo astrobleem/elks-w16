@@ -97,6 +97,9 @@ void files_reset_dos_error(void);
 void files_record_dos_error(u16 error,u16 locus);
 u16 files_extended_error(u16 *class_action,u16 *locus);
 u16 files_device_info(u16 handle,u16 *info);
+u16 files_close(u16 handle);
+u16 files_transfer(u16 handle,u16 seg,u16 off,u16 count,int writing,u16 *done);
+u16 files_seek(u16 handle,i32 offset,u16 whence,u32 *position);
 
 int palette_valid(u16 h);
 int palette_object(u16 h,i16 n,u16 seg,u16 off);

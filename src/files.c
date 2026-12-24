@@ -1,4 +1,4 @@
-/* Win16 file APIs. Guest handles are never ELKS descriptors. DOS C: is rooted
+/* Shared Win16/DOS file APIs. Guest handles are never ELKS descriptors. DOS C: is rooted
  * at the task's working directory; paths cannot escape through .. or links. */
 #include <stdlib.h>
 #include <fcntl.h>
@@ -9,8 +9,11 @@
 #include <sys/stat.h>
 #include "w16.h"
 
-#define FILES 16
-#define FILE_BASE 0x4000
+/* The default DOS job file table has 20 entries. Reserve 0..4 for
+ * standard devices and return only task-local file handles 5..19, so the
+ * Win16 HFILE and DOS CRT handle can refer to the same ordinary file. */
+#define FILES 15
+#define FILE_BASE 5
 #define PATHLEN 124
 #define OFSTRUCT_SIZE 136
 static struct { int fd; u8 used,dirty; } files[FILES];
@@ -239,16 +242,21 @@ void files_shutdown(void)
     }
     if(dirty)sync();
 }
-u32 k_lclose(u16 ss,u16 ap)
+u16 files_close(u16 handle)
 {
-    int i=file_index(AW(0)),e;
-    if(i<0)return file_error(6,1);
+    int i=file_index(handle),e;
+    if(i<0)return 6;
     e=close(files[i].fd);files[i].used=0;
     if(!e && files[i].dirty)sync();
     files[i].dirty=0;
-    if(e<0)return file_errno(1);
+    if(e<0)return dos_error();
     if(last_dos_error)last_dos_locus=1; /* real DOS close updates locus */
     return 0;
+}
+u32 k_lclose(u16 ss,u16 ap)
+{
+    u16 error=files_close(AW(0));
+    return error?file_error(error,1):0;
 }
 u32 k_lopen(u16 ss,u16 ap)
 {
@@ -267,23 +275,26 @@ u32 k_lcreat(u16 ss,u16 ap)
     if(local_path(name,path,1))return file_errno(2);
     h=new_handle(path,O_RDWR|O_CREAT|O_TRUNC);return h<0?file_errno(2):(u16)h;
 }
-static u32 transfer(u16 ss,u16 ap,int writing)
+/* The Win16 API and direct DOS call use one actual descriptor position and
+ * access mode. Return status separately from the unsigned byte count, since
+ * a 65535-byte DOS read/write is representable without setting carry. */
+u16 files_transfer(u16 handle,u16 seg,u16 off,u16 count,int writing,u16 *done)
 {
     unsigned char buf[256];
-    u16 count=AW(0),off=AW(2),seg=AW(4),done=0;
-    int i=file_index(AW(6));
-    if(i<0)return file_error(6,1);
-    if(count && !far_range(seg,off,count))return file_error(87,1);
-    if(!(files[i].used&(writing?2:8)))return file_error(5,1);
+    int i=file_index(handle);
+    *done=0;
+    if(i<0)return 6;
+    if(count && !far_range(seg,off,count))return 87;
+    if(!(files[i].used&(writing?2:8)))return 5;
     if(!count && writing) {
         struct stat st;long pos,end;int fd=files[i].fd;u16 failure=31;
         pos=lseek(fd,0L,SEEK_CUR);
-        if(pos<0||fstat(fd,&st))return file_errno(1);
+        if(pos<0||fstat(fd,&st))return dos_error();
         end=(long)st.st_size;
-        if(end<0||pos<end)return file_error(5,1); /* stock ELKS cannot shrink an open file */
+        if(end<0||pos<end)return 5; /* stock ELKS cannot shrink an open file */
         if(pos==end)return 0;
-        if((unsigned long)(pos-end)>65536UL)return file_error(87,1);
-        if(lseek(fd,end,SEEK_SET)!=end){lseek(fd,pos,SEEK_SET);return file_error(5,1);}
+        if((unsigned long)(pos-end)>65536UL)return 87;
+        if(lseek(fd,end,SEEK_SET)!=end){lseek(fd,pos,SEEK_SET);return 5;}
         memset(buf,0,sizeof(buf));
         while(end<pos){
             u16 n=pos-end>(long)sizeof(buf)?sizeof(buf):(u16)(pos-end);
@@ -292,34 +303,45 @@ static u32 transfer(u16 ss,u16 ap,int writing)
             if(got<=0){if(got<0)failure=dos_error();break;}
             files[i].dirty=1;files[i].used|=4;end+=got;
         }
-        if(lseek(fd,pos,SEEK_SET)!=pos)return file_errno(1);
-        return end==pos?0:file_error(failure,1);
+        if(lseek(fd,pos,SEEK_SET)!=pos)return dos_error();
+        return end==pos?0:failure;
     }
-    while(done<count) {
-        u16 n=(u16)(count-done)>256u?256u:(u16)(count-done);
+    while(*done<count) {
+        u16 n=(u16)(count-*done)>256u?256u:(u16)(count-*done);
         int got;
-        if(writing) fcopy_in(buf,seg,off+done,n);
+        if(writing) fcopy_in(buf,seg,off+*done,n);
         got=writing?write(files[i].fd,buf,n):read(files[i].fd,buf,n);
-        if(got<0) { if(errno==EINTR) continue; return done?done:file_errno(1); }
+        if(got<0) { if(errno==EINTR) continue; return *done?0:dos_error(); }
         if(!got) break;
         if(writing){files[i].dirty=1;files[i].used|=4;}
-        if(!writing) fcopy_out(seg,off+done,buf,got);
-        done+=got;
+        if(!writing) fcopy_out(seg,off+*done,buf,got);
+        *done+=got;
         if(got<n) break;
     }
-    return done;
+    return 0;
+}
+static u32 transfer(u16 ss,u16 ap,int writing)
+{
+    u16 done,error=files_transfer(AW(6),AW(4),AW(2),AW(0),writing,&done);
+    return error?file_error(error,1):done;
 }
 u32 k_lread(u16 ss,u16 ap) { return transfer(ss,ap,0); }
 u32 k_lwrite(u16 ss,u16 ap) { return transfer(ss,ap,1); }
+u16 files_seek(u16 handle,i32 offset,u16 whence,u32 *position)
+{
+    int i=file_index(handle);long result;
+    if(i<0)return 6;
+    if(whence>2)return 87;
+    result=lseek(files[i].fd,(long)offset,whence);
+    if(result<0)return dos_error();
+    if((unsigned long)result>0x7fffffffUL)return 87;
+    *position=(u32)result;return 0;
+}
 u32 k_llseek(u16 ss,u16 ap)
 {
-    int i=file_index(AW(6));long result;
-    if(i<0){file_error(6,1);return 0xffffffffUL;}
-    if(AW(0)>2){file_error(87,1);return 0xffffffffUL;}
-    result=lseek(files[i].fd,(long)(i32)AL(2),AW(0));
-    if(result<0){file_errno(1);return 0xffffffffUL;}
-    if((unsigned long)result>0x7fffffffUL){file_error(87,1);return 0xffffffffUL;}
-    return (u32)result;
+    u32 position;u16 error=files_seek(AW(6),(i32)AL(2),AW(0),&position);
+    if(error){file_error(error,1);return 0xffffffffUL;}
+    return position;
 }
 static u16 dos_error(void)
 {
