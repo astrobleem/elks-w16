@@ -19,7 +19,7 @@ cold={
 for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment contents.','$'),('IA-16 segment end markers.','&')):
     comment='/* '+marker+' */'
     if far.count(comment)!=1 or near.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
-    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible','bitmap_get_brushorg','bitmap_get_textalign'))+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
+    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible','bitmap_get_brushorg','bitmap_get_textalign','bitmap_focus_edge','bitmap_focus_rect'))+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
     near=near.replace(comment,comment+'\n'+''.join('        *menu.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
         ('popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','close_menu_edit','insert_menu','append_menu','delete_menu','u_InsertMenu','u_DeleteMenu')),1)
     near=near.replace(comment,comment+'\n'+''.join('        *clip.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in

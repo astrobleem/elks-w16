@@ -11,6 +11,7 @@ samples:
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
 	sh test/userstate/build.sh
+	sh test/focusrect/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -19,6 +20,7 @@ test-input:
 test: test-input host samples
 	bash tests/hosttest.sh
 	./src/w16host test/userstate/USERSTAT.EXE
+	./src/w16host test/focusrect/FOCUS.EXE
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py
@@ -51,6 +53,7 @@ test: test-input host samples
 	python3 tests/ansistrtest.py
 	python3 tests/recttest.py
 	python3 tests/invertrecttest.py
+	python3 tests/focusrecttest.py
 	python3 tests/globaltest.py
 	python3 tests/clipboardtest.py
 	python3 tests/clipboardgditest.py

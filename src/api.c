@@ -28,7 +28,7 @@ u32 u_GetCaretBlinkTime(u16,u16),u_SetCaretBlinkTime(u16,u16);
 u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_HideCaret(u16,u16),u_ShowCaret(u16,u16);
 u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
-u32 u_InvertRect(u16,u16);
+u32 u_InvertRect(u16,u16), u_DrawFocusRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
 u32 u_InsertMenu(u16,u16),u_DeleteMenu(u16,u16);
 u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16);
@@ -216,6 +216,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,76,W16_RO_STRING("PtInRect"),8,0,H(u_PtInRect) },
     { U,79,W16_RO_STRING("IntersectRect"),12,0,H(u_IntersectRect) },
     { U,82,W16_RO_STRING("InvertRect"),6,0,H(u_InvertRect) },
+    { U,466,W16_RO_STRING("DrawFocusRect"),6,0,H(u_DrawFocusRect) },
     { U,83,W16_RO_STRING("FrameRect"),8,0,H(u_FrameRect) },
     { U,85,W16_RO_STRING("DrawText"),14,0,H(u_DrawText) },
     { U,96,W16_RO_STRING("CheckRadioButton"),8,0,H(u_CheckRadioButton) },

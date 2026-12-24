@@ -317,6 +317,7 @@ int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int n
 u16 bitmap_object(u16 h,u16 type,u16 object);
 int bitmap_object_used(u16 object);
 int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style,int nullbrush);
+void bitmap_focus_rect(u16 h,int l,int t,int r,int b);
 u16 bitmap_savedc(u16 h);
 u16 bitmap_restoredc(u16 h,i16 level);
 u16 bitmap_rop2(u16 h,u16 mode);

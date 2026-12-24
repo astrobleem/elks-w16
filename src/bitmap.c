@@ -288,6 +288,32 @@ int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style
  }
  return 1;
 }
+
+/* Bound and retain the original edges before clipping to the selected DDB.
+ * The DDB checker starts on odd pixel parity. */
+static void bitmap_focus_edge(struct bitmap *b,int fixed,int n,int end,int across)
+{
+ int limit=across?b->w:b->h;u8 mask=b->bpp==1?1:15;
+ if(n<0)n=0;
+ if(end>limit)end=limit;
+ if(!((fixed^n)&1))n++;
+ for(;n<end;n+=2){
+  int x=across?n:fixed,y=across?fixed:n;
+  bitmap_put(b,x,y,bitmap_index(b,x,y)^mask);
+ }
+}
+void bitmap_focus_rect(u16 h,int l,int t,int r,int b)
+{
+ int m=di(h),i,w,ht;struct bitmap *bm;
+ if(m<0||(i=bi(memory[m].bitmap))<0)return;
+ bm=&BITMAP(i);w=bm->w;ht=bm->h;
+ if(!memory_point(m,&l,&t)||!memory_point(m,&r,&b)||!bitmap_writable(bm)||
+    r<=0||b<=0||l>=w||t>=ht)return;
+ if(t>=0)bitmap_focus_edge(bm,t,l,r,1);
+ if(b-1!=t&&b<=ht)bitmap_focus_edge(bm,b-1,l,r,1);
+ if(l>=0)bitmap_focus_edge(bm,l,t+1,b-1,0);
+ if(r-1!=l&&r<=w)bitmap_focus_edge(bm,r-1,t+1,b-1,0);
+}
 static void memory_rop_pixel(struct bitmap*b,int x,int y,u8 source,u8 rop)
 {
  u8 dst,result=0,bit,table=rop-1;

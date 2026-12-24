@@ -897,6 +897,55 @@ u32 u_InvertRect(u16 ss,u16 ap)
     return 1;
 }
 
+/* One-pixel transparent mask strips. Preserve checker phase when clipped,
+ * and stay within the stock Nano-X request size even on long edges.
+ * The display checker tracks brush origin parity, as on Windows 3.0 VGA. */
+static void focus_edge(struct dc *d,int x,int y,int end,int limit,int across)
+{
+    GR_BITMAP *bits=(GR_BITMAP *)w16_scratch;
+    int pos=across?x:y,n,i,phase;
+    if(pos<0)pos=0;
+    if(end>limit)end=limit;
+    while(pos<end){
+        n=end-pos;if(n>224)n=224;
+        phase=(pos^(across?y:x)^d->brushx^d->brushy^1)&1;
+        if(across){
+            for(i=0;i<(n+15)/16;i++)bits[i]=phase?0x5555U:0xaaaaU;
+            GrBitmap(d->wid,d->gc,pos,y,n,1,bits);
+        }else{
+            for(i=0;i<n;i++)bits[i]=((i^phase)&1)?0:0x8000U;
+            GrBitmap(d->wid,d->gc,x,pos,1,n,bits);
+        }
+        pos+=n;
+    }
+}
+
+/* Win16 DrawFocusRect is void. It does not use the selected pen/brush,
+ * colors or ROP2. The four disjoint strips never invert a corner twice. */
+u32 u_DrawFocusRect(u16 ss,u16 ap)
+{
+    u16 off,seg,h;int l,t,r,b,w,ht;
+    struct dc *d;GR_SCREEN_INFO si;
+    if(ap>0xfffaU)return 0;
+    off=AW(0);seg=AW(2);h=AW(4);
+    if((!off&&!seg)||off>0xfff8U||((u32)seg<<4)+off>0xffff8UL)return 0;
+    l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);
+    r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
+    if(r<=l||b<=t)return 0;
+    d=dc_get(h);
+    if(!d){bitmap_focus_rect(h,l,t,r,b);return 0;}
+    if(d->mapmode!=1||!gdi_map_point(d,&l,&t)||!gdi_map_point(d,&r,&b))return 0;
+    if(d->w){w=d->w->cw;ht=d->w->ch;}
+    else{GrGetScreenInfo(&si);w=si.cols;ht=si.rows;}
+    if(r<=0||b<=0||l>=w||t>=ht)return 0;
+    gs_invert(GS(d));gs_usebg(GS(d),0);
+    if(t>=0)focus_edge(d,l,t,r,w,1);
+    if(b-1!=t&&b<=ht)focus_edge(d,l,b-1,r,w,1);
+    if(l>=0)focus_edge(d,l,t+1,b-1,ht,0);
+    if(r-1!=l&&r<=w)focus_edge(d,r-1,t+1,b-1,ht,0);
+    return 0;
+}
+
 /* FillRect(hdc, lpRect, hbr): the brush's colour, regardless of the raster op */
 u32 u_FillRect(u16 ss, u16 ap)
 {
