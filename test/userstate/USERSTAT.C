@@ -615,6 +615,59 @@ done:
     ReleaseDC(NULL,screen);return result;
 }
 
+/* Ordinary Win16 brush origin queries. Only documented 0..7 device units. */
+static int brushorigin_state(void)
+{
+    static WORD rows[8]={0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055};
+    HDC screen=GetDC(NULL),mem=NULL;
+    HBITMAP pattern=NULL;
+    HBRUSH brush=NULL,sp=NULL,mp=NULL;
+    int result=128,sl,ml;
+    if(!screen)return result;
+    mem=CreateCompatibleDC(screen);
+    if(!mem)goto done;
+    pattern=CreateBitmap(8,8,1,1,rows);
+    if(!pattern)goto done;
+    brush=CreatePatternBrush(pattern);
+    if(!brush)goto done;
+    sp=(HBRUSH)SelectObject(screen,brush);
+    mp=(HBRUSH)SelectObject(mem,brush);
+    if(!sp||!mp)goto done;
+    result=129;
+    if(GetBrushOrg(screen)||GetBrushOrg(mem))goto done;
+    if(SetBrushOrg(screen,2,7)||SetBrushOrg(mem,6,1))goto done;
+    if(GetBrushOrg(screen)!=MAKELONG(2,7)||GetBrushOrg(mem)!=MAKELONG(6,1))goto done;
+    /* The mapping origin is unrelated to this device-coordinate attribute. */
+    SetWindowOrg(screen,5,6);SetViewportOrg(screen,3,4);
+    SetWindowOrg(mem,4,5);SetViewportOrg(mem,1,2);
+    if(GetBrushOrg(screen)!=MAKELONG(2,7)||GetBrushOrg(mem)!=MAKELONG(6,1))goto done;
+    result=130;
+    sl=SaveDC(screen);ml=SaveDC(mem);
+    if(!sl||!ml)goto done;
+    if(SetBrushOrg(screen,1,4)!=MAKELONG(2,7)||SetBrushOrg(mem,7,3)!=MAKELONG(6,1))goto done;
+    if(GetBrushOrg(screen)!=MAKELONG(1,4)||GetBrushOrg(mem)!=MAKELONG(7,3))goto done;
+    result=131;
+    if(!SaveDC(screen)||!SaveDC(mem))goto done;
+    if(SetBrushOrg(screen,3,5)!=MAKELONG(1,4)||SetBrushOrg(mem,5,6)!=MAKELONG(7,3))goto done;
+    if(!RestoreDC(screen,-1)||!RestoreDC(mem,-1))goto done;
+    if(GetBrushOrg(screen)!=MAKELONG(1,4)||GetBrushOrg(mem)!=MAKELONG(7,3))goto done;
+    if(!RestoreDC(screen,sl)||!RestoreDC(mem,ml))goto done;
+    if(GetBrushOrg(screen)!=MAKELONG(2,7)||GetBrushOrg(mem)!=MAKELONG(6,1))goto done;
+    result=132;
+    if(SetBrushOrg(screen,0,0)!=MAKELONG(2,7)||SetBrushOrg(mem,0,0)!=MAKELONG(6,1))goto done;
+    if(GetBrushOrg(screen)||GetBrushOrg(mem))goto done;
+    result=0;
+done:
+    if(mem&&mp)SelectObject(mem,mp);
+    if(screen&&sp)SelectObject(screen,sp);
+    if(mem)DeleteDC(mem);
+    SetWindowOrg(screen,0,0);SetViewportOrg(screen,0,0);
+    ReleaseDC(NULL,screen);
+    if(brush)DeleteObject(brush);
+    if(pattern)DeleteObject(pattern);
+    return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -649,6 +702,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='Y') return keyboard_module_state();
     if (*line=='U') return update_rect_state(instance);
     if (*line=='V') return rectvisible_state();
+    if (*line=='B') return brushorigin_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

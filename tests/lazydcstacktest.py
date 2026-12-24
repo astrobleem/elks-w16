@@ -15,7 +15,7 @@ code='''#define W16_LAZY_UI
 #include <assert.h>
 #undef AW
 #define AW(n) args[(n)/2]
-static u16 args[2];
+static u16 args[3];
 #define MAXDC 6
 #define HDC_BASE 0x200
 #define DBASE 0xc00
@@ -39,9 +39,11 @@ static void checked_free(void*p){if(p){assert(live>0);live--;free(p);}}
 void GrDestroyGC(unsigned gc){(void)gc;}
 static struct dc *dc_get(u16 id){unsigned i=(id-HDC_BASE)>>1;return id>=HDC_BASE&&!(id&1)&&i<MAXDC&&dcs[i].used?&dcs[i]:0;}
 static void release_bitmap(int i){(void)i;}
-'''+''.join(func(b,n) for n in ('di','bitmap_savedc','bitmap_restoredc','bitmap_deletedc','bitmap_shutdown'))+''.join(func(g,n) for n in ('saved_object','g_SaveDC','g_RestoreDC','dc_release'))+'''
+'''+''.join(func(b,n) for n in ('di','bitmap_savedc','bitmap_restoredc','bitmap_deletedc','bitmap_shutdown','bitmap_brushorg','bitmap_get_brushorg'))+''.join(func(g,n) for n in ('saved_object','g_SaveDC','g_RestoreDC','dc_release','g_SetBrushOrg','g_GetBrushOrg'))+'''
 static u32 save(u16 h){args[0]=h;return g_SaveDC(0,0);}
 static u32 restore(u16 h,i16 n){args[0]=n;args[1]=h;return g_RestoreDC(0,0);}
+static u32 getorg(u16 h){args[0]=h;return g_GetBrushOrg(0,0);}
+static u32 setorg(u16 h,i16 x,i16 y){args[0]=y;args[1]=x;args[2]=h;return g_SetBrushOrg(0,0);}
 int main(void){
  unsigned i;struct dc old;struct memory_dc before;
  dcs[0].used=1;dcs[0].hdc=HDC_BASE;dcs[0].pen=42;old=dcs[0];
@@ -61,6 +63,32 @@ int main(void){
  for(i=0;i<MAXDC;i++){dcs[i]=old;dcs[i].hdc=HDC_BASE+2*i;assert(save(HDC_BASE+2*i));}
  for(i=0;i<ND;i++){memory[i]=before;assert(save(DBASE+2*i));}
  assert(live==MAXDC+ND);for(i=0;i<MAXDC;i++)dc_release(HDC_BASE+2*i);bitmap_shutdown();assert(!live);
+ /* Exact packed brush origin of each live DC, including signed values
+  * already supported by W16 and both kinds of saved DC state. */
+ memset(dcs,0,sizeof(dcs));memset(memory,0,sizeof(memory));
+ dcs[0].used=dcs[1].used=1;dcs[0].hdc=HDC_BASE;dcs[1].hdc=HDC_BASE+2;
+ memory[0].used=memory[1].used=1;
+ assert(!getorg(HDC_BASE)&&!getorg(HDC_BASE+2)&&!getorg(DBASE)&&!getorg(DBASE+2));
+ assert(!setorg(HDC_BASE,-32768,32767)&&!setorg(DBASE,32767,-32768));
+ assert(getorg(HDC_BASE)==0x7fff8000UL&&getorg(DBASE)==0x80007fffUL);
+ assert(!getorg(HDC_BASE+2)&&!getorg(DBASE+2));
+ assert(!setorg(HDC_BASE+2,2,7)&&!setorg(DBASE+2,7,2));
+ assert(getorg(HDC_BASE+2)==0x00070002UL&&getorg(DBASE+2)==0x00020007UL);
+ assert(save(HDC_BASE)==1&&save(DBASE)==1);
+ assert(setorg(HDC_BASE,3,4)==0x7fff8000UL&&setorg(DBASE,6,1)==0x80007fffUL);
+ assert(getorg(HDC_BASE)==0x00040003UL&&getorg(DBASE)==0x00010006UL);
+ assert(save(HDC_BASE)==2&&save(DBASE)==2);
+ assert(setorg(HDC_BASE,1,5)==0x00040003UL&&setorg(DBASE,5,1)==0x00010006UL);
+ assert(restore(HDC_BASE,-1)&&restore(DBASE,-1));
+ assert(getorg(HDC_BASE)==0x00040003UL&&getorg(DBASE)==0x00010006UL);
+ assert(restore(HDC_BASE,1)&&restore(DBASE,1));
+ assert(getorg(HDC_BASE)==0x7fff8000UL&&getorg(DBASE)==0x80007fffUL);
+ assert(!restore(HDC_BASE,-1)&&!restore(DBASE,-1));
+ assert(getorg(HDC_BASE)==0x7fff8000UL&&getorg(DBASE)==0x80007fffUL);
+ assert(!getorg(0)&&!getorg(HDC_BASE+1)&&!getorg(DBASE+1)&&!getorg(0xffff));
+ dc_release(HDC_BASE);assert(bitmap_deletedc(DBASE)==1);assert(!getorg(HDC_BASE)&&!getorg(DBASE));
+ assert(getorg(HDC_BASE+2)==0x00070002UL&&getorg(DBASE+2)==0x00020007UL);
+ dc_release(HDC_BASE+2);bitmap_shutdown();assert(!live);
  return 0;
 }
 '''
@@ -68,4 +96,4 @@ with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'test.c').write_text(code)
  subprocess.run(['cc','-DW16_HOST','-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'test.c'),'-o',str(p/'test')],check=True)
  subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))
-print('PASS: surface/memory SaveDC first-allocation failure, state/reference lifetime, depth, restore/delete/reuse/shutdown and full DC capacity')
+print('PASS: surface/memory SaveDC first-allocation failure, state/reference lifetime, depth, restore/delete/reuse/shutdown and full DC capacity; independent brush origins and restored values')

@@ -1110,14 +1110,21 @@ int main(int argc,char**argv){
  bitmap_shutdown();clean();
  {u32 old=0xdeadbeef;
  d=dcnew();e=dcnew();
+ assert(!bitmap_get_brushorg(d)&&!bitmap_get_brushorg(e));
  assert(bitmap_brushorg(d,-32768,32767,&old)&&old==0);
  assert(bitmap_brushorg(e,-1,1,&old)&&old==0);
+ assert(bitmap_get_brushorg(d)==0x7fff8000UL&&bitmap_get_brushorg(e)==0x0001ffffUL);
+ assert(bitmap_savedc(d)==1);
  assert(bitmap_brushorg(d,23,-29,&old)&&old==0x7fff8000);
+ assert(bitmap_get_brushorg(d)==0xffe30017UL);
+ assert(bitmap_restoredc(d,-1)&&bitmap_get_brushorg(d)==0x7fff8000UL);
  assert(bitmap_brushorg(e,0,0,&old)&&old==0x0001ffff);
+ assert(!bitmap_get_brushorg(e));
  assert(bitmap_deletedc(d)==1);old=0xdeadbeef;
+ assert(!bitmap_get_brushorg(d)&&!bitmap_get_brushorg(d+1));
  assert(!bitmap_brushorg(d,1,2,&old)&&old==0xdeadbeef);
- d=dcnew();assert(bitmap_brushorg(d,1,2,&old)&&old==0);
- bitmap_shutdown();d=dcnew();assert(bitmap_brushorg(d,1,2,&old)&&old==0);
+ d=dcnew();assert(!bitmap_get_brushorg(d)&&bitmap_brushorg(d,1,2,&old)&&old==0);
+ bitmap_shutdown();d=dcnew();assert(!bitmap_get_brushorg(d)&&bitmap_brushorg(d,1,2,&old)&&old==0);
  }
 
  /* Native AND combines palette indices, not RGB components. */

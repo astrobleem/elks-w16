@@ -1549,6 +1549,14 @@ u32 g_SetBrushOrg(u16 ss,u16 ap)
  d->brushx=x;d->brushy=y;return old;
 }
 
+/* GetBrushOrg(HDC): current device-coordinate origin, x low / y high.
+ * Read only live DC state; never revive a released common DC. */
+u32 g_GetBrushOrg(u16 ss,u16 ap)
+{
+ struct dc*d=dc_get(AW(0));
+ return d?(u16)d->brushx|((u32)(u16)d->brushy<<16):bitmap_get_brushorg(AW(0));
+}
+
 /* Display SetPixel uses the actual native palette; memory pixels
  * use their owned storage and palette, never the screen. */
 typedef char pixel_palette_fits_scratch[(sizeof(GR_PALETTE)<=W16_SCRATCH)?1:-1];

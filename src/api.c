@@ -74,7 +74,7 @@ u32 g_SetBitmapDimension(u16,u16),g_GetBitmapDimension(u16,u16),g_CreateBitmapIn
 u32 g_PlayMetaFile(u16,u16);
 u32 g_SetTextJustification(u16,u16),g_GetCurrentPosition(u16,u16);
 u32 g_GetTextFace(u16,u16),g_GetCharWidth(u16,u16);
-u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
+u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_GetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
 u32 g_GetBkColor(u16,u16), g_Escape(u16,u16);
@@ -440,7 +440,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  74, W16_RO_STRING("GetBitmapBits"), 10, 0, H(g_GetBitmapBits) },
     { G, 85, W16_RO_STRING("GetROP2"), 2, 0, H(g_GetROP2) },
     { G, 106, W16_RO_STRING("SetBitmapBits"), 10, 0, H(g_SetBitmapBits) },
-    { G, 149, W16_RO_STRING("GETBRUSHORG"), 0, API_MISSING, 0 },
+    { G, 149, W16_RO_STRING("GetBrushOrg"), 2, 0, H(g_GetBrushOrg) },
     { G, 153, W16_RO_STRING("CreateIC"), 16, 0, H(g_CreateIC) },
     /* Discardability permits reclamation; retain these owned pixels until DeleteObject. */
     { G, 156, W16_RO_STRING("CreateDiscardableBitmap"), 6, 0, H(g_CreateCompatibleBitmap) },

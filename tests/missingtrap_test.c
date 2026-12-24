@@ -111,6 +111,10 @@ int main(void) {
  assert(api_table[api_find_ord(MOD_GDI,79)].argbytes==2);
  assert(api_table[api_find_ord(MOD_GDI,31)].argbytes==10);
  assert(api_table[api_find_ord(MOD_GDI,148)].argbytes==6);
+ i=api_find_ord(MOD_GDI,149);
+ assert(i>=0&&api_table[i].argbytes==2&&!api_table[i].flags);
+ assert(api_find_name(MOD_GDI,"GetBrushOrg")==i);
+ assert(api_find_name(MOD_GDI,"GETBRUSHORG")==i);
  assert(api_table[api_find_ord(MOD_USER,85)].argbytes==14);
  assert(api_table[api_find_ord(MOD_USER,74)].argbytes==8);
  assert(api_table[api_find_ord(MOD_USER,76)].argbytes==8);

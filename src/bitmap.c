@@ -980,6 +980,12 @@ int bitmap_brushorg(u16 h,i16 x,i16 y,u32 *old)
  memory[i].brushx=x;memory[i].brushy=y;return 1;
 }
 
+u32 bitmap_get_brushorg(u16 h)
+{
+ int i=di(h);
+ return i<0?0:(u16)memory[i].brushx|((u32)(u16)memory[i].brushy<<16);
+}
+
 /* SetStretchBltMode: state belongs to the destination DC, including memory DCs.
  * Unsupported modes leave the old value untouched. */
 u32 g_SetStretchBltMode(u16 ss,u16 ap)
