@@ -32,6 +32,7 @@ u32 u_InvertRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
 u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
+u32 u_GetMenuItemCount(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
 u32 k_GlobalAlloc(u16,u16), k_GlobalFree(u16,u16), k_GlobalReAlloc(u16,u16), k_GlobalSize(u16,u16);
@@ -519,6 +520,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 169, W16_RO_STRING("GetCaretBlinkTime"), 0, 0, H(u_GetCaretBlinkTime) },
     { U, 232, W16_RO_STRING("SetWindowPos"), 14, 0, H(u_SetWindowPos) },
     { U, 250, W16_RO_STRING("GetMenuState"), 6, 0, H(u_GetMenuState) },
+    { U, 263, W16_RO_STRING("GetMenuItemCount"), 2, 0, H(u_GetMenuItemCount) },
     { U, 278, W16_RO_STRING("GetDesktopHwnd"), 0, 0, H(u_GetDesktopHwnd) },
     { U, 282, W16_RO_STRING("SELECTPALETTE"), 6, 0, H(u_SelectPalette) },
     { U, 283, W16_RO_STRING("REALIZEPALETTE"), 2, 0, H(u_RealizePalette) },

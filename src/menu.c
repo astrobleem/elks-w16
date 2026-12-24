@@ -901,6 +901,16 @@ static struct menu_item *find_item(u16 h, u16 idpos, u16 flags, struct menu **pm
     return 0;
 }
 
+/* GetMenuItemCount(hMenu): direct items only, including separators/popups. */
+u32 u_GetMenuItemCount(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    int sub,k,n=0;
+    if(ap>0xfffeu || !(mn=menu_of(AW(0),&sub))) return 0xffff;
+    for(k=0;k<mn->t.n;k++) if(mn->t.it[k].parent==(sub<0?0xff:sub)) n++;
+    return (u16)n;
+}
+
 /* GetMenuState(hMenu,idOrPosition,flags). Popup count occupies high byte. */
 u32 u_GetMenuState(u16 ss,u16 ap)
 {

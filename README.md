@@ -92,7 +92,7 @@ Physical testing is more limited: the Tandy 1000 EX returned to a usable shell f
 
 See the [build guide](docs/build.md) for the supported ELKS toolchain, matching Nano-X source, sample programs, display configurations and protected-mode experiments. The [technical guide](docs/technical.md) covers the loader, API implementations, diagnostics and limits.
 
-The current source binds 366 of 814 unique named Windows 3.0 KERNEL, USER and GDI export ordinals (45.0%). An import binding is not proof that a program works. Real-mode compatibility is the focus; protected-mode-only Windows programs are not supported, and memory and application support vary. Unsupported imports normally stop an application before it starts.
+The current source binds 367 of 814 unique named Windows 3.0 KERNEL, USER and GDI export ordinals (45.1%). An import binding is not proof that a program works. Real-mode compatibility is the focus; protected-mode-only Windows programs are not supported, and memory and application support vary. Unsupported imports normally stop an application before it starts.
 
 `w16 --help` and `pinball --help` display available options. `tools/w16census.py` inspects an NE executable's imports, resources and memory needs.
 

@@ -47,6 +47,21 @@ menus[0]=&m;m.used=1;m.hwnd=win.hwnd;m.t.n=3;m.t.it=items;m.x0=metrics;
 m.t.it[0].parent=255;m.t.it[0].flags=MF_POPUP;strcpy(m.t.it[0].text,"&File");
 m.t.it[1].parent=0;m.t.it[1].id=301;strcpy(m.t.it[1].text,"&Open\tCtrl+O");
 m.t.it[2].parent=0;m.t.it[2].flags=MF_SEPARATOR;
+wr16(0x1000,0,HMENU_BASE);assert(u_GetMenuItemCount(0x1000,0)==1);
+wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==2);
+assert(u_GetMenuItemCount(0x1000,0xffff)==0xffff);
+wr16(0x1000,0,0);assert(u_GetMenuItemCount(0x1000,0)==0xffff);
+wr16(0x1000,0,HMENU_BASE+1);assert(u_GetMenuItemCount(0x1000,0)==0xffff);
+wr16(0x1000,0,HMENU_BASE);m.t.n=0;assert(u_GetMenuItemCount(0x1000,0)==0);m.t.n=3;
+{
+ struct menu_item nested[5];memset(nested,0,sizeof nested);memcpy(nested,items,sizeof items);
+ nested[1].flags=MF_POPUP;nested[3].parent=1;nested[3].flags=MF_DISABLED;
+ nested[4].parent=1;nested[4].flags=MF_SEPARATOR;m.t.it=nested;m.t.n=5;
+ wr16(0x1000,0,HMENU_BASE);assert(u_GetMenuItemCount(0x1000,0)==1);
+ wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==2);
+ wr16(0x1000,0,HMENU_BASE+4);assert(u_GetMenuItemCount(0x1000,0)==2);
+ m.t.it=items;m.t.n=3;
+}
 args(HMENU_BASE,301,28,0);assert(u_GetMenuString(0x1000,0)==strlen(m.t.it[1].text));
 assert(!strcmp((char*)ram+200,m.t.it[1].text));
 args(HMENU_BASE,0,28,MF_BYPOSITION);assert(u_GetMenuString(0x1000,0)==5);
@@ -97,12 +112,14 @@ assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
  ram[0xffff]=1;wr16(0x1000,6,0);wr16(0x1000,0,0xffff);assert(!u_AppendMenu(0x1000,0));
  wr16(0x1000,6,MF_SEPARATOR);assert(u_AppendMenu(0x1000,0));
  menu=menus[0];assert(menu->t.n==5&&menu->t.it[3].flags==MF_SEPARATOR);
+ wr16(0x1000,0,HMENU_BASE+2);assert(u_GetMenuItemCount(0x1000,0)==4);
+ menu->used=0;assert(u_GetMenuItemCount(0x1000,0)==0xffff);menu->used=1;
  free(menu);
 }
 puts("Raw menu strings, id/position lookup, truncation, terminators and far bounds passed");return 0;
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','append_menu','u_AppendMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','append_menu','u_AppendMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

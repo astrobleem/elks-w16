@@ -125,25 +125,27 @@ static int system_menu_state(HWND owner,HINSTANCE inst)
     HWND other=CreateWindow(classname,"Second menu",WS_OVERLAPPEDWINDOW,
                             4,4,80,55,NULL,NULL,inst,NULL);
     HMENU next;
-    int rc=0;
+    int rc=0,initial,second;
     if(!m||!other)return 32;
     next=GetSystemMenu(other,FALSE);
     if(!next||m==next||GetSystemMenu(owner,FALSE)!=m)rc=33;
+    else if((initial=GetMenuItemCount(m))<=0 || (second=GetMenuItemCount(next))<=0 || GetMenuItemCount(NULL)!=-1)rc=33;
     else{
         EnableMenuItem(m,SC_CLOSE,MF_BYCOMMAND|MF_GRAYED);
         if(!(GetMenuState(m,SC_CLOSE,MF_BYCOMMAND)&MF_GRAYED)||
             GetMenuState(next,SC_CLOSE,MF_BYCOMMAND)!=0)rc=34;
         else if(!AppendMenu(m,MF_STRING,0x220,"Custom menu")||
-                GetMenuState(m,0x220,MF_BYCOMMAND)==(UINT)-1)rc=35;
-        else if(GetSystemMenu(owner,TRUE)||GetMenuState(m,SC_CLOSE,MF_BYCOMMAND)!=(UINT)-1)rc=36;
+                GetMenuState(m,0x220,MF_BYCOMMAND)==(UINT)-1 ||
+                GetMenuItemCount(m)!=initial+1 || GetMenuItemCount(next)!=second)rc=35;
+        else if(GetSystemMenu(owner,TRUE)||GetMenuState(m,SC_CLOSE,MF_BYCOMMAND)!=(UINT)-1 || GetMenuItemCount(m)!=-1)rc=36;
         else{
             fresh=GetSystemMenu(owner,FALSE);
             if(!fresh||GetMenuState(fresh,SC_CLOSE,MF_BYCOMMAND)||
-                GetMenuState(fresh,0x220,MF_BYCOMMAND)!=(UINT)-1)rc=37;
+                GetMenuState(fresh,0x220,MF_BYCOMMAND)!=(UINT)-1 || GetMenuItemCount(fresh)!=initial)rc=37;
         }
     }
     DestroyWindow(other);
-    if(!rc&&GetMenuState(next,SC_CLOSE,MF_BYCOMMAND)!=(UINT)-1)rc=38;
+    if(!rc&&(GetMenuState(next,SC_CLOSE,MF_BYCOMMAND)!=(UINT)-1 || GetMenuItemCount(next)!=-1))rc=38;
     return rc;
 }
 
