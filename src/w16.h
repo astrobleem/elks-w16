@@ -170,6 +170,9 @@ struct ne_module {
     char modname[MAXMOD][9];
     int  modid[MAXMOD];         /* index into the provided-module table, -1 if unknown */
     u8  *enttab;                /* copy of the entry table */
+#if W16_COMPACT_EXPORTS
+    u16 compact_export_count;   /* 0: original table; otherwise count + 1 */
+#endif
     u8  *rsrc;                  /* copy of the resource table, or 0 */
     u16  rsrc_len;
     char name[9];               /* module name from the resident-name table */

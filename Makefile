@@ -18,6 +18,7 @@ samples:
 	sh test/mixedio/build.sh
 	sh test/dpicaps/build.sh
 	sh test/etoempty/build.sh
+	sh test/exportcache/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py

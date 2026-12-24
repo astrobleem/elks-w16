@@ -101,6 +101,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--regions", action="store_true",
                         help="build with matching region-enabled Nano-X and bitmap options")
+    parser.add_argument("--compact-exports", action="store_true",
+                        help="retain an immutable compact exported-entry snapshot after loading")
     parser.add_argument("--output", required=True, type=Path,
                         help="new path for the standalone runtime")
     parser.add_argument("programs", nargs="+", type=Path)
@@ -118,7 +120,8 @@ def main():
         subprocess.run(["make", "-C", str(work / "src"),
                         "W16_RM_CLIP=" + flags,
                         "W16_RM_RLE4=" + flags,
-                        "W16_RM_RESOURCE_BITMAPS=" + flags], check=True)
+                        "W16_RM_RESOURCE_BITMAPS=" + flags,
+                        "W16_COMPACT_EXPORTS=" + str(int(args.compact_exports))], check=True)
         output.parent.mkdir(parents=True, exist_ok=True)
         # Never replace an existing full/default runtime or another profile.
         dest = None

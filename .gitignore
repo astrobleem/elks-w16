@@ -38,6 +38,11 @@ __pycache__/
 /src/.rm-pattern.tmp
 
 /src/.rm-resource
+/src/.rm-exports
+/src/.rm-exports.tmp
+
+/test/exportcache/EXPDLL.DLL
+/test/exportcache/EXPDLL.map
 
 /src/.rm-windows
 /src/.rm-windows.tmp

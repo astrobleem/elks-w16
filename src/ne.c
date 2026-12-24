@@ -465,10 +465,76 @@ int ne_open_library(struct ne_module *m, const char *path)
     return ne_open_image(m,path,1);
 }
 
+#if W16_COMPACT_EXPORTS
+/* Internal entries are needed until relocation and exported prologue patching
+ * finish. After that the only entry consumers are DLL binding and public
+ * GetProcAddress, both of which require the exported bit. Snapshot those
+ * entries rather than rereading a potentially changed executable on demand.
+ * Retain the original if malformed, allocation fails, or not actually smaller. */
+#define COMPACT_EXPORT_BYTES 5u
+static int collect_exports(struct ne_module *m,u8 *out,u16 *count)
+{
+    u16 p=0,used=0;
+    u32 ord=1;
+    while((u32)p+2<=m->ent_len){
+        u8 cnt=m->enttab[p],type=m->enttab[p+1];
+        u16 stride=type==0?0:type==0xff?6:3,k;
+        u32 end=(u32)p+2+(u32)cnt*stride;
+        p+=2;
+        if(!cnt){*count=used;return 1;}
+        if(end>m->ent_len||ord+cnt>0x10000UL)return 0;
+        for(k=0;stride&&k<cnt;k++){
+            const u8 *entry=m->enttab+p+k*stride;
+            u16 o,n;
+            if(!(entry[0]&1))continue;
+            n=(u16)(ord+k);
+            o=g16(entry+(type==0xff?4:1));
+            if(out){
+                u8 *q=out+used*COMPACT_EXPORT_BYTES;
+                q[0]=(u8)n;q[1]=(u8)(n>>8);
+                q[2]=type==0xff?entry[3]:type;
+                q[3]=(u8)o;q[4]=(u8)(o>>8);
+            }
+            ++used;
+        }
+        ord+=cnt;p=(u16)end;
+    }
+    return 0;
+}
+static void compact_exports(struct ne_module *m)
+{
+    u16 count,again;u8 *out=0;
+    if(m->compact_export_count||!m->enttab||!collect_exports(m,0,&count)||
+       (u32)count*COMPACT_EXPORT_BYTES>=m->ent_len+1u)return;
+    if(count){
+        out=malloc(count*COMPACT_EXPORT_BYTES);
+        if(!out)return;
+        if(!collect_exports(m,out,&again)||again!=count){free(out);return;}
+    }
+    free(m->enttab);m->enttab=out;m->compact_export_count=count+1;
+}
+static int compact_entry(struct ne_module *m,u16 ord,u16 *seg,u16 *off)
+{
+    u16 i,n,s;
+    for(i=0;i+1<m->compact_export_count;i++){
+        const u8 *q=m->enttab+i*COMPACT_EXPORT_BYTES;
+        n=g16(q);if(n>ord)break;
+        if(n==ord){
+            s=q[2];if(s<1||s>m->nseg)return -1;
+            *seg=s;*off=g16(q+3);return 0;
+        }
+    }
+    return -1;
+}
+#endif
+
 /* find an entry point by ordinal; returns 0 if found */
 int ne_entry(struct ne_module *m, u16 ord, u16 *seg, u16 *off)
 {
     u16 p = 0, n = 1;
+#if W16_COMPACT_EXPORTS
+    if(m->compact_export_count)return compact_entry(m,ord,seg,off);
+#endif
     while (p + 2 <= m->ent_len) {
         u8 cnt = m->enttab[p], type = m->enttab[p + 1];
         u16 size = type == 0 ? 0 : type == 0xFF ? 6 : 3;
@@ -537,6 +603,10 @@ int ne_export(struct ne_module *m,const char *name,u16 ordinal,u16 *seg,u16 *off
     if(!ordinal || ne_entry(m,ordinal,&s,&o) ||
        (m->seg[s-1].flags&NES_DATA) || !m->seg[s-1].fileoff || o>=m->seg[s-1].size)
         return -1;
+#if W16_COMPACT_EXPORTS
+    /* The compact snapshot includes only originally exported entries. */
+    if(m->compact_export_count){*seg=s;*off=o;return 0;}
+#endif
     /* Internal entry references may address unexported functions. Imports may not. */
     while(p+2<=m->ent_len) {
         u8 count=m->enttab[p],type=m->enttab[p+1];
@@ -921,6 +991,10 @@ static void patch_prologues(struct ne_module *m)
 int ne_load(struct ne_module *m)
 {
     int i, e;
+#if W16_COMPACT_EXPORTS
+    /* The post-load snapshot is never a relocation input. */
+    if(m->loaded||m->compact_export_count)return W16_EUNSUPP;
+#endif
 
     for (i = 0; i < m->nseg; i++) {
         struct ne_seg *sp = &m->seg[i];
@@ -947,6 +1021,9 @@ int ne_load(struct ne_module *m)
     patch_prologues(m);
     rmod = 0;
     m->loaded = 1;
+#if W16_COMPACT_EXPORTS
+    compact_exports(m);
+#endif
     vlog("w16: %s: %u fixups applied, %u prologues patched, %lu bytes of segments\n", m->path, m->nreloc,
           m->npatched, (unsigned long)m->total_bytes);
     return W16_OK;
@@ -979,6 +1056,9 @@ void ne_free(struct ne_module *m)
     if (m->psp) { seg_free(m->psp); m->psp = 0; }
     if (m->envseg) { seg_free(m->envseg); m->envseg = 0; }
     if (m->enttab) { free(m->enttab); m->enttab = 0; }
+#if W16_COMPACT_EXPORTS
+    m->compact_export_count=0;
+#endif
     if (m->rsrc) { free(m->rsrc); m->rsrc = 0; }
     if (m->thunkseg) { seg_free(m->thunkseg); m->thunkseg = 0; }
     if (m->fd >= 0) { close(m->fd); m->fd = -1; }

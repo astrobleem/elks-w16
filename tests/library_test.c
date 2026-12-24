@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <stdlib.h>
 #include "w16.h"
 #include "launch.h"
 /* Standalone loader check: inject session counts without a native launcher. */
@@ -9,12 +10,69 @@ u16 launch_tasks(void){return session_task_count;}
 extern int host_live,host_fail_after;
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetCurrentTask(u16,u16),k_GetDriveType(u16,u16);
 u32 k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16),k_GetProcAddress(u16,u16);
+#if W16_COMPACT_EXPORTS
+static unsigned fail_size,failed;
+void *__real_malloc(size_t n);
+void *__wrap_malloc(size_t n)
+{if(fail_size&&n==fail_size){failed++;return 0;}return __real_malloc(n);}
+#endif
+static void extra_entries(char **argv)
+{
+    struct ne_module m;u16 s,o;int i;
+    for(i=0;i<4;i++){
+        assert(!ne_open_library(&m,argv[i]));
+        assert(!ne_check_imports(&m));
+        if(!i){
+            assert(!ne_export(&m,"draw",0,&s,&o)&&s==1&&o==0);
+            assert(!ne_export(&m,"DRAWALIAS",0,&s,&o));
+            assert(!ne_export(&m,"X",0,&s,&o));
+            assert(!ne_export(&m,0,1,&s,&o));
+            assert(ne_export(&m,0,2,&s,&o));
+            assert(!ne_export(&m,0,3,&s,&o));
+            assert(ne_export(&m,0,4,&s,&o));
+            assert(ne_export(&m,0,5,&s,&o));
+            assert(ne_export(&m,0,6,&s,&o));
+            assert(ne_export(&m,0,7,&s,&o));
+            assert(!ne_export(&m,0,8,&s,&o));
+        }
+        assert(!ne_load(&m));
+#if W16_COMPACT_EXPORTS
+        assert(m.compact_export_count==(i==0?5:i==3?1:0));
+        if(i==3)assert(!m.enttab);
+        assert(ne_load(&m)==W16_EUNSUPP);
+#endif
+        assert((i!=3)==!ne_export(&m,0,1,&s,&o));
+        if(!i){
+            assert(!ne_export(&m,"draw",0,&s,&o)&&s==1&&o==0);
+            assert(!ne_export(&m,"DrawAlias",0,&s,&o));
+            assert(!ne_export(&m,"X",0,&s,&o));
+            assert(ne_export(&m,0,2,&s,&o));
+            assert(!ne_export(&m,0,3,&s,&o));
+            assert(ne_export(&m,0,4,&s,&o));
+            assert(ne_export(&m,0,5,&s,&o));
+            assert(ne_export(&m,0,6,&s,&o));
+            assert(ne_export(&m,0,7,&s,&o));
+            assert(!ne_export(&m,0,8,&s,&o));
+            assert(ne_export(&m,0,9,&s,&o));
+            assert(rd8(m.seg[0].sel,0)==0xb8&&rd16(m.seg[0].sel,1)==m.dgroup);
+        }
+        ne_free(&m);assert(!host_live);
+    }
+#if W16_COMPACT_EXPORTS
+    assert(!ne_open_library(&m,argv[0]));
+    assert(!ne_check_imports(&m));
+    fail_size=20;assert(!ne_load(&m));fail_size=0;
+    assert(failed==1&&!m.compact_export_count&&m.enttab);
+    assert(!ne_export(&m,0,3,&s,&o)&&s==1&&o==0);
+    ne_free(&m);assert(!host_live);
+#endif
+}
 int main(int argc,char **argv)
 {
     struct ne_module app,dll;
     u16 s,o;
     int e;
-    assert(argc==4);
+    assert(argc==8);
     e=ne_open(&dll,argv[1]); assert(e==W16_EUNSUPP); ne_free(&dll);
     assert(!ne_open_library(&dll,argv[1]));
     assert(dll.library && !dll.loaded && dll.init_sp==0);
@@ -41,6 +99,9 @@ int main(int argc,char **argv)
     assert(app.heap==32 && app.init_sp==80 && app.dgroup_size==8272);
     assert(ne_bind_library(&app,0,&dll)==W16_EIMPORT);
     assert(!ne_load(&dll));
+#if W16_COMPACT_EXPORTS
+    assert(dll.compact_export_count==3);
+#endif
     assert(ne_reserve_library_heap(&dll,8192)==W16_EUNSUPP);
     assert(rd8(dll.seg[0].sel,0)==0xb8);
     assert(rd16(dll.seg[0].sel,1)==dll.dgroup);
@@ -120,6 +181,7 @@ int main(int argc,char **argv)
     assert(!ne_open_library(&dll,argv[3]));
     assert(ne_export(&dll,"draw",0,&s,&o)); /* truncated name entry */
     ne_free(&dll);
+    extra_entries(argv+4);
     puts("DLL parsing, exports, prologue, named/ordinal relocations and cleanup passed");
     return 0;
 }

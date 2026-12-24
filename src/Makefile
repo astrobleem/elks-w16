@@ -41,6 +41,15 @@ $(ASSET_OBJS) $(addprefix .ro/,$(ASSET_OBJS)): bitmap-storage.h .rm-resource
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_RM_RESOURCE_BITMAPS)"; then \
 	  printf '%s\n' '$(W16_RM_RESOURCE_BITMAPS)' > $@.tmp && mv $@.tmp $@; fi
 
+# Optional immutable export snapshot after all internal entry fixups finish.
+W16_COMPACT_EXPORTS ?= 0
+CFLAGS += -DW16_COMPACT_EXPORTS=$(W16_COMPACT_EXPORTS)
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-exports
+.PHONY: force-rm-exports
+.rm-exports: force-rm-exports
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_COMPACT_EXPORTS)"; then \
+	  printf '%s\n' '$(W16_COMPACT_EXPORTS)' > $@.tmp && mv $@.tmp $@; fi
+
 # The matching Nano-X server and client must be built with NANOX_REGIONS=1.
 W16_RM_CLIP ?= 0
 CFLAGS += -DW16_RM_CLIP=$(W16_RM_CLIP)
@@ -122,7 +131,7 @@ w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 
