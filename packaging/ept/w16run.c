@@ -169,6 +169,7 @@ static int activate(void)
 }
 extern int protected_mode(void);
 extern int w16_video(void);
+extern int tandy_bios(void);
 
 int main(int argc,char **argv)
 {
@@ -179,6 +180,7 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--video")) {
         int v;
         if(protected_mode()) { puts("unknown"); return 0; }
+        if(tandy_bios()) { puts("TANDY"); return 0; }
         v=w16_video();
         puts(v==2?"VGA":v==1?"EGA":v==0?"CGA":"unknown");
         return 0;

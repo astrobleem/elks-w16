@@ -45,7 +45,7 @@ static void fcopy_out(u16 seg,u16 off,const void*p,u16 n){
 }
 static int failafter=-1,maxallocbytes=16384;
 static int seglive,pixlive,gclive,segfail,pixfail,gcfail,readfail,readcount;
-static u32 surface[640*480],pixdata[640*480],foreground=77;static int mode=3;
+static int surface_width=100;static u32 surface[640*480],pixdata[640*480],foreground=77;static int mode=3;
 static int background=55,usebackground,pixel_flags,bitmap_requests,max_payload;
 
 #define GR_MODE_HAVE_CAPTUREPIXELS 0x4000
@@ -105,7 +105,7 @@ static void GrGetGCInfo(int g,GR_GC_INFO*i){requests++;i->foreground=foreground;
 static int palettized;
 static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=i->rows=100;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
 static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
-static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<100&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*100+x]=indexed?(mode==GR_MODE_AND?(surface[y*100+x]&src):src):foreground;}}
+static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):src):foreground;}}
 static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
 /* Model the existing server's COPY bitmap words, including opaque zero bits. */
 static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
@@ -317,6 +317,40 @@ static void copy_color_row_tests(void){
   assert(got==want);
  }
  bitmap_shutdown();clean();puts("Packed COPY rows: clipped ends, exact palette masks and far-bank crossing passed");
+}
+static void wide_copy_and_solid_span_tests(void) {
+ u16 b,d;struct bitmap*s;int x,y,k,depth;u32 expect;native_palette.count=16;
+ for(depth=1;depth<=4;depth+=3){
+  b=bitmap_create(639,54,1,depth,0,0);assert(b);
+  s=&BITMAP(bi(b));
+  for(y=50;y<54;y++)for(x=0;x<639;x++)bitmap_put(s,x,y,(x+y)&(depth==1?1:15));
+  for(k=0;k<4;k++){
+   int a=123-k,bx=455+k;u8 val=(depth==1?1:9);
+   bitmap_solid_span(s,a,bx,51,val);
+   for(x=0;x<639;x++){u8 old=(x+51)&(depth==1?1:15);
+    if(k&&x>=124-k&&x<454+k)old=val;
+    assert(bitmap_index(s,x,51)==((x>=a&&x<bx)?val:old));}
+  }
+  bitmap_solid_span(s,-7,3,52,0);bitmap_solid_span(s,636,660,52,0);
+  for(x=0;x<639;x++)assert(bitmap_index(s,x,52)==((x<3||x>=636)?0:((x+52)&(depth==1?1:15))));
+  bitmap_shutdown();clean();
+ }
+ b=bitmap_create(639,54,1,4,0,0);assert(b);s=&BITMAP(bi(b));
+ for(x=0;x<16;x++)s->palette[x].r=s->palette[x].g=s->palette[x].b=x*17;
+ for(y=50;y<54;y++)for(x=0;x<639;x++)bitmap_put(s,x,y,(x*3+y*5)&15);
+ d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);
+ surface_width=340;win.cw=340;win.ch=100;
+ for(y=0;y<100;y++)for(x=0;x<340;x++)surface[y*340+x]=0xabcdef;
+ indexed=0;mode=3;foreground=77;usebackground=1;bitmap_requests=max_payload=0;
+ assert(blit(d,3,2,101,50,333,4,0x00cc0020UL));
+ for(y=0;y<100;y++)for(x=0;x<340;x++){
+  expect=0xabcdef;
+  if(x>=3&&x<336&&y>=2&&y<6){u32 c=((3*(x+98)+5*(y+48))&15)*17;expect=c|(c<<8)|(c<<16);}
+  assert(surface[y*340+x]==expect);
+ }
+ assert(bitmap_requests>0&&max_payload<=480&&foreground==77&&mode==3&&usebackground==1);
+ surface_width=100;win.cw=100;win.ch=100;bitmap_shutdown();clean();
+ puts("Wide 333x4 COPY: exact pixels, strip boundaries, far-bank crossing, preserved GC and packet limit passed");
 }
 static void stretch_row_tests(void){
  u16 b;int x,y,start,w;u8 out[640];struct bitmap*s;
@@ -871,7 +905,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();
+ library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif

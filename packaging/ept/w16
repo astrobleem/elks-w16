@@ -5,7 +5,8 @@ if [ "$#" -gt 0 ] && [ "x$1" = x--help ]; then
     echo 'W16: run compatible Windows 3.0 real-mode programs.'
     echo 'Usage: w16 [options] PROGRAM.EXE [arguments]'
     echo 'With no arguments, open the graphical program browser.'
-    echo 'MODE=VGA|EGA|CGA selects display when starting a session.'
+    echo 'Display is detected automatically; MODE=VGA|EGA|CGA|TANDY overrides.'
+    echo 'Stock Tandy requires the real-mode boot option mem=608 for 32K video RAM.'
     [ -r /lib/w16/pinball.exe ] && echo 'Try the bundled game: pinball'
     exit 0
 fi
@@ -27,7 +28,8 @@ if [ ! -r /tmp/nxsock ] && [ ! -w /tmp/nxsock ]; then
                 # Respect the user's installed driver rather than pretending
                 # the pinned BIOS VGA/CGA server implements these modes.
                 NXSERVER=/bin/nano-x ;;
-            TANDY|PCJR)
+            TANDY) NXSERVER=/lib/w16/nx-tandy ;;
+            PCJR)
                 echo "W16: use your configured Tandy/PCjr Nano-X server (NXSERVER)." >&2
                 exit 1 ;;
             *)

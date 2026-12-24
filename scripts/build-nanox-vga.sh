@@ -37,7 +37,10 @@ esac
 command -v "$CC" >/dev/null
 command -v "$AR" >/dev/null
 test -f "$TOPDIR/.config"
-if test "$SCREEN_TANDY" = y; then
+if test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
+    TANDY_FLAGS=-DSCREEN_TANDY=1
+    TANDY_LOCAL=
+elif test "$SCREEN_TANDY" = y; then
     grep -q 'define MEM_GETTANDY' "$TOPDIR/elks/include/linuxmt/mem.h"
     TANDY_FLAGS='-DSCREEN_TANDY=1 -DMEM_GETPCJR=15'
     TANDY_LOCAL=-DMEM_GETPCJR=15
@@ -111,6 +114,37 @@ if test -n "${NANOX_PMR_DIR:-}"; then
     sed -i 's@drivers/mou_ser.o drivers/kbd_tty.o@drivers/mou_pmr.o drivers/elks_pmr.o drivers/kbd_tty.o@' \
         "$WORK/src/Makefile.elks"
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-pmr-poll.patch"
+fi
+# EPT's stock Tandy variant requires the genuine onboard BIOS and a
+# verified live reservation; do not use a legacy ioctl number on stock ELKS.
+if test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
+    cp "$ROOT/drivers/tandy-stock-check.c" "$WORK/src/drivers/tandycheck.c"
+    cp "$ROOT/packaging/ept/mode.S" "$WORK/src/drivers/tandy-mode.S"
+    cp "$ROOT/packaging/ept/video.S" "$WORK/src/drivers/tandy-video.S"
+    python3 - "$WORK/src" <<'PYTANDY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+f=p/'drivers/scr_tandy.c'
+s=f.read_text()
+a=s.index('/* Require kernel evidence, never an environment-variable assertion. */')
+b=s.index('/* The text console shares TANDY video RAM.',a)
+s=s[:a]+'''/* Stock Tandy: require the live allocator exclusion before touching VRAM. */
+    extern int tandy_stock_reserved(void);
+    if (!tandy_stock_reserved()) {
+        fprintf(stderr, "Tandy: verified 32K video reservation required (boot mem=608)\\n");
+        return NULL;
+    }
+    tandy_screen_segment = 0x9800;
+
+    '''+s[b:]
+f.write_text(s)
+f=p/'Makefile.elks'
+s=f.read_text()
+old='DRIVERS += drivers/scr_tandy.o drivers/tandy4.o'
+assert s.count(old)==1
+f.write_text(s.replace(old,old+' drivers/tandycheck.o drivers/tandy-mode.o drivers/tandy-video.o'))
+PYTANDY
 fi
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.vga"

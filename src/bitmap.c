@@ -229,12 +229,34 @@ static u32 bitmap_rgb(struct bitmap*b,u8 index)
 static u8 bitmap_nearest(struct bitmap*b,u32 rgb)
 {
  long closest=0x7fffffffL,dr,dg,db,dist;u32 c;u8 i,best=0;
+ /* Usual Win16 colors are exact palette entries; avoid 32-bit multiplies. */
+ for(i=0;i<(b->bpp==1?2:16);i++)if(bitmap_rgb(b,i)==(rgb&0xffffffUL))return i;
  for(i=0;i<(b->bpp==1?2:16);i++){
   c=bitmap_rgb(b,i);dr=(long)(rgb&255)-(long)(c&255);dg=(long)((rgb>>8)&255)-(long)((c>>8)&255);db=(long)((rgb>>16)&255)-(long)((c>>16)&255);
   dist=dr*dr+dg*dg+db*db;if(dist<closest){closest=dist;best=i;}
  }return best;
 }
 #endif
+/* Copy one clipped solid span. Preserve partial edge bytes and padding.
+ * Bulk writes use the existing bounded far-bank copier rather than per-pixel
+ * read/modify/write, particularly important on real 8088 machines. */
+static void bitmap_solid_span(struct bitmap *b,int x,int end,int y,u8 index)
+{
+ u8 bytes[64],fill;int unit=b->bpp==1?8:2,whole;u32 at;u16 n;
+ if(y<0||y>=(int)b->h||end<=0||x>=(int)b->w)return;
+ if(x<0)x=0;if(end>(int)b->w)end=b->w;
+ if(x>=end)return;
+ while(x<end&&(x&(unit-1)))bitmap_put(b,x++,y,index);
+ whole=(end-x)/unit;
+ if(whole){
+   fill=b->bpp==1?(index?255:0):(u8)(index*17);
+   memset(bytes,fill,sizeof(bytes));
+   at=(u32)y*b->stride+x/unit;
+   while(whole){n=whole>(int)sizeof(bytes)?sizeof(bytes):(u16)whole;
+     bitmap_write(b,at,bytes,n);at+=n;x+=n*unit;whole-=n;}
+ }
+ while(x<end)bitmap_put(b,x++,y,index);
+}
 int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style,int nullbrush)
 {
  int m=di(h),i,row,col;u8 index=0,mask;struct bitmap*b;
@@ -250,6 +272,10 @@ int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style
  if(r>l&&bot>t&&!bitmap_writable(b))return 0;
  mask=b->bpp==1?1:15;
  if(rop==0x00ff0062UL)index=mask;
+ if(rop==0x00f00021UL||rop==0x00000042UL||rop==0x00ff0062UL){
+  for(row=t;row<bot;row++)bitmap_solid_span(b,(int)l,(int)r,row,index);
+  return 1;
+ }
  for(row=t;row<bot;row++)for(col=l;col<r;col++){
   u8 out=index;
   if(rop==0x00550009UL)out=bitmap_index(b,col,row)^mask;
@@ -262,6 +288,7 @@ static void memory_rop_pixel(struct bitmap*b,int x,int y,u8 source,u8 rop)
 {
  u8 dst,result=0,bit,table=rop-1;
  if(x<0||y<0||x>=b->w||y>=b->h)return;
+ if(rop==13){bitmap_put(b,x,y,source);return;}
  dst=bitmap_index(b,x,y);
  for(bit=0;bit<(b->bpp==1?1:4);bit++)
   result|=((table>>((((source>>bit)&1)<<1)|((dst>>bit)&1)))&1)<<bit;
@@ -313,6 +340,9 @@ static void polygon_memory_span(void *ctx,int x,int y,int width,int kind)
   return;
  }
 #endif
+ if(s->rop==13 && !(kind==1&&s->gray)){
+  bitmap_solid_span(s->b,x,end,y,kind==2?s->pen:s->brush);return;
+ }
  for(;x<end;x++){
   u8 color=kind==2?s->pen:s->brush;
   if(kind==1&&s->gray)color=(s->gray>>((((unsigned)y-s->brushy)&1)*2+(((unsigned)x-s->brushx)&1)))&1;
@@ -739,23 +769,29 @@ u32 g_BitBlt(u16 ss,u16 ap)
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
  /* Partition opaque COPY into exact, nonoverlapping palette masks.
   * Each mask stays under the 512-byte Nano-X packet limit. */
- if(rop==0x00cc0020UL&&s->bpp==4&&w<=112){
+ if(rop==0x00cc0020UL&&s->bpp==4){
   GR_BITMAP *mask=(GR_BITMAP*)w16_scratch;
-  int iw=(int)w,wpr=(iw+15)>>4,batch=480/(2*wpr),rows,base,k;
+  int offset,iw,wpr,batch,rows,base,k;
   u8 *pixels=(u8*)w16_scratch+480;
-  if(batch>(W16_SCRATCH-480)/iw)batch=(W16_SCRATCH-480)/iw;
   GrSetGCUseBackground(d->gc,0);
-  for(base=0;base<h;base+=rows){
-   u16 present=0;
-   rows=h-base;if(rows>batch)rows=batch;
-   for(row=0;row<rows;row++)
-    present|=copy_color_row(s,sx,sy+base+row,pixels+row*iw,iw);
-   for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
-    memset(mask,0,2*wpr*rows);
-    for(row=0;row<rows;row++)for(col=0;col<iw;col++)
-     if(pixels[row*iw+col]==k)mask[row*wpr+(col>>4)]|=(GR_BITMAP)(0x8000u>>(col&15));
-    GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,k)));
-    GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,mask);
+  /* Split wider copies into the same bounded packets as compact windows.
+   * Masks are independent, opaque and nonoverlapping across strips. */
+  for(offset=0;offset<w;offset+=iw){
+   iw=(int)w-offset;if(iw>112)iw=112;
+   wpr=(iw+15)>>4;batch=480/(2*wpr);
+   if(batch>(W16_SCRATCH-480)/iw)batch=(W16_SCRATCH-480)/iw;
+   for(base=0;base<h;base+=rows){
+    u16 present=0;
+    rows=h-base;if(rows>batch)rows=batch;
+    for(row=0;row<rows;row++)
+     present|=copy_color_row(s,sx+offset,sy+base+row,pixels+row*iw,iw);
+    for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
+     memset(mask,0,2*wpr*rows);
+     for(row=0;row<rows;row++)for(col=0;col<iw;col++)
+      if(pixels[row*iw+col]==k)mask[row*wpr+(col>>4)]|=(GR_BITMAP)(0x8000u>>(col&15));
+     GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,k)));
+     GrBitmap(d->wid,d->gc,dx+offset,dy+base,iw,rows,mask);
+    }
    }
   }
   GrSetGCUseBackground(d->gc,old.usebackground);
