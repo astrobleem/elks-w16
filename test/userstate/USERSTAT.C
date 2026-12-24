@@ -562,6 +562,59 @@ done:
     return rc;
 }
 
+
+static int rectvisible_state(void)
+{
+    HDC screen=GetDC(NULL),mem=NULL,dead;
+    HBITMAP bitmap=NULL,previous=NULL;
+    RECT rc;int w=0,h=0,result=123;
+    if(!screen)return result;
+    w=GetDeviceCaps(screen,HORZRES);h=GetDeviceCaps(screen,VERTRES);
+    if(w<2||h<2)goto done;
+    result=124;
+    SetRect(&rc,0,0,1,1);if(!RectVisible(screen,&rc))goto done;
+    SetRect(&rc,-2,-2,1,1);if(!RectVisible(screen,&rc))goto done;
+    SetRect(&rc,w-1,h-1,w+1,h+1);if(!RectVisible(screen,&rc))goto done;
+    SetRect(&rc,w,0,w+1,1);if(RectVisible(screen,&rc))goto done;
+    SetRect(&rc,0,h,1,h+1);if(RectVisible(screen,&rc))goto done;
+    SetRect(&rc,0,0,0,1);if(RectVisible(screen,&rc))goto done;
+    if(RectVisible(screen,NULL)||RectVisible(NULL,&rc))goto done;
+    SetViewportOrg(screen,5,6);
+    SetRect(&rc,-5,-6,-4,-5);if(!RectVisible(screen,&rc))goto done;
+    SetViewportOrg(screen,0,0);
+    result=125;
+    if(!SetMapMode(screen,MM_ANISOTROPIC))goto done;
+    SetWindowExt(screen,10,10);SetViewportExt(screen,-10,10);SetViewportOrg(screen,10,0);
+    SetRect(&rc,9,0,10,1);if(!RectVisible(screen,&rc))goto done;
+    SetRect(&rc,10,0,11,1);if(RectVisible(screen,&rc))goto done;
+    SetMapMode(screen,MM_TEXT);SetViewportOrg(screen,0,0);
+    result=126;
+    mem=CreateCompatibleDC(screen);if(!mem)goto done;
+    SetRect(&rc,0,0,1,1);if(!RectVisible(mem,&rc))goto done;
+    SetRect(&rc,1,0,2,1);if(RectVisible(mem,&rc))goto done;
+    bitmap=CreateCompatibleBitmap(screen,13,7);if(!bitmap)goto done;
+    previous=(HBITMAP)SelectObject(mem,bitmap);if(!previous)goto done;
+    SetRect(&rc,12,6,13,7);if(!RectVisible(mem,&rc))goto done;
+    SetRect(&rc,13,6,14,7);if(RectVisible(mem,&rc))goto done;
+    SetRect(&rc,-1,-1,1,1);if(!RectVisible(mem,&rc))goto done;
+    result=127;
+    SetWindowOrg(mem,20,10);SetViewportOrg(mem,2,3);
+    SetRect(&rc,18,7,19,8);if(!RectVisible(mem,&rc))goto done;
+    SetRect(&rc,31,7,32,8);if(RectVisible(mem,&rc))goto done;
+    SelectObject(mem,previous);previous=NULL;
+    if(!DeleteObject(bitmap))goto done;
+    bitmap=NULL;
+    dead=mem;if(!DeleteDC(mem))goto done;
+    mem=NULL;SetRect(&rc,0,0,1,1);if(RectVisible(dead,&rc))goto done;
+    result=0;
+done:
+    if(mem&&previous)SelectObject(mem,previous);
+    if(bitmap)DeleteObject(bitmap);
+    if(mem)DeleteDC(mem);
+    SetMapMode(screen,MM_TEXT);SetViewportOrg(screen,0,0);
+    ReleaseDC(NULL,screen);return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -595,6 +648,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='F') return dialog_control_state(instance);
     if (*line=='Y') return keyboard_module_state();
     if (*line=='U') return update_rect_state(instance);
+    if (*line=='V') return rectvisible_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

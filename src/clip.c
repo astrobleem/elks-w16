@@ -2,9 +2,38 @@
  * The server also clips drawing to actual window visibility; queries here
  * describe the DC's own client/paint region, not occlusion by other windows. */
 #include "wapi.h"
+#include <string.h>
+static void dc_bounds(struct dc *d,GR_RECT *rect)
+{
+    GR_SCREEN_INFO si;
+    rect->x=rect->y=0;
+    if(d->w){
+        int whole=d->w->frame==d->wid;
+        rect->width=whole?d->w->w:d->w->cw;
+        rect->height=whole?d->w->h:d->w->ch;
+    }
+    else{
+        memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
+        rect->width=si.cols;rect->height=si.rows;
+    }
+}
+static int bounded(struct dc *d,int l,int t,int r,int b,GR_RECT *rect)
+{
+    dc_bounds(d,rect);
+    if(l<0)l=0;
+    if(t<0)t=0;
+    if(r>rect->width)r=rect->width;
+    if(b>rect->height)b=rect->height;
+    if(l>=r||t>=b){memset(rect,0,sizeof(*rect));return 0;}
+    rect->x=l;rect->y=t;rect->width=r-l;rect->height=b-t;
+    return 1;
+}
+static int rect_pointer(u16 seg,u16 off)
+{
+    return (seg||off)&&off<=0xfff8u&&((u32)seg<<4)+off<=0xffff8UL;
+}
 #if W16_RM_CLIP
 #include <stdlib.h>
-#include <string.h>
 
 struct dcclip {
     GR_REGION_ID region;
@@ -34,31 +63,6 @@ static int install(struct dc *d,GR_REGION_ID id)
     if(!next){GrDestroyRegion(id);return 0;}
     next->region=id;next->refs=1;next->paint_kind=0;
     d->clip=next;dc_clip_bind(d);dc_clip_drop(old);
-    return 1;
-}
-static void dc_bounds(struct dc *d,GR_RECT *rect)
-{
-    GR_SCREEN_INFO si;
-    rect->x=rect->y=0;
-    if(d->w){
-        int whole=d->w->frame==d->wid;
-        rect->width=whole?d->w->w:d->w->cw;
-        rect->height=whole?d->w->h:d->w->ch;
-    }
-    else{
-        memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
-        rect->width=si.cols;rect->height=si.rows;
-    }
-}
-static int bounded(struct dc *d,int l,int t,int r,int b,GR_RECT *rect)
-{
-    dc_bounds(d,rect);
-    if(l<0)l=0;
-    if(t<0)t=0;
-    if(r>rect->width)r=rect->width;
-    if(b>rect->height)b=rect->height;
-    if(l>=r||t>=b){memset(rect,0,sizeof(*rect));return 0;}
-    rect->x=l;rect->y=t;rect->width=r-l;rect->height=b-t;
     return 1;
 }
 static GR_REGION_ID new_rect(GR_RECT *rect)
@@ -110,10 +114,6 @@ static int own_box(struct dc *d,GR_RECT *rect)
     if(d->clip)return GrGetRegionBox(d->clip->region,rect);
     dc_bounds(d,rect);
     return rect->width>0 && rect->height>0 ? MWREGION_SIMPLE : MWREGION_NULL;
-}
-static int rect_pointer(u16 seg,u16 off)
-{
-    return (seg||off)&&off<=0xfff8u&&((u32)seg<<4)+off<=0xffff8UL;
 }
 static u32 clip_rect(u16 ss,u16 ap,int intersect)
 {
@@ -167,18 +167,6 @@ u32 g_GetClipBox(u16 ss,u16 ap)
     wr16(seg,off,(u16)l);wr16(seg,off+2,(u16)t);
     wr16(seg,off+4,(u16)r);wr16(seg,off+6,(u16)b);
     return kind;
-}
-u32 g_RectVisible(u16 ss,u16 ap)
-{
-    struct dc *d;GR_RECT rect;
-    u16 seg,off;int l,t,r,b;
-    if(ap>0xfffau||!(d=dc_get(AW(4))))return 0;
-    seg=AW(2);off=AW(0);
-    if(!rect_pointer(seg,off))return 0;
-    l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);
-    r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
-    if(l>=r||t>=b||!gdi_map_rect(d,&l,&t,&r,&b)||!bounded(d,l,t,r,b,&rect))return 0;
-    return !d->clip||GrRectInRegion(d->clip->region,rect.x,rect.y,rect.width,rect.height)!=MWRECT_OUT;
 }
 
 /* Selected display regions are immutable snapshots, independent of the
@@ -262,3 +250,28 @@ u32 g_CombineRgn(u16 ss,u16 ap)
     GrDestroyRegion(wrgn[i]);wrgn[i]=id;return kind;
 }
 #endif
+
+
+/* Actual DC geometry, not framebuffer readback.  Compact builds have no
+ * selected clip regions; the full profile retains its real region test. */
+u32 g_RectVisible(u16 ss,u16 ap)
+{
+    struct dc *d;GR_RECT rect;
+    u16 h,seg,off;int l,t,r,b;
+    if(ap>0xfffau)return 0;
+    h=AW(4);seg=AW(2);off=AW(0);
+    if(!rect_pointer(seg,off))return 0;
+    l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);
+    r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
+    if(l>=r||t>=b)return 0;
+    d=dc_get(h);
+    if(!d)return bitmap_rect_visible(h,l,t,r,b);
+    if(!gdi_map_rect(d,&l,&t,&r,&b)||!bounded(d,l,t,r,b,&rect))return 0;
+#if W16_RM_CLIP
+    if(d->clip){
+        int kind=GrRectInRegion(d->clip->region,rect.x,rect.y,rect.width,rect.height);
+        return kind==MWRECT_ALLIN||kind==MWRECT_PARTIN;
+    }
+#endif
+    return 1;
+}

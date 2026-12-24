@@ -410,6 +410,18 @@ int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int n
  }
  return 1;
 }
+/* Memory DC geometry. The stock default has a 1x1 logical surface;
+ * this query does not create or read any pixels. */
+int bitmap_rect_visible(u16 h,int l,int t,int r,int b)
+{
+ int m=di(h),i,w=1,height=1;
+ if(m<0||l>=r||t>=b||!memory_point(m,&l,&t)||!memory_point(m,&r,&b))return 0;
+ if(memory[m].bitmap!=DEFAULT_BITMAP){
+  i=bi(memory[m].bitmap);if(i<0)return 0;
+  w=BITMAP(i).w;height=BITMAP(i).h;
+ }
+ return r>0&&b>0&&l<w&&t<height;
+}
 u32 bitmap_getpixel(u16 h,i16 x,i16 y)
 {
  int m=di(h),i;if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=BITMAP(i).w||y>=BITMAP(i).h)return 0xffffffffUL;

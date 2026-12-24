@@ -19,7 +19,7 @@ cold={
 for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment contents.','$'),('IA-16 segment end markers.','&')):
     comment='/* '+marker+' */'
     if far.count(comment)!=1 or near.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
-    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension'))+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
+    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible'))+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
     far=far.replace(comment,comment+'\n'+''.join('        *%s.o(".fartext.s.%s.*%s")\n'%(obj,n,suffix) for obj,names in cold.items() for n in names),1)
 head=near+partition+far
 before=head+"""

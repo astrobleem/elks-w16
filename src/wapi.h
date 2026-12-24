@@ -322,6 +322,7 @@ u16 bitmap_restoredc(u16 h,i16 level);
 u16 bitmap_rop2(u16 h,u16 mode);
 u16 bitmap_create(u16 w,u16 h,u16 planes,u16 bpp,u16 seg,u16 off);
 int bitmap_brushorg(u16 dc,i16 x,i16 y,u32 *old);
+int bitmap_rect_visible(u16 h,int l,int t,int r,int b);
 u32 bitmap_getpixel(u16 dc,i16 x,i16 y);
 u32 bitmap_setpixel(u16 dc,i16 x,i16 y,u32 rgb);
 u32 bitmap_origin(u16 h,int set,int viewport,i16 x,i16 y);

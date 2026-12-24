@@ -147,8 +147,9 @@ u32 u_GetKeyboardState(u16,u16);
 u32 u_GetKeyState(u16, u16), u_SetCursor(u16, u16), u_ShowCursor(u16, u16), u_SetCursorPos(u16, u16);
 u32 u_LoadAccelerators(u16, u16), u_TranslateAccelerator(u16, u16), u_WinHelp(u16, u16);
 #if W16_RM_CLIP
-u32 g_IntersectClipRect(u16,u16),g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16),g_RectVisible(u16,u16);
+u32 g_IntersectClipRect(u16,u16),g_ExcludeClipRect(u16,u16),g_GetClipBox(u16,u16);
 #endif
+u32 g_RectVisible(u16,u16);
 u32 g_PatBlt(u16, u16), g_CreateBitmap(u16, u16), g_CreatePatternBrush(u16, u16), g_GetTextExtent(u16, u16);
 u32 g_UnrealizeObject(u16, u16);
 #endif
@@ -195,8 +196,8 @@ const struct api W16_RO_FAR api_table[] = {
     { G,22,W16_RO_STRING("IntersectClipRect"),10,0,H(g_IntersectClipRect) },
     { G,21,W16_RO_STRING("ExcludeClipRect"),10,0,H(g_ExcludeClipRect) },
     { G,77,W16_RO_STRING("GetClipBox"),6,0,H(g_GetClipBox) },
-    { G,104,W16_RO_STRING("RectVisibleOld"),6,0,H(g_RectVisible) },
 #endif
+    { G,104,W16_RO_STRING("RectVisible"),6,0,H(g_RectVisible) },
     { G,103,W16_RO_STRING("PtVisible"),6,0,H(g_PtVisible) },
     { G,148,W16_RO_STRING("SetBrushOrg"),6,0,H(g_SetBrushOrg) },
     { K,6,W16_RO_STRING("LocalReAlloc"),6,0,H(k_LocalReAlloc) },
@@ -626,6 +627,7 @@ static int ieq(const char W16_RO_FAR *a, const char *b)
     return *a == *b;
 }
 
+static const char W16_RO_FAR rectvisible_old[]="RectVisibleOld";
 int api_find_name(int mod, const char *name)
 {
     int i;
@@ -633,6 +635,7 @@ int api_find_name(int mod, const char *name)
         if (api_table[i].mod == mod && ieq(api_table[i].name, name) &&
             (!(api_table[i].flags & API_MISSING) || opt_missing))
             return i;
+    if(mod==MOD_GDI&&ieq(rectvisible_old,name))return api_find_ord(mod,104);
     return -1;
 }
 
