@@ -16,6 +16,7 @@ samples:
 	sh test/apimem/build.sh
 	sh test/doserr/build.sh
 	sh test/mixedio/build.sh
+	sh test/dpicaps/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -29,6 +30,7 @@ test: test-input host samples
 	./src/w16host test/apimem/APIMEM.EXE
 	./src/w16host test/doserr/DOSERR.EXE
 	./src/w16host test/mixedio/MIXEDIO.EXE
+	./src/w16host test/dpicaps/DPICAPS.EXE
 	python3 tests/apiprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py

@@ -1472,8 +1472,15 @@ u32 g_GetDeviceCaps(u16 ss, u16 ap)
     case 40: return 10;         /* ASPECTX: a pixel is 0.75 mm wide... */
     case 42: return 12;         /* ASPECTY: ...and 0.9 mm high */
     case 44: return 16;         /* ASPECTXY */
-    case 88: return 34;         /* LOGPIXELSX */
-    case 90: return 28;         /* LOGPIXELSY */
+    case 88: case 90: {        /* device logical DPI, not physical millimeters */
+        GR_SCREEN_INFO si;
+        memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
+        /* The original Win3 standard VGA 640x480 driver reports 96 DPI
+         * in both directions. Retain the legacy Tandy/other-mode values;
+         * do not apply VGA layout scaling to 200-line displays. */
+        if(si.cols==640 && si.rows==480)return 96;
+        return AW(0)==88?34:28;
+    }
     }
     return 0;
 }
