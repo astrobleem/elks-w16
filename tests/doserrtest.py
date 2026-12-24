@@ -18,6 +18,19 @@ pre=r'''
 #include <unistd.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <errno.h>
+#include <stdarg.h>
+/* Inject a real kernel open() refusal after guest path validation, without
+ * exhausting or exposing the host's own descriptor table. */
+static int injected_open_error;
+int __real_open(const char *,int,...);
+int __wrap_open(const char *path,int flags,...)
+{
+    mode_t mode=0;
+    if(injected_open_error){errno=injected_open_error;injected_open_error=0;return -1;}
+    if(flags&O_CREAT){va_list ap;va_start(ap,flags);mode=(mode_t)va_arg(ap,int);va_end(ap);}
+    return __real_open(path,flags,mode);
+}
 u16 w16_app_ss,w16_app_sp,w16_exit_code;
 int opt_strict_dos;
 static u16 dos_vectors[32];
@@ -40,6 +53,9 @@ static void error(u16 code,u16 detail,u16 locus)
 {
     call(0x5900,0,0,0,1);
     assert(!(rd16(frame,R_FL)&1));
+    if(rd16(frame,R_AX)!=code||rd16(frame,R_BX)!=detail||rd16(frame,R_CX)!=locus*256u)
+        fprintf(stderr,"DOS AH59 expected %u/%04x/%u, actual %u/%04x/%u\n",
+                code,detail,locus,rd16(frame,R_AX),rd16(frame,R_BX),rd16(frame,R_CX)>>8);
     assert(rd16(frame,R_AX)==code&&rd16(frame,R_BX)==detail&&rd16(frame,R_CX)==locus*256u);
 }
 static void io(u16 handle,u16 info)
@@ -59,6 +75,32 @@ static u16 open_guest(const char *name,u16 mode,int create)
     return create?k_lcreat(args,0):k_lopen(args,0);
 }
 static u16 close_guest(u16 handle){wr16(args,0,handle);return k_lclose(args,0);}
+static void exhausted_open(void)
+{
+    struct stat st;u16 h;int errors[]={EMFILE,ENFILE},i;
+    /* A live guest handle and the existing file survive either the process
+     * descriptor limit or the kernel-wide file-table limit. */
+    h=open_guest("OWNED.DAT",0,0);assert(h==5);
+    for(i=0;i<2;i++){
+        injected_open_error=errors[i];
+        assert(open_guest("OWNED.DAT",0,0)==0xffff&&!injected_open_error);
+        error(4,0x0d04,2);io(h,0x0042);
+        injected_open_error=errors[i];
+        assert(open_guest("OWNED.DAT",0,1)==0xffff&&!injected_open_error);
+        error(4,0x0d04,2);
+        assert(!stat("OWNED.DAT",&st)&&st.st_size==3);
+        injected_open_error=errors[i];
+        assert(open_guest("UNCREATED.DAT",0,1)==0xffff&&!injected_open_error);
+        error(4,0x0d04,2);assert(stat("UNCREATED.DAT",&st)<0&&errno==ENOENT);
+        fcopy_out(data,0,"OWNED.DAT",10);wr16(args,0,0);wr16(args,2,64);
+        wr16(args,4,data);wr16(args,6,0);wr16(args,8,data);
+        injected_open_error=errors[i];
+        assert(k_OpenFile(args,0)==0xffff&&!injected_open_error);
+        assert(rd16(data,66)==4);error(4,0x0d04,2);
+    }
+    assert(!close_guest(h));h=open_guest("OWNED.DAT",0,0);assert(h==5);
+    assert(!close_guest(h));assert(!stat("OWNED.DAT",&st)&&st.st_size==3);
+}
 static u16 write_guest(u16 handle)
 {
     fcopy_out(data,0,"ABC",3);
@@ -152,6 +194,7 @@ int main(void)
     assert(k_lread(args,0)==0xffff);error(5,0x0303,1);assert(!close_guest(h));
     fd=open("OWNED.DAT",O_RDONLY);assert(fd>=0&&read(fd,b,3)==3&&!close(fd));
     assert(!memcmp(b,"ABC",3));
+    exhausted_open();
     assert(!chmod("OWNED.DAT",0400));
     assert(open_guest("OWNED.DAT",2,0)==0xffff);error(5,0x0303,2);
     assert(open_guest("OWNED.DAT",0,1)==0xffff);error(5,0x0303,2);
@@ -173,14 +216,14 @@ int main(void)
     assert(files_device_info(h,&d)==6);
     assert(!unlink("ESCAPE.DAT")&&!unlink("OWNED.DAT"));
     seg_free(data);seg_free(args);seg_free(frame);
-    puts("DOS AH44/AH59: native file failures, sticky errors, shared Win16/DOS handles, 32-bit seeks, 65535-byte read, access mode, refusal, reset and confinement passed");
+    puts("DOS AH44/AH59: native file failures, ENFILE/EMFILE mapping, sticky errors, shared Win16/DOS handles, 32-bit seeks, 65535-byte read, access mode, refusal, reset and confinement passed");
     return 0;
 }
 '''
 with tempfile.TemporaryDirectory() as td:
     d=Path(td);(d/'test.c').write_text(pre+dispatcher+post)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror',
-        '-fsanitize=address,undefined','-fno-pie','-no-pie','-I'+str(root/'src'),
+        '-fsanitize=address,undefined','-fno-pie','-no-pie','-Wl,--wrap=open','-I'+str(root/'src'),
         str(d/'test.c'),str(root/'src/files.c'),str(root/'src/session.c'),
         str(root/'src/mem.c'),'-o',str(d/'test')],check=True)
     subprocess.run([str(d/'test')],cwd=d,check=True,

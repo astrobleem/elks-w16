@@ -348,7 +348,7 @@ static u16 dos_error(void)
     switch(errno) {
     case ENOENT:return 2;
     case ENOTDIR:return 3;
-    case EMFILE:return 4;
+    case ENFILE:case EMFILE:return 4; /* kernel-wide or task-local file table full */
     case EACCES:case EPERM:return 5;
     case EBADF:return 6;
     case ENOMEM:return 8;
