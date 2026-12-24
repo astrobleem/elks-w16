@@ -21,11 +21,12 @@ static u16 args[2];
 #define DBASE 0xc00
 #define ND 8
 #define NB 16
+#define BITMAP_LIMIT NB
 #define DC_SAVE_DEPTH 4
 #define MEMORY_SAVE_DEPTH 4
 typedef unsigned GR_WINDOW_ID;typedef unsigned GR_GC_ID;
 struct wnd;
-'''+re.search(r'struct dc \{.*?\n\};',h,re.S)[0]+'\n'+re.search(r'struct memory_dc \{.*?\};',b,re.S)[0]+'''
+'''+re.search(r'struct text_justify \{.*?\};',h,re.S)[0]+'\n'+re.search(r'struct dc \{.*?\n\};',h,re.S)[0]+'\n'+re.search(r'struct memory_dc \{.*?\};',b,re.S)[0]+'''
 static struct dc dcs[MAXDC],*dc_saved[MAXDC];static u8 dc_saved_count[MAXDC];
 static struct memory_dc memory[ND],*memory_saved[ND];static u8 memory_saved_count[ND];
 static struct{int gc,known;}gcs[MAXDC];static int nocache;

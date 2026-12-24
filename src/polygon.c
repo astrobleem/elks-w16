@@ -37,17 +37,26 @@ int polygon_raster(struct poly_point *p,int n,int width,int height,
  if(!row)return 0;
  for(y=t;y<=b;y++){
   memset(row,0,r-l+1);
-  if(brush)for(x=l;x<=r;x++){
+  if(brush){
    int inside=0;
    for(i=0,j=n-1;i<n;j=i++){
-    long dy=(long)p[j].y-p[i].y;
     if((p[i].y>y)!=(p[j].y>y)){
-     long a=((long)x-p[i].x)*dy;
-     long c=((long)y-p[i].y)*((long)p[j].x-p[i].x);
-     if(dy>0?a<c:a>c)inside=!inside;
+     long dy=(long)p[j].y-p[i].y;
+     long num=((long)y-p[i].y)*((long)p[j].x-p[i].x);
+     int crossing;
+     if(dy<0){dy=-dy;num=-num;}
+     /* Integer threshold for the original strict x < intersection test.
+      * All coordinates are bounded; active edges keep products in int32. */
+     crossing=(int)((long)p[i].x+(num>0?(num+dy-1)/dy:num/dy));
+     if(crossing>l){
+      inside^=1;
+      if(crossing<=r)row[crossing-l]^=1;
+     }
     }
    }
-   row[x-l]=inside?1:0;
+   for(x=l;x<=r;x++){
+    inside^=row[x-l];row[x-l]=(unsigned char)inside;
+   }
   }
   if(pen)for(i=closed?0:1,j=closed?n-1:0;i<n;j=i++){
    /* Differences and error fit 16 bits; doubled error needs 32 bits. */

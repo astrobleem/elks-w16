@@ -1,8 +1,62 @@
 #include <assert.h>
+#include <string.h>
 #include "w16.h"
 int main(void) {
  int i;u16 s,o;
  assert(!opt_missing);
+ /* Previously listed diagnostic names remain supported or accurately named. */
+ i=api_find_ord(MOD_KERNEL,1);assert(i>=0&&!strcmp(api_table[i].name,"FatalExit"));
+ i=api_find_ord(MOD_KERNEL,4);assert(i>=0&&!strcmp(api_table[i].name,"LocalInit"));
+ i=api_find_ord(MOD_KERNEL,6);assert(i>=0&&!strcmp(api_table[i].name,"LocalReAlloc"));
+ i=api_find_ord(MOD_KERNEL,15);assert(i>=0&&!strcmp(api_table[i].name,"GlobalAlloc"));
+ i=api_find_ord(MOD_KERNEL,16);assert(i>=0&&!strcmp(api_table[i].name,"GlobalReAlloc"));
+ i=api_find_ord(MOD_KERNEL,17);assert(i>=0&&!strcmp(api_table[i].name,"GlobalFree"));
+ i=api_find_ord(MOD_KERNEL,20);assert(i>=0&&!strcmp(api_table[i].name,"GlobalSize"));
+ assert(api_find_ord(MOD_KERNEL,36)<0 && !strcmp(api_known_name(MOD_KERNEL,36),"GetCurrentTask"));
+ i=api_find_ord(MOD_KERNEL,47);assert(i>=0&&!strcmp(api_table[i].name,"GetModuleHandle"));
+ i=api_find_ord(MOD_KERNEL,50);assert(i>=0&&!strcmp(api_table[i].name,"GetProcAddress"));
+ i=api_find_ord(MOD_KERNEL,74);assert(i>=0&&!strcmp(api_table[i].name,"OpenFile"));
+ i=api_find_ord(MOD_KERNEL,81);assert(i>=0&&!strcmp(api_table[i].name,"_lclose"));
+ i=api_find_ord(MOD_KERNEL,82);assert(i>=0&&!strcmp(api_table[i].name,"_lread"));
+ i=api_find_ord(MOD_KERNEL,83);assert(i>=0&&!strcmp(api_table[i].name,"_lcreat"));
+ i=api_find_ord(MOD_KERNEL,84);assert(i>=0&&!strcmp(api_table[i].name,"_llseek"));
+ i=api_find_ord(MOD_KERNEL,85);assert(i>=0&&!strcmp(api_table[i].name,"_lopen"));
+ i=api_find_ord(MOD_KERNEL,86);assert(i>=0&&!strcmp(api_table[i].name,"_lwrite"));
+ i=api_find_ord(MOD_KERNEL,95);assert(i>=0&&!strcmp(api_table[i].name,"LoadLibrary"));
+ i=api_find_ord(MOD_KERNEL,96);assert(i>=0&&!strcmp(api_table[i].name,"FreeLibrary"));
+ i=api_find_ord(MOD_KERNEL,131);assert(i>=0&&!strcmp(api_table[i].name,"GetDOSEnvironment"));
+ i=api_find_ord(MOD_KERNEL,137);assert(i>=0&&!strcmp(api_table[i].name,"FatalAppExit"));
+ i=api_find_ord(MOD_USER,13);assert(i>=0&&!strcmp(api_table[i].name,"GetTickCount"));
+ i=api_find_ord(MOD_USER,15);assert(i>=0&&!strcmp(api_table[i].name,"GetCurrentTime"));
+ i=api_find_ord(MOD_USER,17);assert(i>=0&&!strcmp(api_table[i].name,"GetCursorPos"));
+ i=api_find_ord(MOD_USER,23);assert(i>=0&&!strcmp(api_table[i].name,"GetFocus"));
+ i=api_find_ord(MOD_USER,32);assert(i>=0&&!strcmp(api_table[i].name,"GetWindowRect"));
+ i=api_find_ord(MOD_USER,34);assert(i>=0&&!strcmp(api_table[i].name,"EnableWindow"));
+ i=api_find_ord(MOD_USER,36);assert(i>=0&&!strcmp(api_table[i].name,"GetWindowText"));
+ i=api_find_ord(MOD_USER,46);assert(i>=0&&!strcmp(api_table[i].name,"GetParent"));
+ i=api_find_ord(MOD_USER,56);assert(i>=0&&!strcmp(api_table[i].name,"MoveWindow"));
+ i=api_find_ord(MOD_USER,85);assert(i>=0&&!strcmp(api_table[i].name,"DrawText"));
+ i=api_find_ord(MOD_USER,89);assert(i>=0&&!strcmp(api_table[i].name,"CreateDialog"));
+ i=api_find_ord(MOD_USER,104);assert(i>=0&&!strcmp(api_table[i].name,"MessageBeep"));
+ i=api_find_ord(MOD_USER,111);assert(i>=0&&!strcmp(api_table[i].name,"SendMessage"));
+ i=api_find_ord(MOD_USER,150);assert(i>=0&&!strcmp(api_table[i].name,"LoadMenu"));
+ i=api_find_ord(MOD_USER,175);assert(i>=0&&!strcmp(api_table[i].name,"LoadBitmap"));
+ assert(api_find_ord(MOD_USER,421)<0 && !strcmp(api_known_name(MOD_USER,421),"wvsprintf"));
+ i=api_find_ord(MOD_GDI,3);assert(i>=0&&!strcmp(api_table[i].name,"SetMapMode"));
+ i=api_find_ord(MOD_GDI,11);assert(i>=0&&!strcmp(api_table[i].name,"SetWindowOrg"));
+ i=api_find_ord(MOD_GDI,13);assert(i>=0&&!strcmp(api_table[i].name,"SetViewportOrg"));
+ i=api_find_ord(MOD_GDI,28);assert(i>=0&&!strcmp(api_table[i].name,"RoundRect"));
+ i=api_find_ord(MOD_GDI,30);assert(i>=0&&!strcmp(api_table[i].name,"SaveDC"));
+ i=api_find_ord(MOD_GDI,31);assert(i>=0&&!strcmp(api_table[i].name,"SetPixel"));
+ i=api_find_ord(MOD_GDI,34);assert(i>=0&&!strcmp(api_table[i].name,"BitBlt"));
+ i=api_find_ord(MOD_GDI,35);assert(i>=0&&!strcmp(api_table[i].name,"StretchBlt"));
+ i=api_find_ord(MOD_GDI,36);assert(i>=0&&!strcmp(api_table[i].name,"Polygon"));
+ i=api_find_ord(MOD_GDI,37);assert(i>=0&&!strcmp(api_table[i].name,"Polyline"));
+ i=api_find_ord(MOD_GDI,39);assert(i>=0&&!strcmp(api_table[i].name,"RestoreDC"));
+ i=api_find_ord(MOD_GDI,50);assert(i>=0&&!strcmp(api_table[i].name,"CreateBrushIndirect"));
+ i=api_find_ord(MOD_GDI,52);assert(i>=0&&!strcmp(api_table[i].name,"CreateCompatibleDC"));
+ i=api_find_ord(MOD_GDI,56);assert(i>=0&&!strcmp(api_table[i].name,"CreateFont"));
+ assert(api_find_ord(MOD_GDI,58)<0 && !strcmp(api_known_name(MOD_GDI,58),"CreateHatchBrush"));
  assert(api_table[api_find_ord(MOD_USER,232)].argbytes==14);
  assert(api_table[api_find_ord(MOD_USER,137)].argbytes==2);
  assert(api_table[api_find_ord(MOD_USER,138)].argbytes==0);

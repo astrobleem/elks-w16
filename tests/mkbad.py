@@ -60,7 +60,7 @@ case('pmode.exe', patched(ne + 0x0C, '<H', flags | 0x0008), 12, 'protected-mode 
 case('i286.exe', patched(ne + 0x0C, '<H', flags | 0x0020), 12, 'needs an 80286')
 case('selfload.exe', patched(ne + 0x0C, '<H', flags | 0x0800), 12, 'self-loading')
 case('os2.exe', patched(ne + 0x36, '<B', 1), 12, 'OS/2 1.x')
-case('iter.exe', patched(ne + segtab + 4, '<H', segs[0][2] | 0x0008), 12, 'iterated')
+case('iter.exe', patched(ne + segtab + 4, '<H', segs[0][2] | 0x0008), 11, 'iterated')
 case('seg64k.exe', patched(ne + segtab + 6, '<H', 0), 12, '64 KB')
 case('noseg.exe', patched(ne + 0x1C, '<H', 0), 11, '0 segments')
 case('manyseg.exe', patched(ne + 0x1C, '<H', 255), 12, '255 segments')

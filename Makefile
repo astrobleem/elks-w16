@@ -28,6 +28,8 @@ test: test-input host samples
 	python3 tests/menustringtest.py
 	python3 tests/stringresourcetest.py
 	python3 tests/manysegtest.py
+	python3 tests/iteratedtest.py
+	python3 tests/resource_lifetimetest.py
 	python3 tests/librarytest.py
 	python3 tests/localheaptest.py
 	python3 tests/filestest.py
@@ -36,6 +38,7 @@ test: test-input host samples
 	python3 tests/rle4rows.py
 	python3 tests/registeredtest.py
 	python3 tests/carettest.py
+	python3 tests/timertest.py
 	python3 tests/focustest.py
 	python3 tests/doubleclicktest.py
 	python3 tests/lineddatest.py
@@ -52,7 +55,11 @@ test: test-input host samples
 	python3 tests/scrolluitest.py
 	python3 tests/childtest.py
 	python3 tests/windowtexttest.py
+	python3 tests/windowenumtest.py
+	python3 tests/desktoptest.py
 	python3 tests/editcontroltest.py
+	python3 tests/singleeditviewtest.py
+	python3 tests/doscwdtest.py
 	python3 tests/multiedittest.py
 	python3 tests/filelisttest.py
 	python3 tests/textlayouttest.py
@@ -64,6 +71,7 @@ test: test-input host samples
 	python3 tests/ovaltest.py
 	python3 tests/polygonapitest.py
 	python3 tests/dcstacktest.py
+	python3 tests/lazydcstacktest.py
 	python3 tests/palettetest.py
 	python3 tests/devicecapstest.py
 	python3 tests/brushorgtest.py

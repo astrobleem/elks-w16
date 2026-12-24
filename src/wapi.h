@@ -110,6 +110,7 @@
 #define CTL_BUTTON  2
 #define CTL_EDIT    4
 #define CTL_LIST    5
+#define CTL_SCROLL  6
 #define CTL_OTHER   3           /* class not provided: drawn as a placeholder */
 
 struct wclass {
@@ -145,7 +146,7 @@ struct wnd {
     u8   ctl, pressed, isdialog, ended, checked;  /* isdialog: 1 modal, 2 modeless */
     u16  id, result, defid;
     u16  dlg_xnum, dlg_xden, dlg_ynum, dlg_yden; /* resource-to-pixel scale */
-    u8 edit_cursor, edit_anchor, edit_limit;
+    u8 edit_cursor, edit_anchor, edit_limit, edit_left;
     u8  *extra;                 /* zeroed class cbWndExtra bytes */
     u8  *icon;                  /* SS_ICON: DIB of the chosen icon image (malloc) */
     u16  iconlen;
@@ -155,9 +156,10 @@ struct wnd {
     u8   stdicon;               /* SS_ICON of a message box: 1 hand, 2 question, 3 exclamation, 4 asterisk */
 };
 
+struct text_justify { i16 whole; u16 rem,count,error; };
 struct dcclip;
 struct dc {
-    u8   used, paint;
+    u8   used, paint, screen_measure;
     u16  hdc;
     struct wnd *w;
     GR_WINDOW_ID wid;
@@ -165,6 +167,7 @@ struct dc {
     u16  pen, brush, font, palette;
     u32  textcolor, bkcolor;
     u16  bkmode, textalign;
+    struct text_justify justify;
     u8   rop2, stretchmode;
     u16 mapmode;
     i16 wx,wy,vx,vy,wex,wey,vex,vey;
@@ -264,6 +267,7 @@ int gdi_map_rect(struct dc *d,int *l,int *t,int *r,int *b);
 void      gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h);
 void      gdi_fg(GR_COLOR c);           /* scratch GC colour, sent only when it changes */
 void      gdi_usebg(int on);
+u16       gdi_char_width(u8);
 void      gdi_text_size(const char *s, int n, GR_SIZE *w, GR_SIZE *h, GR_SIZE *base);  /* no round trip */
 int       gdi_draw_icon(GR_WINDOW_ID wid, int x, int y, const u8 *dib, u16 len);
 void gdi_static_text(struct wnd *w,const char *text,int n,int kind);
@@ -354,6 +358,11 @@ int gdi_pattern_color(struct dc*,int,int,u32*);
 
 u16 bitmap_textmode(u16,u16,int);
 int bitmap_text(u16,int,int,u16,u16,int);
+struct text_justify *bitmap_justification(u16);
+u32 bitmap_current_position(u16);
+struct text_justify *gdi_justification(u16);
+int justify_step(struct text_justify *);
+long justify_extra(const char *,u16,struct text_justify);
 
 u8 rasterfont_width(u8);
 u16 rasterfont_row(u8,int);

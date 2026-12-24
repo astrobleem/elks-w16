@@ -375,7 +375,7 @@ void menu_draw_bar(struct wnd *w, int y)
     gdi_fg(black);
     GrLine(w->frame, gdi_gc, b, y + MENUH - 1, w->w - b - 1, y + MENUH - 1);
     for (k = 0; k < mn->t.n; k++) {
-        int hi = pop.open && menus[pop.mi] == mn && pop.top == k, gray = (mn->t.it[k].flags & MF_GRAYED) != 0;
+        int hi = (mn->t.it[k].flags&MF_HILITE) || (pop.open && menus[pop.mi] == mn && pop.top == k), gray = (mn->t.it[k].flags & MF_GRAYED) != 0;
         if (mn->t.it[k].parent != 0xFF)
             continue;
         if (hi)
@@ -909,7 +909,7 @@ u32 u_GetMenuState(u16 ss,u16 ap)
     int k,n=0,index;
     u16 state;
     if(!it) return 0xffff;
-    state=it->flags & ~MF_END;
+    state=it->flags;
     if(it->flags & MF_POPUP) {
         index=it-mn->t.it;
         for(k=0;k<mn->t.n;k++) if(mn->t.it[k].parent==index) n++;
@@ -1055,6 +1055,16 @@ u32 u_ChangeMenu(u16 ss,u16 ap)
     measure(mn,x);
     menu_changed(mn);
     return 1;
+}
+
+/* Highlight the actual menu bar item owned by this window. */
+u32 u_HiliteMenuItem(u16 ss,u16 ap)
+{
+    struct wnd *w;struct menu *mn;struct menu_item *it;u16 f=AW(0),h=AW(4);
+    if(ap>0xfff8u||(f&~(MF_HILITE|MF_BYPOSITION))||!(w=win_get(AW(6)))||w->hmenu!=h)return 0;
+    it=find_item(h,AW(2),f,&mn);
+    if(!it||it->parent!=0xff||it->flags&MF_SEPARATOR||mn->hwnd!=w->hwnd)return 0;
+    it->flags=(it->flags&~MF_HILITE)|(f&MF_HILITE);redraw_bar(w);return 1;
 }
 
 /* CheckMenuItem(hMenu, wIDCheckItem, wCheck): previous state, or -1 */

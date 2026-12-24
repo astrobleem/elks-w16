@@ -62,7 +62,8 @@ These are examples of applications exercised during development, not a promise t
 | :--- | :--- |
 | Windows 3.0 Clock, Reversi, WINVER | Drawing, menus, gameplay and dialogs |
 | Solitaire, Program Manager | First deal; Program Manager can launch and close Solitaire with `-T` in a lean emulated setup |
-| Notepad, PIF Editor | Text editing, save and reopen; PIF save and reload. Some options remain unsupported. |
+| Notepad, PIF Editor | Text editing, Word Wrap, save and reopen; PIF save and reload. Some options remain unsupported. |
+| Windows 3.0 Calendar | Long appointment, Home/End navigation, save and reopen after cold boot |
 | Paintbrush | Experimental VGA drawing and indexed BMP loading with its companion DLL |
 | BrushBench | [Original Win16 paint app](https://github.com/astrobleem/BrushBench-w16), with source, download and animated demo |
 | Windows Entertainment Pack | Selected interactions in Taipei, Pegged, Pipe Dream, FreeCell, TriPeaks, Golf, Cruel and others; some require specific build settings |
@@ -83,7 +84,7 @@ These are examples of applications exercised during development, not a promise t
 
 <a href="docs/screenshots/w16-pinball-tandy-stock.png"><img src="docs/screenshots/w16-pinball-tandy-stock.png" width="440" alt="Wonderland Royal Pinball on stock ELKS in authentic emulated Tandy HX mode 09h"></a>
 
-*Stock ELKS, authentic Tandy HX BIOS in 86Box, 320×200×16. Initial table drawing on an 8088 remains slow and available conventional RAM matters.*
+*Stock ELKS, authentic Tandy HX BIOS in 86Box, 320×200×16. Pinball gameplay, keyboard controls, and the mounted-drive browser passed on this emulated 4.77 MHz 8088 with stock ELKS. Initial table drawing remains slow; available conventional RAM matters.*
 
 Physical testing is more limited: the Tandy 1000 EX returned to a usable shell from the open DLGTEST example, and FreeCell accepted a move and resignation on a CompuADD 386. These are specific functional tests, not certification of every app or display.
 
@@ -91,7 +92,7 @@ Physical testing is more limited: the Tandy 1000 EX returned to a usable shell f
 
 See the [build guide](docs/build.md) for the supported ELKS toolchain, matching Nano-X source, sample programs, display configurations and protected-mode experiments. The [technical guide](docs/technical.md) covers the loader, API implementations, diagnostics and limits.
 
-The currently published runtime binds 351 of 814 unique named Windows 3.0 KERNEL, USER and GDI export ordinals (43.1%). An import binding is not proof that a program works. Real-mode compatibility is the focus; protected-mode-only Windows programs are not supported, and memory and application support vary. Unsupported imports normally stop an application before it starts.
+The current source binds 366 of 814 unique named Windows 3.0 KERNEL, USER and GDI export ordinals (45.0%). An import binding is not proof that a program works. Real-mode compatibility is the focus; protected-mode-only Windows programs are not supported, and memory and application support vary. Unsupported imports normally stop an application before it starts.
 
 `w16 --help` and `pinball --help` display available options. `tools/w16census.py` inspects an NE executable's imports, resources and memory needs.
 

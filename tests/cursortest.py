@@ -19,7 +19,7 @@ while level:
     level+=(user[end]=='{')-(user[end]=='}');end+=1
 icon_loader=user[start:end]
 kernel=(root/'src/kernel.c').read_text()
-resource_table=kernel[kernel.index('#define MAXRSRC'):kernel.index('/* FindResource(hInstance')]
+resource_table=kernel[kernel.index('struct resource_ref {'):kernel.index('/* FindResource(hInstance')]
 resource_view=kernel[kernel.index('int resource_view('):kernel.index('/* GlobalLock(hMem)')]
 drag_types=re.search(r'struct drag_cursor \{.*?\};',(root/'src/wapi.h').read_text(),re.S)[0]
 setup = r'''
@@ -267,11 +267,11 @@ int main(void) {
      args[0]=1;assert(!u_GetIconId(0,0)&&!guest_locks);args[0]=3;
      args[1]=1;assert(!u_GetIconId(0,0)&&!guest_locks);args[1]=0;
      args[2]=999;assert(!u_GetIconId(0,0));
-     rsrc[0].used=1;rsrc[0].seg=3;rsrc[0].len=48;
+     struct resource_ref test_r;memset(&test_r,0,sizeof(test_r));test_r.seg=3;test_r.len=48;test_r.refs=1;rsrc=&test_r;
      args[2]=3;assert(u_GetIconId(0,0)==9&&!guest_locks);
      /* The exact resource length, rather than rounded allocation, bounds it. */
-     rsrc[0].len=47;assert(!u_GetIconId(0,0));rsrc[0].len=48;
-     assert(!resource_view(999,&seg,&len));
+     rsrc->len=47;assert(!u_GetIconId(0,0));rsrc->len=48;
+     assert(!resource_view(999,&seg,&len));rsrc=0;
      assert(!u_GetIconId(0,0xffff));
      icon_shutdown();
     }

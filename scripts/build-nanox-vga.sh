@@ -121,6 +121,7 @@ if test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
     cp "$ROOT/drivers/tandy-stock-check.c" "$WORK/src/drivers/tandycheck.c"
     cp "$ROOT/packaging/ept/mode.S" "$WORK/src/drivers/tandy-mode.S"
     cp "$ROOT/packaging/ept/video.S" "$WORK/src/drivers/tandy-video.S"
+    python3 "$ROOT/scripts/pack-nanox-fonts.py" "$WORK/src"
     python3 - "$WORK/src" <<'PYTANDY'
 from pathlib import Path
 import sys
@@ -132,12 +133,18 @@ b=s.index('/* The text console shares TANDY video RAM.',a)
 s=s[:a]+'''/* Stock Tandy: require the live allocator exclusion before touching VRAM. */
     extern int tandy_stock_reserved(void);
     if (!tandy_stock_reserved()) {
-        fprintf(stderr, "Tandy: verified 32K video reservation required (boot mem=608)\\n");
+        (void)write(2, "Tandy: verified 32K video reservation required (boot mem=608)\\n",
+                    sizeof("Tandy: verified 32K video reservation required (boot mem=608)\\n") - 1);
         return NULL;
     }
     tandy_screen_segment = 0x9800;
 
     '''+s[b:]
+# Native Nano-X already writes diagnostics directly; keep both literal
+# error messages and every hardware/console condition, without stdio state.
+old='fprintf(stderr, "Tandy: BIOS did not enter mode 09h\\n");'
+assert s.count(old)==1
+s=s.replace(old,'(void)write(2, "Tandy: BIOS did not enter mode 09h\\n", sizeof("Tandy: BIOS did not enter mode 09h\\n") - 1);')
 f.write_text(s)
 f=p/'Makefile.elks'
 s=f.read_text()

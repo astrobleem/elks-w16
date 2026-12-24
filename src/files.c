@@ -177,7 +177,7 @@ static int new_handle(const char *path,int flags)
     if(fstat(fd,&st)<0 || !S_ISREG(st.st_mode)) {
         close(fd);errno=EACCES;return -1;
     }
-    files[i].fd=fd;files[i].used=1;files[i].dirty=(flags&(O_CREAT|O_TRUNC))!=0;
+    files[i].fd=fd;files[i].used=1|((flags&(O_WRONLY|O_RDWR))?2:0);files[i].dirty=(flags&(O_CREAT|O_TRUNC))!=0;
     return FILE_BASE+i;
 }
 static int access_mode(u16 mode)
@@ -224,10 +224,25 @@ static u32 transfer(u16 ss,u16 ap,int writing)
     int i=file_index(AW(6));
     if(i<0 || (count && !far_range(seg,off,count))) return 0xffff;
     if(!count && writing) {
-        struct stat st;long pos=lseek(files[i].fd,0L,SEEK_CUR);
-        /* No libc ftruncate on ELKS. A zero-byte DOS write is a truncate
-         * operation, not a no-op. Refuse unless no size change is needed. */
-        return pos>=0 && !fstat(files[i].fd,&st) && pos==st.st_size?0:0xffff;
+        struct stat st;long pos,end;int fd=files[i].fd;
+        if(!(files[i].used&2))return 0xffff;
+        pos=lseek(fd,0L,SEEK_CUR);
+        if(pos<0||fstat(fd,&st))return 0xffff;
+        end=(long)st.st_size;
+        if(end<0||pos<end)return 0xffff; /* stock ELKS cannot shrink an open file */
+        if(pos==end)return 0;
+        if((unsigned long)(pos-end)>65536UL)return 0xffff;
+        if(lseek(fd,end,SEEK_SET)!=end){lseek(fd,pos,SEEK_SET);return 0xffff;}
+        memset(buf,0,sizeof(buf));
+        while(end<pos){
+            u16 n=pos-end>(long)sizeof(buf)?sizeof(buf):(u16)(pos-end);
+            int got=write(fd,buf,n);
+            if(got<0&&errno==EINTR)continue;
+            if(got<=0)break;
+            files[i].dirty=1;end+=got;
+        }
+        if(lseek(fd,pos,SEEK_SET)!=pos)return 0xffff;
+        return end==pos?0:0xffff;
     }
     while(done<count) {
         u16 n=(u16)(count-done)>256u?256u:(u16)(count-done);
@@ -308,12 +323,44 @@ u16 files_unlink(u16 seg,u16 off)
     return 0;
 }
 
+static u16 rename_error(int e,int target)
+{
+    if(e==EXDEV||e==ENODEV)return 17;
+    if(e==ENOTDIR)return 3;
+    if(e==ENOENT)return target?3:2;
+    return 5; /* DOS access denied includes preexisting destination */
+}
+/* DOS AH=56, closed ordinary files only, within mapped C:. Link is
+ * non-overwriting, and an unlink failure leaves the old bytes intact. */
+u16 files_rename(u16 oldseg,u16 oldoff,u16 newseg,u16 newoff)
+{
+    char name[PATHLEN],old[PATHLEN],next[PATHLEN];struct stat st,other;int i,e;
+    if(read_name(oldseg,oldoff,name)||local_path(name,old,0))return rename_error(errno,0);
+    if(lstat(old,&st))return rename_error(errno,0);
+    if(!S_ISREG(st.st_mode)||!(st.st_mode&0222))return 5;
+    for(i=0;i<FILES;i++)if(files[i].used){
+        if(fstat(files[i].fd,&other))return 5;
+        if(other.st_dev==st.st_dev&&other.st_ino==st.st_ino)return 5;
+    }
+    if(read_name(newseg,newoff,name)||local_path(name,next,1))return rename_error(errno,1);
+    if(!lstat(next,&other))return 5;
+    if(errno!=ENOENT)return rename_error(errno,1);
+    if(link(old,next))return rename_error(errno,0);
+    if(unlink(old)){
+        e=errno;
+        /* Remove only the link to the original inode which was just made. */
+        if(!lstat(next,&other)&&other.st_dev==st.st_dev&&other.st_ino==st.st_ino)unlink(next);
+        sync();return rename_error(e,0);
+    }
+    sync();return 0;
+}
+
 /* OpenFile(name,OFSTRUCT*,style); OFSTRUCT is 136 Win16 bytes. */
 u32 k_OpenFile(u16 ss,u16 ap)
 {
     u16 style=AW(0),off=AW(2),seg=AW(4),err=0;
     char name[PATHLEN],path[PATHLEN];
-    int h=-1,mode;
+    int h=-1,mode,parsed=0;
     unsigned j;
     if(!far_range(seg,off,OFSTRUCT_SIZE)) return 0xffff;
     if(style&0x8000) {
@@ -321,7 +368,8 @@ u32 k_OpenFile(u16 ss,u16 ap)
     } else if(read_name(AW(8),AW(6),name)) goto failed;
     if((style&0x048c) || ((style&0x70)>0x40) ||
        ((style&0x1000)&&(style&(0x200|0x4000)))) { errno=EINVAL;goto failed; }
-    if(local_path(name,path,(style&(0x1000|0x100))!=0)) goto failed;
+    if(local_path(name,path,(style&(0x1000|0x100|0x4000))!=0)) goto failed;
+    parsed=1;
     if(style&0x100) { h=0;goto result; } /* OF_PARSE */
     if(style&0x200) { h=remove_file(path)<0?-1:0; if(h<0)goto failed;goto result; }
     mode=access_mode(style&0x73);
@@ -331,7 +379,10 @@ u32 k_OpenFile(u16 ss,u16 ap)
     if(style&0x4000) { int k=file_index(h);close(files[k].fd);files[k].used=0; }
     goto result;
 failed:
-    err=dos_error();path[0]=0;
+    err=dos_error();
+    /* OF_EXIST still reports a valid qualified candidate when the leaf
+       is absent; a later explicit _lcreat may choose to create it. */
+    if(!parsed || err!=2 || !(style&0x4000))path[0]=0;
 result:
     fzero(seg,off,OFSTRUCT_SIZE);wr8(seg,off,OFSTRUCT_SIZE);wr8(seg,off+1,1);
     wr16(seg,off+2,err);

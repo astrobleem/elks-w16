@@ -18,6 +18,17 @@
 
 int opt_verbose, opt_trace, opt_debugport;
 #ifndef W16_HOST
+/* Native libc's three 1K buffers are unnecessary for W16's direct logs
+ * and event I/O. Retain the standard descriptors and stream modes. */
+static unsigned char w16_inbuf[1], w16_outbuf[64], w16_errbuf[64];
+#define W16_STD_STREAM(storage, number, flags) { \
+ .bufpos=(storage), .bufread=(storage), .bufwrite=(storage), \
+ .bufstart=(storage), .bufend=(storage)+sizeof(storage), \
+ .fd=(number), .mode=(flags)|__MODE_IOTRAN, .unbuf={0}, .next=0 }
+FILE stdin[1]={W16_STD_STREAM(w16_inbuf,0,_IOFBF|__MODE_READ)};
+FILE stdout[1]={W16_STD_STREAM(w16_outbuf,1,_IOFBF|__MODE_WRITE)};
+FILE stderr[1]={W16_STD_STREAM(w16_errbuf,2,_IONBF|__MODE_WRITE)};
+#undef W16_STD_STREAM
 int w16_pm;
 static int quiet_graphics_console;
 void w16_pm_init(void)

@@ -36,6 +36,7 @@ static struct placement *placement_get(struct wnd *,int);
 static void placement_moved(struct wnd *);
 static void placement_forget(struct wnd *);
 static int show_window(struct wnd *,u16);
+static int show_bars(struct wnd *,u32,u32);
 static u16 mdi_serial;
 u32 u_CreateWindow(u16,u16),u_DefWindowProc(u16,u16);
 struct wnd wins[MAXWIN];
@@ -563,7 +564,7 @@ u32 u_SetTimer(u16 ss, u16 ap)
     timers[i].period = ms ? ms : 1;
     timers[i].due = now_ms() + timers[i].period;
     vlog("w16: SetTimer(%04x, %u, %u ms%s) -> %u\n", hwnd, id, ms, pseg ? ", callback" : "", id);
-    return id;
+    return id ? id : 1; /* window-owned timer ID zero still means success */
 }
 
 /* KillTimer(hWnd, nIDEvent) */
@@ -725,7 +726,7 @@ static u16 vk_from_key(GR_KEY ch, u8 *ascii)
     }
     if (ch >= MWKEY_F1 && ch <= MWKEY_F12)
         return (u16)(0x70 + (ch - MWKEY_F1));           /* VK_F1.. */
-    if (ch > ' ' && ch < 127) { *ascii = (u8)ch; return 0xBA; }   /* punctuation: an OEM key */
+    if (ch > ' ' && ch < 127) { u16 v=keyscan_us((u8)ch);if(v!=0xffffu){*ascii=(u8)ch;return (u8)v;} }
     return 0;
 }
 
@@ -743,6 +744,7 @@ static void toggle_button(struct wnd *w)
 }
 
 static void paint_control(struct wnd *w);
+static u8 single_edit_hit(struct wnd *,int);
 static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp);
 static struct wnd *find_ctl(u16 hdlg,u16 id);
 static u32 list_message(struct wnd *w,u16 msg,u16 wp,u32 lp);
@@ -1001,9 +1003,10 @@ static void translate_event(GR_EVENT *ev)
             }
         }
         if (w->ctl==CTL_EDIT && down) {
-            focus_hwnd=w->hwnd;GrSetFocus(w->frame);
-            if(w->multiedit)editmulti_click(w,ev->button.x,ev->button.y);
-            else {w->edit_cursor=(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);}
+            if(w->multiedit){focus_hwnd=w->hwnd;GrSetFocus(w->frame);editmulti_click(w,ev->button.x,ev->button.y);}
+            else {u16 h=w->hwnd;u32 order=w->order;set_focus(w);w=win_get(h);if(!w||w->order!=order||focus_hwnd!=h)break;
+                w->edit_cursor=(w->style&0x80UL)?single_edit_hit(w,ev->button.x):(u8)strlen(w->title);w->edit_anchor=w->edit_cursor;paint_control(w);}
+
         }
         if (w->ctl) {                   /* built-in push buttons notify their parent */
             if (w->ctl == CTL_BUTTON && BUTTON_TYPE(w) != BS_GROUPBOX && (ev->button.changebuttons & MWBUTTON_L)) {
@@ -1077,11 +1080,13 @@ u32 u_PostQuitMessage(u16 ss, u16 ap)
     return 0;
 }
 
-/* Standard non-client scrollbars. SB_CTL must not alias a window axis. */
-static struct wnd *scroll_window(u16 hwnd,u16 bar)
+/* Normalize SB_CTL to the owning standalone control orientation, never a window axis. */
+static struct wnd *scroll_window(u16 hwnd,u16 *axis)
 {
-    struct wnd *w=win_get(hwnd);
-    if(!w || bar>1) return 0;
+    struct wnd *w=win_get(hwnd);u16 bar=*axis;
+    if(!w)return 0;
+    if(w->ctl==CTL_SCROLL){if(bar!=2)return 0;*axis=bar=w->style&1u;}
+    else if(bar>1)return 0;
     if(!(w->scroll_init & (1u<<bar))) {
         w->scroll_min[bar]=0;w->scroll_max[bar]=100;w->scroll_pos[bar]=0;
         w->scroll_init|=1u<<bar;
@@ -1100,17 +1105,21 @@ u32 u_SetScrollRange(u16 ss,u16 ap)
     if(ap>0xfff6) return 0;
     bar=AW(6);min=(i16)AW(4);max=(i16)AW(2);
     if(min>max || (long)max-(long)min>32767L) return 0;
-    w=scroll_window(AW(8),bar);if(!w)return 0;
+    w=scroll_window(AW(8),&bar);if(!w)return 0;
     w->scroll_min[bar]=min;w->scroll_max[bar]=max;
     if(w->scroll_pos[bar]<min)w->scroll_pos[bar]=min;
     if(w->scroll_pos[bar]>max)w->scroll_pos[bar]=max;
+    if(!w->ctl){
+        u32 mask=bar?WS_VSCROLL:WS_HSCROLL,wanted=min==max?0:mask;
+        if((w->style&mask)!=wanted){show_bars(w,mask,wanted);return 0;}
+    }
     scroll_redraw(w,AW(0));return 0; /* Win16 void Pascal */
 }
 u32 u_SetScrollPos(u16 ss,u16 ap)
 {
     struct wnd *w;u16 bar; i16 pos,old;
     if(ap>0xfff8)return 0;
-    bar=AW(4);w=scroll_window(AW(6),bar);if(!w)return 0;
+    bar=AW(4);w=scroll_window(AW(6),&bar);if(!w)return 0;
     pos=(i16)AW(2);old=w->scroll_pos[bar];
     if(pos<w->scroll_min[bar])pos=w->scroll_min[bar];
     if(pos>w->scroll_max[bar])pos=w->scroll_max[bar];
@@ -1118,9 +1127,9 @@ u32 u_SetScrollPos(u16 ss,u16 ap)
 }
 u32 u_GetScrollPos(u16 ss,u16 ap)
 {
-    struct wnd *w;
+    struct wnd *w;u16 bar;
     if(ap>0xfffc)return 0;
-    w=scroll_window(AW(2),AW(0));return w?(u16)w->scroll_pos[AW(0)]:0;
+    bar=AW(0);w=scroll_window(AW(2),&bar);return w?(u16)w->scroll_pos[bar]:0;
 }
 static int scroll_word(u16 seg,u16 off)
 {
@@ -1132,7 +1141,7 @@ u32 u_GetScrollRange(u16 ss,u16 ap)
     if(ap>0xfff4)return 0;
     hi=AW(0);hs=AW(2);lo=AW(4);ls=AW(6);bar=AW(8);
     if(!scroll_word(ls,lo)||!scroll_word(hs,hi))return 0;
-    w=scroll_window(AW(10),bar);if(!w)return 0;
+    w=scroll_window(AW(10),&bar);if(!w)return 0;
     wr16(ls,lo,(u16)w->scroll_min[bar]);wr16(hs,hi,(u16)w->scroll_max[bar]);
     return 0; /* Win16 void Pascal */
 }
@@ -1529,6 +1538,7 @@ u32 u_CreateWindow(u16 ss, u16 ap)
         w->used = 0;
         return 0;
     }
+    if(pw)GrLowerWindow(w->frame); /* ordinary sibling insertion */
     if (style & WS_VISIBLE) {
         if (w->cw && w->ch) GrMapWindow(w->client);
         if (w->w && w->h) GrMapWindow(w->frame);
@@ -1711,9 +1721,17 @@ u32 u_SetWindowPos(u16 ss,u16 ap)
 /* Focus belongs to a Win16 window, not the last mapped native child.
  * Notify synchronously so a top-level WM_SETFOCUS handler can choose its
  * editing child. A reentrant SetFocus from WM_KILLFOCUS wins. */
+static void focus_notice(struct wnd*w,u16 msg,u16 other)
+{
+    if(w->ctl==CTL_EDIT&&!w->procseg&&!w->multiedit){
+        struct wnd*p=win_get(w->parent);
+        if(p)win_send(p,WM_COMMAND,w->id,((u32)(msg==WM_SETFOCUS?0x0100:0x0200)<<16)|w->hwnd);
+    }else win_send(w,msg,other,0);
+}
 static u16 set_focus(struct wnd *w)
 {
     u16 prev=focus_hwnd, target=w?w->hwnd:0,notified;
+    u32 target_order;
     struct wnd *old=win_get(prev),*child=mdi_child(w);
     if(w&&blocked(w))return prev;
     if(child && !(child->style&WS_MINIMIZE)) {
@@ -1722,12 +1740,13 @@ static u16 set_focus(struct wnd *w)
         w=win_get(target);if(!w)return prev;
     }
     if(focus_hwnd==target)return prev;
+    target_order=w?w->order:0;
     notified=focus_hwnd;old=win_get(notified);
     focus_hwnd=target;
-    if(old)win_send(old,0x0008,target,0); /* WM_KILLFOCUS */
+    if(old)focus_notice(old,0x0008,target); /* WM_KILLFOCUS */
     if(focus_hwnd!=target)return prev;
     w=win_get(target);
-    if(w){GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);win_send(w,WM_SETFOCUS,notified,0);}
+    if(w&&w->order==target_order){GrSetFocus(w->ctl||(w->style&WS_MINIMIZE)?w->frame:w->client);focus_notice(w,WM_SETFOCUS,notified);}
     return prev;
 }
 
@@ -2432,6 +2451,8 @@ static u32 dispatch(u16 hwnd, u16 msg, u16 wp, u32 lp)
 }
 
 /* GetMessage(lpMsg, hwnd, wMsgFilterMin, wMsgFilterMax) */
+/* This single-task runtime has no cross-task sends. */
+u32 u_InSendMessage(u16 ss,u16 ap){(void)ss;(void)ap;return 0;}
 u32 u_GetMessage(u16 ss, u16 ap)
 {
     u16 off = AW(6), seg = AW(8);
@@ -2652,6 +2673,7 @@ u32 u_SetWindowText(u16 ss, u16 ap)
         return 0;
     if(w->multiedit)return editmulti_message(w,0x000c,0,AL(0));
     fstrncpy_in(w->title, AW(2), AW(0), 100);
+    if(w->ctl==CTL_EDIT){w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);w->edit_left=0;}
     vlog("w16: SetWindowText(%04x) \"%s\"\n", AW(4), w->title);
     if (w->visible && w->ctl)
         paint_control(w);
@@ -2951,10 +2973,12 @@ u32 u_GetDC(u16 ss, u16 ap)
 /* ReleaseDC(hWnd, hDC) */
 u32 u_ReleaseDC(u16 ss, u16 ap)
 {
-    struct dc *d = dc_get(AW(0));
-    if (!d || d->paint)
-        return 0;
-    dc_release(AW(0));
+    struct dc *d;
+    if(ap>0xfffcu)return 0;
+    d=dc_get(AW(0));
+    if(!d||d->paint)return 0;
+    d->screen_measure=!AW(2)&&!d->w;
+    dc_release(d->hdc);
     return 1;
 }
 
@@ -3113,6 +3137,38 @@ static void draw_std_icon(GR_WINDOW_ID f, int n, int W, int H)
     }
 }
 
+/* Native single-line horizontal viewport, measured in actual System glyphs. */
+static int single_edit_view(struct wnd*w,int focused,GR_SIZE*cx)
+{
+    int len=strlen(w->title),l=w->edit_left,c=w->edit_cursor,room=w->w>4?w->w-4:0;
+    GR_SIZE h,b,tail;
+    *cx=0;if(c>len)c=len;
+    if(!(w->style&0x80UL)||l>len)l=0;
+    if(focused){
+        if(l>c)l=c;
+        if(c>l)gdi_text_size(w->title+l,c-l,cx,&h,&b);
+        if(w->style&0x80UL){
+            while(*cx>room&&l<c)*cx-=gdi_char_width((u8)w->title[l++]);
+            tail=0;if(len>l)gdi_text_size(w->title+l,len-l,&tail,&h,&b);
+            while(l>0){u16 cw=gdi_char_width((u8)w->title[l-1]);if(tail+cw>room)break;--l;tail+=cw;*cx+=cw;}
+        }
+    }
+    w->edit_left=(u8)l;return l;
+}
+static u8 single_edit_hit(struct wnd*w,int x)
+{
+    int n=strlen(w->title),i=w->edit_left,px=2;
+    if(i>n)i=0;
+    while(i<n){int cw=gdi_char_width((u8)w->title[i]);if(x<px+(cw+1)/2)break;px+=cw;++i;}
+    return (u8)i;
+}
+static void single_edit_paint(struct wnd*w,GR_COLOR black,GR_COLOR white,int focused)
+{
+    GR_SIZE caret;GR_WINDOW_ID f=w->frame;int l=single_edit_view(w,focused,&caret);
+    gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gdi_gc,0,0,w->w,w->h);
+    if(w->title[l])GrText(f,gdi_gc,2,1,w->title+l,strlen(w->title+l),GR_TFASCII|GR_TFTOP);
+    if(focused&&caret+2<w->w-1&&w->h>4)GrLine(f,gdi_gc,caret+2,2,caret+2,w->h-3);
+}
 static void paint_control(struct wnd *w)
 {
     GR_GC_ID gc = gdi_gc;
@@ -3123,6 +3179,7 @@ static void paint_control(struct wnd *w)
     int n = 0, x, y, k, kind = (int)(w->style & 0xF);
     const char *s, *drawtxt = txt;
 
+    if(w->ctl==CTL_SCROLL){scrollbar_draw(w);return;}
     if (w->ctl==CTL_BUTTON && kind==BS_OWNERDRAW) {
         owner_button_paint(w,focus_hwnd);
         return;
@@ -3139,7 +3196,7 @@ static void paint_control(struct wnd *w)
         drawtxt = (const char *)w->extra;
         n = strlen(drawtxt);
     }
-    if (n && w->ctl!=CTL_STATIC)
+    if (n && w->ctl!=CTL_STATIC && w->ctl!=CTL_EDIT)
         gdi_text_size(drawtxt, n, &tw, &th, &tb);
     if (w->style & WS_DISABLED)
         black = dark;
@@ -3155,12 +3212,7 @@ static void paint_control(struct wnd *w)
         break;
     case CTL_EDIT:
         if(w->multiedit){editmulti_paint(w,focus_hwnd==w->hwnd);break;}
-        gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gc,0,0,w->w,w->h);
-        if(w->title[0]) GrText(f,gc,2,1,w->title,strlen(w->title),GR_TFASCII|GR_TFTOP);
-        if(focus_hwnd==w->hwnd){
-            gdi_text_size(w->title,w->edit_cursor,&tw,&th,&tb);
-            if(tw+2<w->w) GrLine(f,gc,tw+2,2,tw+2,w->h-3);
-        }
+        single_edit_paint(w,black,white,focus_hwnd==w->hwnd);
         break;
     case CTL_STATIC:
         gdi_fill(f, white, 0, 0, w->w, w->h);
@@ -3260,7 +3312,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
     w->hinst = d->hinst;
     w->id = it->id;
     w->style = it->style;
-    w->ctl = it->cls == 0x80 ? CTL_BUTTON : it->cls == 0x82 ? CTL_STATIC : it->cls == 0x81 ? CTL_EDIT : it->cls == 0x83 ? CTL_LIST : CTL_OTHER;
+    w->ctl = it->cls == 0x80 ? CTL_BUTTON : it->cls == 0x82 ? CTL_STATIC : it->cls == 0x81 ? CTL_EDIT : it->cls == 0x83 ? CTL_LIST : it->cls==0x84 ? CTL_SCROLL : CTL_OTHER;
     if (w->ctl == CTL_OTHER && !decorative)
         wlog("w16: dialog control %u of class %s is not provided; drawn as an empty box\n", it->id,
              it->cls >= 0x80 && it->cls <= 0x85 ? names[it->cls - 0x80] : it->clsname);
@@ -3273,6 +3325,7 @@ static struct wnd *ctl_create(struct wnd *d, const struct dlg_item *it, const ch
         if (!w->extra) { w->used = 0; return 0; }
     }
     strncpy(w->title, text ? text : it->text, 100 - 1);
+    if(w->ctl==CTL_SCROLL){w->scroll_init=1u<<(w->style&1);w->scroll_max[w->style&1]=100;}
     if(w->ctl==CTL_LIST){w->list=calloc(1,sizeof(*w->list));if(!w->list){w->used=0;return 0;}w->list->selected=-1;}
     w->edit_limit=100-1;
     w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);
@@ -3367,15 +3420,15 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     }
     if(msg==0x000c){ /* WM_SETTEXT */
         if(!seg || (u32)off+100>65536UL || ((u32)seg<<4)+off+100>0x100000UL)return 0;
-        fstrncpy_in(w->title,seg,off,100);w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);
-        if(w->visible)paint_control(w);
+        fstrncpy_in(w->title,seg,off,100);w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);w->edit_left=0;
+        if(w->visible&&w->w>0&&w->h>0)paint_control(w);
         return 1;
     }
     if(w->ctl!=CTL_EDIT)return 0;
     if(msg==0x0400)return (u16)w->edit_anchor|((u32)w->edit_cursor<<16); /* EM_GETSEL */
     if(msg==0x0401){a=(u16)lp;b=(u16)(lp>>16); /* EM_SETSEL */
         if(a==0xffff)a=b=w->edit_cursor;
-        w->edit_anchor=a>len?len:a;w->edit_cursor=b>len?len:b;return 0;}
+        w->edit_anchor=a>len?len:a;w->edit_cursor=b>len?len:b;if((w->style&0x80UL)&&w->visible&&w->w>0&&w->h>0)paint_control(w);return 0;}
     if(msg==0x0415){w->edit_limit=wp&&wp<100?wp:100-1;return 0;}
     if(msg==WM_KEYDOWN){
         if(wp==0x24)w->edit_cursor=0;
@@ -3384,7 +3437,7 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         else if(wp==0x27&&w->edit_cursor<len)w->edit_cursor++;
         else if(wp==0x2e){if(w->edit_anchor==w->edit_cursor){if(w->edit_cursor==len)return 0;w->edit_cursor++;}msg=WM_CHAR;wp=8;}
         else return 0;
-        if(msg==WM_KEYDOWN){if(!(key_mods&MWKMOD_SHIFT))w->edit_anchor=w->edit_cursor;paint_control(w);return 1;}
+        if(msg==WM_KEYDOWN){if(!(key_mods&MWKMOD_SHIFT))w->edit_anchor=w->edit_cursor;if(w->visible&&w->w>0&&w->h>0)paint_control(w);return 1;}
     }
     if(msg!=WM_CHAR || (wp!=8 && (wp<32||wp>255)))return 0;
     a=w->edit_anchor;b=w->edit_cursor;if(a>b){n=a;a=b;b=n;}
@@ -3392,7 +3445,7 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     if(a==b&&wp!=8&&len>=w->edit_limit)return 0;
     memmove(w->title+a,w->title+b,len-b+1);len-=b-a;
     if(wp!=8){memmove(w->title+a+1,w->title+a,len-a+1);w->title[a++]=(char)wp;}
-    w->edit_anchor=w->edit_cursor=a;paint_control(w);
+    w->edit_anchor=w->edit_cursor=a;if(w->visible&&w->w>0&&w->h>0)paint_control(w);
     {struct wnd *d=win_get(w->parent);if(d)win_send(d,WM_COMMAND,w->id,((u32)0x0300<<16)|w->hwnd);}
     return 1;
 }
@@ -3947,7 +4000,7 @@ u32 u_SetDlgItemText(u16 ss, u16 ap)
         return 0;
     }
     fstrncpy_in(c->title, seg, off, 100);
-    c->edit_cursor=c->edit_anchor=(u8)strlen(c->title);
+    c->edit_cursor=c->edit_anchor=(u8)strlen(c->title);c->edit_left=0;
     vlog("w16: SetDlgItemText(%u, \"%s\")\n", id, c->title);
     if (c->visible)
         paint_control(c);
@@ -3964,7 +4017,7 @@ u32 u_SetDlgItemInt(u16 ss, u16 ap)
         sprintf(c->title, "%d", (int)(i16)AW(2));
     else
         sprintf(c->title, "%u", (unsigned)AW(2));
-    c->edit_cursor = c->edit_anchor = (u8)strlen(c->title);
+    c->edit_cursor = c->edit_anchor = (u8)strlen(c->title);c->edit_left=0;
     if (c->visible) paint_control(c);
     return 1;
 }
@@ -4034,6 +4087,7 @@ u32 u_GetSystemMetrics(u16 ss, u16 ap)
     switch (AW(0)) {
     case 0:  return scr_w;          /* SM_CXSCREEN */
     case 1:  return scr_h;          /* SM_CYSCREEN */
+    case 2: case 3: case 20: case 21: return SCROLLBAR_SIZE; /* scrollbar widths/heights */
     case 4:  return CAPH;           /* SM_CYCAPTION */
     case 5: case 6: return 1;       /* SM_CXBORDER, SM_CYBORDER */
     case 7: case 8: return 3;       /* SM_CXDLGFRAME, SM_CYDLGFRAME */

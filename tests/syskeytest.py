@@ -59,7 +59,7 @@ u32 win_send(struct wnd*w,u16 msg,u16 key,u32 lp){callbacks++;if(intercept&&w==n
 keys=u[u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'):u.index('    case GR_EVENT_TYPE_BUTTON_DOWN:',u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'))]
 pre='\n'.join(x for x in (root/'src/wapi.h').read_text().splitlines() if x.startswith(('#define WM_','#define WS_','#define SC_')))+'\n'+pre
 state=u[u.index('#define INPUT_KEY'):u.index('/* MSG.time is a real clock tick')]
-code=pre+state+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('u_TranslateMessage')+fn('default_system_key')
+code=pre+state+(root/'src/keyscan.c').read_text().replace('#include "w16.h"','').split('u32 k_VkKeyScan(')[0]+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('u_TranslateMessage')+fn('default_system_key')
 modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
 modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(struct wnd*d,u16 key,u8 ch,u32 lp){struct{u16 msg,wp;u32 lp;u8 ch;}m={WM_SYSKEYDOWN,key,lp,ch};switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
@@ -70,6 +70,9 @@ static void ttykey(int type,int ch,unsigned mods){GR_EVENT e={type,{3,ch,mods,0}
 static u16 state(u16 k){args[0]=k;return u_GetKeyState(0,0);}
 static void translate(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);wr16(1,78,m->x);wr16(1,80,m->y);args[0]=64;args[1]=1;assert(u_TranslateMessage(0,0));}
 int main(void){struct qmsg m,c;
+ assert(keyscan_us('a')==0x41&&keyscan_us('A')==0x141&&keyscan_us('!')==0x131);
+ assert(keyscan_us('_')==0x1bd&&keyscan_us('+')==0x1bb&&keyscan_us('>')==0x1be);
+ assert(keyscan_us('?')==0x1bf&&keyscan_us(':')==0x1ba&&keyscan_us(0xff)==0xffff);
  nodes[0].hwnd=1;nodes[0].hmenu=9;nodes[1].hwnd=2;nodes[1].style=WS_CHILD;nodes[1].parent=1;nodes[2].hwnd=3;nodes[2].style=WS_CHILD;nodes[2].parent=2;
  key(GR_EVENT_TYPE_KEY_DOWN,'w',MWKMOD_ALT);dequeue(&m);assert(m.hwnd==3&&m.msg==WM_SYSKEYDOWN&&m.wp=='W'&&(m.lp&0x20000000UL)&&!menus);
  translate(&m);dequeue(&c);assert(c.msg==WM_SYSCHAR&&c.wp=='w'&&c.lp==m.lp);

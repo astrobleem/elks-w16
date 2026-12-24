@@ -56,6 +56,7 @@ u16 local_resize_for(struct ne_module*m,u16 h,u16 n,u16 flags){(void)m;(void)h;(
 u16 local_size_for(struct ne_module*m,u16 h){unsigned j;assert(m==&mod);
  for(j=0;j<count;++j)if(allocs[j].used&&allocs[j].off==h)return allocs[j].cap;
  return 0;}
+u16 local_data_for(struct ne_module*m,u16 h){return local_size_for(m,h)?h:0;}
 u16 local_free_for(struct ne_module*m,u16 h){unsigned j;assert(m==&mod);
  for(j=0;j<count;++j)if(allocs[j].used&&allocs[j].off==h){allocs[j].used=0;return 0;}
  return h;}
@@ -105,6 +106,13 @@ int main(void){
  want("Qabc\r\ndef\r\nxyzabc\r\ndef\r\nxyz");
  memset(in,'x',220);in[220]=0;
  prior=(u16)msg(EM(13),0,0);
+ assert(!msg(0xc,0,0x40000000ul));
+ assert(msg(EM(13),0,0)==prior&&local_size_for(&mod,prior));
+ want("Qabc\r\ndef\r\nxyzabc\r\ndef\r\nxyz");
+ editmulti_free(&first);
+ assert(editmulti_init(&first,0,0));
+ prior=first.multiedit->handle;
+ memset(in,'x',220);in[220]=0;
  assert(msg(0xc,0,0x40000000ul));
  same=(u16)msg(EM(13),0,0);
  assert(prior!=same&&!local_size_for(&mod,prior)&&msg(0xe,0,0)==220);
@@ -134,7 +142,25 @@ int main(void){
  strcpy((char*)in,"abc");assert(msg(0xc,0,0x40000000ul));msg(EM(1),0,0x00030003ul);
  assert(msg(WM_CHAR,8,1)&&msg(WM_CHAR,8,1));want("a");
  assert(msg(EM(23),0,0));want("abc");assert(msg(EM(0),0,0)==0x00030001ul);
- editmulti_free(&first);editmulti_free(&second);
+
+ editmulti_free(&first);first.style=4;first.w=34;first.h=90;
+ assert(editmulti_init(&first,0,0));
+ strcpy((char*)in,"ab cd ef\r\nlongword\r\nz");assert(msg(0xc,0,0x40000000ul));
+ want("ab cd ef\r\nlongword\r\nz");
+ assert(msg(EM(10),0,0)==5&&msg(EM(11),1,0)==6&&msg(EM(11),2,0)==10&&msg(EM(11),3,0)==15&&msg(EM(11),4,0)==20);
+ assert(msg(EM(17),3,0)==6&&msg(EM(25),15,0)==3);
+ in[0]=20;in[1]=0;assert(msg(EM(20),0,0x40000000ul)==6&&!memcmp(in,"ab cd ",6));
+ msg(EM(1),0,0);msg(WM_KEYDOWN,0x23,0);assert(msg(EM(0),0,0)==0x00060006ul&&msg(EM(11),0xffff,0)==0);
+ msg(WM_KEYDOWN,0x27,0);assert(msg(EM(0),0,0)==0x00060006ul&&msg(EM(11),0xffff,0)==6);
+ msg(WM_KEYDOWN,0x27,0);assert(msg(EM(0),0,0)==0x00070007ul);
+ msg(WM_KEYDOWN,0x25,0);msg(WM_KEYDOWN,0x25,0);assert(msg(EM(0),0,0)==0x00060006ul&&msg(EM(11),0xffff,0)==0);
+ msg(WM_KEYDOWN,0x24,0);assert(!msg(EM(0),0,0));
+ editmulti_click(&first,2,font_h+2);assert(msg(EM(0),0,0)==0x00060006ul);
+ first.w=64;assert(msg(EM(10),0,0)==3&&msg(EM(11),1,0)==10&&msg(EM(11),2,0)==20);
+ want("ab cd ef\r\nlongword\r\nz");
+ msg(EM(1),0,0x00150015ul);assert(msg(WM_CHAR,'!',1));want("ab cd ef\r\nlongword\r\nz!");
+ assert(msg(WM_CHAR,8,1));want("ab cd ef\r\nlongword\r\nz");
+editmulti_free(&first);editmulti_free(&second);
  for(j=0;j<count;++j)assert(!allocs[j].used);
  puts("Multiline local ownership, growth, overlap, lines and single-row redraw passed");
  return 0;

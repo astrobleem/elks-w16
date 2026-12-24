@@ -197,7 +197,7 @@ const char *prof_path(void){return "win.ini";}
 int prof_get(const char*path,const char*app,const char*key,char*out,int n){assert(!strcmp(path,"win.ini")&&!strcmp(app,"windows")&&!strcmp(key,"Beep"));if(!beep_setting)return -1;snprintf(out,n,"%s",beep_setting);return strlen(out);}
 void GrBell(void){bells++;}
 '''
-code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_word','u_GetWindowWord','u_SetWindowWord','window_proc_value','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
+code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_word','u_GetWindowWord','u_SetWindowWord','window_proc_value','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','scroll_window','u_SetScrollRange','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','focus_notice','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
 code+=func('win_alloc')+func('user_control_default')
 code+=(root/'src/winproc.c').read_text().replace('#include "wapi.h"','')
 code+=(root/'src/ownerbutton.c').read_text().replace('#include "wapi.h"','')
@@ -367,6 +367,16 @@ int main(void){u16 id;int x,y;unsigned frame;
    wr16(0x1000,2,0);assert(u_ShowScrollBar(0x1000,0)&&z->cw==200&&z->ch==100);
    wr16(0x1000,2,2);assert(!u_ShowScrollBar(0x1000,0)&&z->cw==200);
    assert(!u_ShowScrollBar(0x1000,0xffff));
+   /* Range changes automatically hide/reveal a real nonclient bar. */
+   wr16(0x1000,0,0);wr16(0x1000,2,9);wr16(0x1000,4,0);wr16(0x1000,6,0);wr16(0x1000,8,id);
+   n=msgcount;u_SetScrollRange(0x1000,0);assert((z->style&WS_HSCROLL)&&z->cw==200&&z->ch==84&&msgcount==n+1&&lastmsg==WM_SIZE&&lastlp==0x005400c8UL);
+   n=msgcount;u_SetScrollRange(0x1000,0);assert(msgcount==n);
+   z->scroll_pos[0]=7;wr16(0x1000,2,5);wr16(0x1000,4,5);u_SetScrollRange(0x1000,0);
+   assert(!(z->style&WS_HSCROLL)&&z->ch==100&&z->scroll_pos[0]==5&&z->scroll_min[0]==5&&z->scroll_max[0]==5&&msgcount==n+1&&lastlp==0x006400c8UL);
+   n=msgcount;wr16(0x1000,2,9);wr16(0x1000,4,2);u_SetScrollRange(0x1000,0);
+   assert((z->style&WS_HSCROLL)&&z->ch==84&&z->scroll_pos[0]==5&&msgcount==n+1);
+   wr16(0x1000,2,0);wr16(0x1000,4,0);u_SetScrollRange(0x1000,0);assert(!(z->style&WS_HSCROLL)&&z->ch==100);
+
    wr16(0x1000,0,0);wr16(0x1000,2,102);wr16(0x1000,4,202);
 
    wr16(0x1000,2,2);wr16(0x1000,4,2);assert(u_MoveWindow(0x1000,0));
@@ -617,6 +627,20 @@ int main(void){u16 id;int x,y;unsigned frame;
   free_controls(HWND_BASE);assert(!win_get(handle));
   wr32(arg,off+18,WS_CHILD|WS_VISIBLE|3); /* autocheck box is not a push button */
   assert(!u_CreateWindow(arg,off));
+  /* Standard hidden, zero-sized single-line edit. */
+  memset(host_ptr(arg,off,32),0,32);fcopy_out(arg,0x650,"EdIt",5);
+  wr16(arg,off+26,0x650);wr16(arg,off+28,arg);wr16(arg,off+4,arg);wr16(arg,off+6,100);wr16(arg,off+8,HWND_BASE);
+  wr32(arg,off+18,WS_CHILD|0x80UL);
+  fail_client=1;assert(!u_CreateWindow(arg,off)&&!wins[1].used);fail_client=0;
+  handle=u_CreateWindow(arg,off);button=win_get(handle);
+  assert(button&&button->ctl==CTL_EDIT&&button->id==100&&button->parent==HWND_BASE&&!button->multiedit);
+  assert(!button->visible&&!button->w&&!button->h&&!button->cw&&!button->ch&&!maps[button->frame]);
+  assert(button->edit_limit==99&&!button->title[0]&&!button->edit_anchor&&!button->edit_cursor);
+  assert(move_window(handle,4,5,60,16,0)&&!button->visible&&!maps[button->frame]&&button->cw==60&&button->ch==16);
+  free_controls(HWND_BASE);assert(!win_get(handle));
+  wr32(arg,off+18,WS_CHILD|0x81UL);assert(!u_CreateWindow(arg,off));
+  wr32(arg,off+18,WS_CHILD|WS_VISIBLE|0x80UL);assert(!u_CreateWindow(arg,off));
+
  }
  memset(wins,0,sizeof(wins));
  drag_protocol();

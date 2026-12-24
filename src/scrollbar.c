@@ -4,14 +4,14 @@ static u16 drag_hwnd;
 static int drag_bar,drag_offset;
 static i16 drag_pos;
 static int enabled(struct wnd*w,int bar)
-{return (w->style&(bar?WS_VSCROLL:WS_HSCROLL))!=0;}
+{return w->ctl==CTL_SCROLL ? bar==(int)(w->style&1u) : (w->style&(bar?WS_VSCROLL:WS_HSCROLL))!=0;}
 /* Rectangles are in the window frame; client layout reserves these strips. */
 static int geometry(struct wnd*w,int bar,int*x,int*y,int*len,int*thumb)
 {
  long range=(long)w->scroll_max[bar]-w->scroll_min[bar],travel;
  if(!enabled(w,bar))return 0;
- *x=bar?w->cx+w->cw:w->cx;*y=bar?w->cy:w->cy+w->ch;
- *len=bar?w->ch:w->cw;
+ if(w->ctl==CTL_SCROLL){if(w->w<=0||w->h<=0)return 0;*x=*y=0;*len=bar?w->h:w->w;}
+ else{*x=bar?w->cx+w->cw:w->cx;*y=bar?w->cy:w->cy+w->ch;*len=bar?w->ch:w->cw;}
  if(*len<3*BAR)return 0;
  travel=*len-3*BAR;
  *thumb=BAR+(range>0?((long)w->scroll_pos[bar]-w->scroll_min[bar])*travel/range:0);
@@ -40,7 +40,7 @@ void scrollbar_draw(struct wnd*w)
  }
 }
 static void notify(struct wnd*w,int bar,u16 code,i16 pos)
-{w16_post(w->hwnd,bar?WM_VSCROLL:WM_HSCROLL,code,(u16)pos);}
+{w16_post(w->ctl==CTL_SCROLL?w->parent:w->hwnd,bar?WM_VSCROLL:WM_HSCROLL,code,(u16)pos|(w->ctl==CTL_SCROLL?(u32)w->hwnd<<16:0));}
 static void frame_point(struct wnd*w,int rx,int ry,int*x,int*y)
 {int ox,oy;win_client_origin(w,&ox,&oy);*x=rx-ox+w->cx;*y=ry-oy+w->cy;}
 /* kind: 0 motion, 1 left-down, 2 left-up. No synthetic changes to guest position:

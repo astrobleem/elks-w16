@@ -245,7 +245,7 @@ int main(int argc,char **argv)
     /* No shell expansion and no additional resident browser process. */
     if(input[0]=='/') strcpy(target,input);
     else {strcpy(target,"./");strcat(target,input);}
-    execl("/lib/w16/w16","w16",target,(char*)0);
+    execl("/bin/w16","w16",target,(char*)0);
     perror("w16");
     return 1;
 }

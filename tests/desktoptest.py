@@ -14,6 +14,12 @@ code=r'''
 #include <stdio.h>
 #define DESKTOP_HWND 1
 #define MAXWIN 2
+#define CAPH 14
+#define MENUH 16
+#define SCROLLBAR_SIZE 16
+#define DBLCLICK_SIZE 4
+#define ICON_WIDTH 80
+#define ICON_STEP_Y 64
 static int scr_w=640,scr_h=480;
 struct wnd {int cw,ch,cx,cy,w,h,visible;u16 parent;};
 static struct wnd *win_get(u16 h){(void)h;return 0;}
@@ -23,7 +29,7 @@ static u16 dc_create(struct wnd*w,int paint){assert(!w&&!paint);return 0x600;}
 static u8 ram[65536];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==0x1000&&(u32)o+n<=65536);return ram+o;}
 '''
-code+='\n'.join(extract(n) for n in ['u_GetDesktopHwnd','u_IsWindow','u_IsWindowVisible','u_GetClientRect','u_GetWindowRect','u_GetDC'])
+code+='\n'.join(extract(n) for n in ['u_GetDesktopHwnd','u_IsWindow','u_IsWindowVisible','u_GetClientRect','u_GetWindowRect','u_GetDC','u_GetSystemMetrics'])
 code+=r'''
 int main(void){
  assert(u_GetDesktopHwnd(0,0)==1);wr16(0x1000,0,1);
@@ -33,6 +39,15 @@ int main(void){
  u_GetWindowRect(0x1000,0);assert(rd16(0x1000,100)==0&&rd16(0x1000,102)==0&&rd16(0x1000,104)==640&&rd16(0x1000,106)==480);
  scr_w=320;scr_h=200;u_GetClientRect(0x1000,0);
  assert(rd16(0x1000,104)==320&&rd16(0x1000,106)==200);
+ {int j,k; int keys[]={2,3,20,21};
+  for(j=0;j<2;j++){
+   wr16(0x1000,0,0);assert(u_GetSystemMetrics(0x1000,0)==(u32)scr_w);
+   wr16(0x1000,0,1);assert(u_GetSystemMetrics(0x1000,0)==(u32)scr_h);
+   for(k=0;k<4;k++){wr16(0x1000,0,keys[k]);assert(u_GetSystemMetrics(0x1000,0)==SCROLLBAR_SIZE);}
+   scr_w=640;scr_h=480;
+  }
+ }
+
  puts("Desktop stable handle, screen geometry, visibility and root DC passed");return 0;
 }
 '''

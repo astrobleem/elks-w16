@@ -16,15 +16,17 @@ c=r'''
 #include <stdio.h>
 typedef uint16_t u16;typedef uint32_t u32;
 #define WM_SETFOCUS 7
+#define CTL_EDIT 4
+#define WM_COMMAND 0x111
 #define WS_DISABLED 0x08000000UL
 #define DESKTOP_HWND 0xffff
 #define MAXWIN 3
 #define AW(x) (args[(x)/2]+0*ss)
 #define WS_MINIMIZE 0x20000000UL
-struct wnd {u16 hwnd;int ctl,frame,client,visible;u32 style;u16 parent,mdi_active;} wins[3]={
+struct wnd {u16 hwnd;int ctl,frame,client,visible;u32 style;u16 parent,mdi_active,procseg,id;void*multiedit;u32 order;} wins[3]={
  {.hwnd=1,.frame=10,.client=11},{.hwnd=2,.frame=20,.client=21},
  {.hwnd=3,.ctl=1,.frame=30,.client=31}};
-static u16 focus_hwnd,capture_hwnd,native,redirect,args[2];static int count;static u16 msgs[8],owners[8],params[8];
+static u16 focus_hwnd,capture_hwnd,native,redirect,args[2];static int count;static u16 msgs[8],owners[8],params[8];static u32 lparams[8];
 static u16 set_focus(struct wnd*);
 static struct wnd*win_get(u16 h){return h>=1&&h<=3?&wins[h-1]:0;}
 /* These focus cases are nonmodal, non-MDI windows. MDI transitions have
@@ -33,12 +35,12 @@ static int blocked(struct wnd*w){(void)w;return 0;}
 static struct wnd*mdi_child(struct wnd*w){(void)w;return 0;}
 static int mdi_activate(struct wnd*c,u16 h){(void)c;(void)h;assert(0);return 0;}
 static void GrSetFocus(u16 n){native=n;}
-static void win_send(struct wnd*w,u16 msg,u16 wp,u32 lp){(void)lp;owners[count]=w->hwnd;msgs[count]=msg;params[count++]=wp;if(redirect&&msg==7&&w->hwnd==1){redirect=0;set_focus(&wins[1]);}}
+static void win_send(struct wnd*w,u16 msg,u16 wp,u32 lp){lparams[count]=lp;owners[count]=w->hwnd;msgs[count]=msg;params[count++]=wp;if(redirect&&msg==7&&w->hwnd==1){redirect=0;set_focus(&wins[1]);}}
 static u16 GrGetFocus(void){return native;}
 static struct wnd*win_by_nx(u16 n,int *client){unsigned i;for(i=0;i<MAXWIN;i++){
  if(n==wins[i].frame||n==wins[i].client){*client=n==wins[i].client;return &wins[i];}}
  return 0;}
-'''+s[a:b]+'\n'+'\n'.join(defs)+r'''
+'''+s[s.index('static void focus_notice('):a]+s[a:b]+'\n'+'\n'.join(defs)+r'''
 int main(void){
  assert(set_focus(&wins[0])==0);assert(focus_hwnd==1&&native==11&&count==1&&msgs[0]==7&&params[0]==0);
  assert(set_focus(&wins[0])==1&&count==1);
@@ -57,6 +59,12 @@ int main(void){
  wins[2].style=WS_DISABLED;user_menu_restore_focus(&wins[0]);assert(native==11);
  wins[2].style=0;wins[2].visible=0;user_menu_restore_focus(&wins[0]);assert(native==11);
  wins[2].visible=1;wins[2].parent=0;user_menu_restore_focus(&wins[0]);assert(native==11);
+ wins[2].ctl=CTL_EDIT;wins[2].parent=1;wins[2].id=100;wins[2].visible=1;
+ focus_hwnd=0;count=0;assert(set_focus(&wins[2])==0);
+ assert(focus_hwnd==3&&native==30&&count==1&&msgs[0]==WM_COMMAND&&owners[0]==1&&params[0]==100&&lparams[0]==0x01000003UL);
+ assert(set_focus(&wins[2])==3&&count==1);
+ assert(set_focus(&wins[1])==3&&focus_hwnd==2&&count==3&&native==21);
+ assert(msgs[1]==WM_COMMAND&&owners[1]==1&&params[1]==100&&lparams[1]==0x02000003UL&&msgs[2]==WM_SETFOCUS&&owners[2]==2);
  puts("focus: owner transitions, child redirection, repeat and NULL passed");
 }
 '''

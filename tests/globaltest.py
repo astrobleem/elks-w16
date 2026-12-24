@@ -9,16 +9,17 @@ with tempfile.TemporaryDirectory() as td:
         while level:
             level+=(source[end]=='{')-(source[end]=='}');end+=1
         return source[m.start():end]
-    integration='#include "w16.h"\n#include <assert.h>\n#define MAXRSRC 8\nstatic struct {u8 used;u32 off;u16 len,seg;} rsrc[MAXRSRC];\n'
-    integration+='\n'.join(func(n) for n in ('k_DirectResAlloc','rsrc_by_seg','resource_view','k_GlobalLock','k_GlobalUnlock','k_GlobalSize','k_FreeResource'))
+    integration='#include "w16.h"\n#include <assert.h>\n#include <stdlib.h>\n'
+    integration+=source[source.index('struct resource_ref {'):source.index('/* FindResource(hInstance')]
+    integration+='\n'.join(func(n) for n in ('k_DirectResAlloc','resource_view','k_GlobalLock','k_GlobalUnlock','k_GlobalSize','k_FreeResource'))
     integration+="""
 void test_resource(u16 stack) {
  u16 seg; u32 ptr;
- assert(!seg_alloc(2,&seg));rsrc[0].used=1;rsrc[0].seg=seg;rsrc[0].len=21;
+ assert(!seg_alloc(2,&seg));rsrc=calloc(1,sizeof(*rsrc));assert(rsrc);rsrc->seg=seg;rsrc->len=21;rsrc->refs=2;
  wr16(stack,0,seg);assert(k_GlobalLock(stack,0)==((u32)seg<<16));
  assert(k_GlobalSize(stack,0)==32);assert(!k_GlobalUnlock(stack,0));
- assert(!global_pointer(seg,&ptr));assert(!k_FreeResource(stack,0));
- assert(!rsrc[0].used);
+ assert(!global_pointer(seg,&ptr));assert(k_FreeResource(stack,0));assert(k_GlobalLock(stack,0)==((u32)seg<<16));assert(!k_FreeResource(stack,0));
+ assert(!rsrc);
 }
 """
     source=(root/'src/user.c').read_text()

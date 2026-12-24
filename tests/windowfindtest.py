@@ -38,7 +38,7 @@ static void GrSetFocus(int w){focused=w;}
 static int blocked(struct wnd*w){(void)w;return modal;}
 static int mdi_activate(struct wnd*w,u16 h){(void)w;(void)h;assert(0);return 0;}
 '''
-code=pre+''.join(func(n) for n in ('win_get','find_class','window_name_matches','u_FindWindow','mdi_child','set_focus','u_BringWindowToTop'))
+code=pre+''.join(func(n) for n in ('win_get','find_class','window_name_matches','u_FindWindow','mdi_child','focus_notice','set_focus','u_BringWindowToTop'))
 code+='''int main(void){
  u16 st=0x1000,str=0x2000;struct wnd*w=&wins[0];
  classes[0].used=1;strcpy(classes[0].name,"Mine");

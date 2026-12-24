@@ -18,7 +18,6 @@ static int nvtab;
 static char modfile[64];                /* DOS-style module file name */
 
 #define CMDLINE_OFF 0x81
-static void lheap_init(struct ne_module *m);
 
 /* ---------------------------------------------------------------- task setup */
 int task_setup(struct ne_module *m, const char *path, int argc, char **argv)
@@ -64,7 +63,7 @@ int task_setup(struct ne_module *m, const char *path, int argc, char **argv)
     wr16(m->dgroup, 0x0A, m->seg[m->autodata - 1].minalloc);   /* pStackTop (lowest) */
     wr16(m->dgroup, 0x0C, m->init_sp);                 /* pStackMin */
     wr16(m->dgroup, 0x0E, m->init_sp);                 /* pStackBottom (highest) */
-    lheap_init(m);
+    local_heap_init(m);
     return W16_OK;
 }
 
@@ -368,10 +367,7 @@ u32 k_FreeProcInstance(u16 ss, u16 ap)
     return 0;
 }
 
-/* ---------------------------------------------------------------- local heap */
-/* First-fit blocks in DGROUP between the stack and the end of the segment (the NE heap size).
- * Each block starts with a WORD holding its size in bytes (even, header included) | 1 when in use;
- * a handle is the address of the data, so LMEM_MOVEABLE blocks simply never move. */
+/* Loaded instances and ordinary same-task callback ownership. */
 /* A DLL runs on the task stack but has its own DS and local heap. */
 /* Loaded modules identify their instances by their DGROUP selector. */
 struct ne_module *task_instance_module(u16 ds)
@@ -410,271 +406,52 @@ u16 task_callback_instance(u16 seg,u16 off)
         inst=code_instance(w16_mod->dependencies[i],seg,off);
     return inst;
 }
-static struct ne_module *local_caller(u16 ss,u16 ap)
-{
-    return ap>=8 ? task_instance_module(rd16(ss,ap-8)) : 0;
-}
-
-static void lheap_init(struct ne_module *m)
-{
-    u16 lh_start=m->heap_start, lh_end=m->dgroup_size & ~1u;
-    if ((u32)lh_end < (u32)lh_start + 4) {
-        m->local_start = m->local_end = 0;
-        return;
-    }
-    m->local_start=lh_start; m->local_end=lh_end;
-    wr16(m->dgroup, lh_start, lh_end - lh_start);
-}
-
-/* the header of the block in use whose data starts at h, or 0; with h 0, the totals of blocks in use */
-static u16 lh_walk(struct ne_module *m,u16 h, u16 *used, u16 *blocks)
-{
-    u16 lh_start=m?m->local_start:0, lh_end=m?m->local_end:0;
-    u16 p=lh_start,dg=m?m->dgroup:0;
-    if (used) *used = 0;
-    if (blocks) *blocks = 0;
-    while (lh_start && p + 2 <= lh_end) {
-        u16 hd = rd16(dg, p), sz = hd & ~1u;
-        if (sz < 2 || (u32)p + sz > lh_end) {
-            wlog("w16: local heap damaged at DGROUP:%04x (header %04x)\n", p, hd);
-            return 0;
-        }
-        if (h && p + 2 == h)
-            return (hd & 1) ? p : 0;
-        if ((hd & 1) && used) {
-            *used += sz;
-            (*blocks)++;
-        }
-        p += sz;
-    }
-    return 0;
-}
-
-void lheap_census(u16 *used, u16 *blocks, u16 *size)
-{
-    lh_walk(w16_mod,0, used, blocks);
-    *size = w16_mod->local_end - w16_mod->local_start;
-}
-
-/* GetHeapSpaces(hModule): LOWORD free local payload bytes, HIWORD heap
- * extent. Query the selected loaded task/DLL arena, never the loader heap
- * or an invented system-provider heap. Damaged/uninitialized arenas fail. */
-u32 k_GetHeapSpaces(u16 ss,u16 ap)
-{
- struct ne_module *m;u16 p,end,freebytes=0;
- if(ap>0xfffeu||!(m=task_instance_module(AW(0)))||!m->loaded)return 0;
- p=m->local_start;end=m->local_end;
- if(!p||p>=end||end>m->dgroup_size)return 0;
- while(p<end){
-  u16 hd,sz;
-  if((u32)p+2>end)return 0;
-  hd=rd16(m->dgroup,p);sz=hd&~1u;
-  if(sz<2||(u32)p+sz>end)return 0;
-  if(!(hd&1))freebytes+=sz-2;
-  p+=sz;
- }
- return ((u32)(end-m->local_start)<<16)|freebytes;
-}
-
-/* LocalInit(hInstance,start,end). The zero-start DLL startup form passes
- * its NE heap byte count; it must agree with the reserved tail of DGROUP. */
-u32 k_LocalInit(u16 ss,u16 ap)
-{
-    u16 end=AW(0),start=AW(2),ds=AW(4);
-    struct ne_module *m;
-    if(!ds) { if(ap<8) return 0; ds=rd16(ss,ap-8); }
-    m=task_instance_module(ds);
-    if(!m) return 0;
-    if(!start) {
-        if(end!=m->heap) return 0;
-        start=m->heap_start; end=m->dgroup_size & ~1u;
-    }
-    if((start&1) || (end&1) || start<m->heap_start ||
-       (u32)start+4>end || end>m->dgroup_size) return 0;
-    m->local_start=start; m->local_end=end;
-    wr16(ds,start,end-start);
-    return 1;
-}
-
-u16 local_alloc_for(struct ne_module *m,u16 bytes,u16 flags)
-{
-    u16 dg,lh_start,lh_end,p,need;
-    if(!m) return 0;
-    dg=m->dgroup; p=lh_start=m->local_start; lh_end=m->local_end;
-    if (bytes > 0xFFF0u)
-        return 0;
-    need = (u16)((bytes + 3u) & ~1u);
-    if (need < 4)
-        need = 4;
-    while (lh_start && p + 2 <= lh_end) {
-        u16 hd = rd16(dg, p), sz = hd & ~1u;
-        if (sz < 2 || (u32)p + sz > lh_end)
-            break;
-        if (!(hd & 1)) {
-            while ((u32)p + sz + 2 <= lh_end) {         /* merge the free blocks that follow */
-                u16 nx = rd16(dg, p + sz);
-                if ((nx & 1) || (nx & ~1u) < 2 || (u32)p + sz + (nx & ~1u) > lh_end)
-                    break;
-                sz += nx & ~1u;
-            }
-            wr16(dg, p, sz);
-            if (sz >= need) {
-                if (sz - need >= 4) {
-                    wr16(dg, p + need, sz - need);
-                    sz = need;
-                }
-                wr16(dg, p, sz | 1);
-                if (flags & 0x40)                       /* LMEM_ZEROINIT */
-                    fzero(dg, p + 2, sz - 2);
-                return p + 2;
-            }
-        }
-        p += sz;
-    }
-    wlog("w16: LocalAlloc(%04x, %u): the %u-byte local heap has no room\n", flags, bytes, lh_end - lh_start);
-    return 0;
-}
-
-/* LocalAlloc(wFlags, wBytes) */
-u32 k_LocalAlloc(u16 ss, u16 ap)
-{ return local_alloc_for(local_caller(ss,ap),AW(0),AW(2)); }
-
-/* LocalReAlloc(hMem,bytes,flags). Local handles are fixed offsets here.
- * Grow only into adjacent free storage: neither a retained pointer nor a DLL's
- * DS can be invalidated. Failure leaves both the block and free list intact. */
-u16 local_resize_for(struct ne_module *m,u16 h,u16 bytes,u16 flags)
-{
-    u16 b,old,size,need,next,rest;
-    if(!m || !bytes || bytes>0xfff0u || (flags&~0x0042u)) return 0;
-    b=lh_walk(m,h,0,0);
-    if(!b) return 0;
-    old=rd16(m->dgroup,b)&~1u;
-    need=(bytes+3u)&~1u;
-    if(need<4) need=4;
-    size=old;
-    while(size<need && (u32)b+size+2<=m->local_end) {
-        next=rd16(m->dgroup,b+size);
-        if((next&1) || (next&~1u)<2 || (u32)b+size+(next&~1u)>m->local_end)
-            return 0;
-        size+=next&~1u;
-    }
-    if(size<need) return 0;
-    rest=size-need;
-    if(rest>=4) {
-        wr16(m->dgroup,b+need,rest);
-        size=need;
-    }
-    wr16(m->dgroup,b,size|1);
-    if((flags&0x40) && size>old) fzero(m->dgroup,b+old,size-old);
-    return h;
-}
-
-u32 k_LocalReAlloc(u16 ss, u16 ap)
-{ return local_resize_for(local_caller(ss,ap),AW(4),AW(2),AW(0)); }
-
-u16 local_free_for(struct ne_module *m,u16 h)
-{
-    u16 b=lh_walk(m,h,0,0);
-    if(!b)return h;
-    wr16(m->dgroup,b,rd16(m->dgroup,b)&~1u);
-    return 0;
-}
-
-/* LocalFree(hMem): 0 on success, the handle on failure */
-u32 k_LocalFree(u16 ss, u16 ap)
-{
-    u16 h=AW(0), result=local_free_for(local_caller(ss,ap),h);
-    if(result)wlog("w16: LocalFree(%04x): not a local heap block in use\n",h);
-    return result;
-}
-
-u32 k_LocalLock(u16 ss, u16 ap)   { return lh_walk(local_caller(ss,ap),AW(0),0,0) ? AW(0) : 0; }
-u32 k_LocalUnlock(u16 ss, u16 ap) { (void)ss; (void)ap; return 0; }
-
-u16 local_size_for(struct ne_module *m,u16 h)
-{
-    u16 b=lh_walk(m,h,0,0);
-    return b?(rd16(m->dgroup,b)&~1u)-2:0;
-}
-u32 k_LocalSize(u16 ss, u16 ap)
-{ return local_size_for(local_caller(ss,ap),AW(0)); }
-
 /* ---------------------------------------------------------------- resources */
 /* FindResource returns an HRSRC naming a file range; LoadResource reads it into a segment of its own,
  * whose selector is the HGLOBAL, so GlobalLock/LockResource return seg:0. Programs may write to it. */
-#define MAXRSRC    8
-#define HRSRC_BASE 0x0700
-static struct { u8 used; u32 off; u16 len, seg; } rsrc[MAXRSRC];
-
-static int rsrc_by_seg(u16 seg)
+struct resource_ref { struct resource_ref *next; u16 info,len,seg,refs; };
+static struct resource_ref *rsrc;
+static struct resource_ref *rsrc_by_seg(u16 seg)
 {
-    int i;
-    for (i = 0; i < MAXRSRC; i++)
-        if (rsrc[i].used && rsrc[i].seg && rsrc[i].seg == seg)
-            return i;
-    return -1;
+    struct resource_ref *r;
+    if(seg)for(r=rsrc;r;r=r->next)if(r->seg==seg)return r;
+    return 0;
 }
 
 /* FindResource(hInstance, lpName, lpType) */
 u32 k_FindResource(u16 ss, u16 ap)
 {
-    char tname[34], name[34];
-    u16 tid, id, len;
-    u32 off;
-    int i;
-    res_name(AW(0), AW(2), tname, &tid);
-    res_name(AW(4), AW(6), name, &id);
-    if (ne_res_find_t(w16_mod, tid, tname[0] ? tname : 0, name[0] ? name : 0, id, &off, &len)) {
-        wlog("w16: FindResource: resource %s%s of type %s%s not found\n", name[0] ? name : "#",
-             name[0] ? "" : "(ordinal)", tname[0] ? tname : "#", tname[0] ? "" : "(number)");
-        return 0;
-    }
-    for (i = 0; i < MAXRSRC; i++)
-        if (rsrc[i].used && rsrc[i].off == off)
-            return HRSRC_BASE + 2 * i;
-    for (i = 0; i < MAXRSRC && rsrc[i].used; i++)
-        ;
-    if (i == MAXRSRC) {
-        wlog("w16: FindResource: resource table full (%d)\n", MAXRSRC);
-        return 0;
-    }
-    rsrc[i].used = 1;
-    rsrc[i].off = off;
-    rsrc[i].len = len;
-    rsrc[i].seg = 0;
-    vlog("w16: FindResource %s type %s -> %u bytes at file offset %lu\n", name[0] ? name : "#", tname[0] ? tname : "#",
-         len, (unsigned long)off);
-    return HRSRC_BASE + 2 * i;
+    char tname[34], name[34];u16 tid,id,len,info=0;u32 off;
+    if(ap>0xfff6u||!w16_mod)return 0;
+    if(AW(8)&&AW(8)!=w16_mod->dgroup)return 0;
+    res_name(AW(0),AW(2),tname,&tid);res_name(AW(4),AW(6),name,&id);
+    if(ne_res_find_info(w16_mod,tid,tname[0]?tname:0,name[0]?name:0,id,&off,&len,&info))return 0;
+    return info;
 }
 
-/* LoadResource(hInstance, hResInfo) */
+/* LoadResource(hInstance,hResInfo): only main task's table is supported. */
 u32 k_LoadResource(u16 ss, u16 ap)
 {
-    static u8 buf[128];
-    u16 h = AW(0), i = (u16)(h - HRSRC_BASE) >> 1, paras, pos, n;
-    if (h < HRSRC_BASE || (h & 1) || i >= MAXRSRC || !rsrc[i].used) {
-        wlog("w16: LoadResource(%04x): not a resource handle\n", h);
-        return 0;
+    struct resource_ref *r;u16 h,len,sel,paras,pos,n;u32 off;
+    u8 *buf=w16_scratch;
+    if(ap>0xfffcu||!w16_mod)return 0;
+    if(AW(2)&&AW(2)!=w16_mod->dgroup)return 0;
+    h=AW(0);
+    for(r=rsrc;r;r=r->next)if(r->info==h){
+        if(r->refs==0xffff)return 0;
+        ++r->refs;return r->seg;
     }
-    if (rsrc[i].seg)
-        return rsrc[i].seg;
-    paras = (u16)(((u32)rsrc[i].len + 15) >> 4);
-    if (seg_alloc(paras ? paras : 1, &rsrc[i].seg)) {
-        rsrc[i].seg = 0;
-        wlog("w16: LoadResource: no memory for %u bytes\n", rsrc[i].len);
-        return 0;
+    if(ne_res_range(w16_mod,h,&off,&len))return 0;
+    r=malloc(sizeof(*r));if(!r)return 0;
+    paras=(u16)(((u32)len+15u)>>4);
+    if(seg_alloc(paras?paras:1,&sel)){free(r);return 0;}
+    for(pos=0;pos<len;pos+=n){
+        n=len-pos>1024u?1024u:len-pos;
+        if(ne_read(w16_mod,off+pos,buf,n)){seg_free(sel);free(r);return 0;}
+        fcopy_out(sel,pos,buf,n);
     }
-    for (pos = 0; pos < rsrc[i].len; pos += n) {
-        n = rsrc[i].len - pos > sizeof(buf) ? sizeof(buf) : rsrc[i].len - pos;
-        if (ne_read(w16_mod, rsrc[i].off + pos, buf, n)) {
-            seg_free(rsrc[i].seg);
-            rsrc[i].seg = 0;
-            return 0;
-        }
-        fcopy_out(rsrc[i].seg, pos, buf, n);
-    }
-    vlog("w16: LoadResource -> segment %04x (%u bytes)\n", rsrc[i].seg, rsrc[i].len);
-    return rsrc[i].seg;
+    r->len=len;r->seg=sel;r->info=h;r->refs=1;r->next=rsrc;rsrc=r;
+    return sel;
 }
 
 /* DirectResAlloc(hInstance, type, size): an independently allocated movable
@@ -691,8 +468,8 @@ u32 k_DirectResAlloc(u16 ss,u16 ap)
  * The caller balances either kind with global_unlock (a no-op for resources). */
 int resource_view(u16 h,u16 *seg,u16 *len)
 {
-    int i=rsrc_by_seg(h);u32 size,ptr;
-    if(i>=0){*seg=h;*len=rsrc[i].len;return 1;}
+    struct resource_ref *r=rsrc_by_seg(h);u32 size,ptr;
+    if(r){*seg=h;*len=r->len;return 1;}
     size=global_size(h);
     if(!size || size>65520UL || !global_pointer(h,&ptr))return 0;
     *seg=(u16)(ptr>>16);*len=(u16)size;return 1;
@@ -704,7 +481,7 @@ u32 k_GlobalLock(u16 ss, u16 ap)
     u16 h = AW(0);
     u32 ptr;
     if(global_pointer(h,&ptr)) return ptr;
-    if (rsrc_by_seg(h) < 0) {
+    if (!rsrc_by_seg(h)) {
         wlog("w16: GlobalLock(%04x): only loaded resources are global memory here\n", h);
         return 0;
     }
@@ -714,32 +491,25 @@ u32 k_GlobalLock(u16 ss, u16 ap)
 u32 k_GlobalUnlock(u16 ss, u16 ap) { return global_unlock(AW(0)); }
 u32 k_GlobalSize(u16 ss,u16 ap)
 {
-    int i=rsrc_by_seg(AW(0));
-    return i>=0?((u32)rsrc[i].len+15)&~15UL:global_size(AW(0));
+    struct resource_ref *r=rsrc_by_seg(AW(0));
+    return r?((u32)r->len+15)&~15UL:global_size(AW(0));
 }
 
 /* FreeResource(hResData): 0 on success */
 u32 k_FreeResource(u16 ss, u16 ap)
 {
-    int i = rsrc_by_seg(AW(0));
-    if (i < 0)
-        return 1;
-    seg_free(rsrc[i].seg);
-    rsrc[i].used = 0;
-    rsrc[i].seg = 0;
-    return 0;
+    struct resource_ref **link=&rsrc,*r;u16 h=AW(0);
+    while((r=*link)!=0 && r->seg!=h)link=&r->next;
+    if(!r)return 1;
+    if(--r->refs)return 1;
+    *link=r->next;seg_free(r->seg);free(r);return 0;
 }
 
-void rsrc_census(u16 *n, u32 *bytes)
+void rsrc_census(u16 *n,u32 *bytes)
 {
-    int i;
-    *n = 0;
-    *bytes = 0;
-    for (i = 0; i < MAXRSRC; i++)
-        if (rsrc[i].used && rsrc[i].seg) {
-            (*n)++;
-            *bytes += ((u32)rsrc[i].len + 15) & ~15ul;
-        }
+    struct resource_ref *r;
+    *n=0;*bytes=0;
+    for(r=rsrc;r;r=r->next){++*n;*bytes+=((u32)r->len+15)&~15ul;}
 }
 
 /* resources the program never freed go with the task, as in Windows */
@@ -752,18 +522,12 @@ void kernel_shutdown(void)
             if (pm_thunks[i]) { seg_free(pm_thunks[i]); pm_thunks[i] = 0; }
     }
 #endif
-    int i, n = 0;
+    int n = 0;
     files_shutdown();
     clipboard_shutdown();
     global_shutdown();
-    for (i = 0; i < MAXRSRC; i++) {
-        if (rsrc[i].used && rsrc[i].seg) {
-            seg_free(rsrc[i].seg);
-            n++;
-        }
-        rsrc[i].used = 0;
-        rsrc[i].seg = 0;
-    }
+    local_heap_shutdown();
+    while(rsrc){struct resource_ref *r=rsrc;rsrc=r->next;seg_free(r->seg);free(r);++n;}
     if (n)
         vlog("w16: freed %d loaded resource(s) at exit\n", n);
 }
@@ -1031,6 +795,12 @@ void W16_CDECL w16_int21_dispatch(void)
         u16 error=files_unlink(rd16(ss,f+R_DS),rd16(ss,f+R_DX));
         wr16(ss,f+R_AX,error);
         if(error) fl|=1;
+        break;
+    }
+    case 0x56: {               /* rename a closed file within mapped C: */
+        u16 error=files_rename(rd16(ss,f+R_DS),rd16(ss,f+R_DX),rd16(ss,f+R_ES),rd16(ss,f+R_DI));
+        wr16(ss,f+R_AX,error);
+        if(error)fl|=1;
         break;
     }
     case 0x40:                  /* write: only stdout/stderr, forwarded to the log */

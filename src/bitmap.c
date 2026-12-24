@@ -43,7 +43,7 @@ static int bitmap_slot(void)
  return i<BITMAP_LIMIT?i:-1;
 }
 #endif
-struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;};
+struct memory_dc {u16 bitmap,pen,brush,font,palette,bkmode,textalign;struct text_justify justify;u8 used,stretchmode,rop2;i16 brushx,brushy,curx,cury,wx,wy,vx,vy;u32 textcolor,bkcolor;};
 static struct memory_dc memory[ND];
 #define MEMORY_SAVE_DEPTH 4
 #ifdef W16_LAZY_UI
@@ -54,6 +54,10 @@ static struct memory_dc memory_saved[ND][MEMORY_SAVE_DEPTH];
 static u8 memory_saved_count[ND];
 static int bi(u16 h){u16 n=(h-BBASE)/2;return h>=BBASE&&!(h&1)&&n<BITMAP_LIMIT&&BITMAP_PRESENT(n)&&BITMAP(n).used?n:-1;}
 static int di(u16 h){u16 n=(h-DBASE)/2;return h>=DBASE&&!(h&1)&&n<ND&&memory[n].used?n:-1;}
+struct text_justify *bitmap_justification(u16 h)
+{int m=di(h);return m<0?0:&memory[m].justify;}
+u32 bitmap_current_position(u16 h)
+{int m=di(h);return m<0?0:(u16)memory[m].curx|((u32)(u16)memory[m].cury<<16);}
 static int bitmap_referenced(u16 h,int exclude)
 {
  int i,j;
@@ -434,12 +438,40 @@ static int read_bitmap(void *ctx,u32 off,void *dst,u16 n){struct resource*r=ctx;
 static void put_rle4_pixel(void *out,u16 x,u16 y,u8 index)
 { bitmap_put(out,x,y,index); }
 #endif
+/* Legacy OEM scroll arrows. Draw an independent monochrome pictogram at
+ * the dimensions used by the corresponding display family; do not borrow
+ * proprietary bitmap payloads. Each successful load owns a genuine DDB. */
+static u16 old_arrow_bitmap(u16 id)
+{
+ GR_SCREEN_INFO si;u16 w,h,x,y,tip,base,tail,half,shaft;int i;
+ if(id!=32762u&&id!=32763u)return 0;
+ memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
+ if(si.cols<=0||si.rows<=0)return 0;
+ if(si.rows>=400){w=15;h=15;}
+ else if(si.rows>=300){w=20;h=13;}
+ else {w=23;h=9;}
+ i=allocate_bitmap(w,h,1);if(i<0)return 0;
+ tip=w/5;base=(3*w)/5;tail=w-1-tip;half=h/3;shaft=h>=13?1:0;
+ for(y=0;y<h;y++){
+  u16 dy=y>h/2?y-h/2:h/2-y;
+  u16 start=tip+(dy*(base-tip)+half-1)/half;
+  for(x=0;x<w;x++){
+   u16 nx=id==32762u?x:w-1-x;
+   int ink=(dy<=half&&nx>=start&&nx<=base)||
+           (dy<=shaft&&nx>=base&&nx<=tail);
+   bitmap_put(&BITMAP(i),x,y,!ink);
+  }
+ }
+ BITMAP(i).used=1;return BBASE+2*i;
+}
 u32 u_LoadBitmap(u16 ss,u16 ap)
 {
  struct resource r;struct dib_info d;char name[34];u16 id,x,y,n,j,bpp;u8 pixels[32];int i;
 #if W16_RM_RLE4
  int rle=0;
 #endif
+ if(ap>0xfffau)return 0;
+ if(!AW(4))return AW(2)?0:old_arrow_bitmap(AW(0));
  r.module=task_instance_module(AW(4));if(!r.module)return 0;
  res_name(AW(0),AW(2),name,&id);
  if(ne_res_find(r.module,2,name[0]?name:0,id,&r.off,&r.len))return 0;
@@ -826,6 +858,25 @@ u32 g_SetBitmapDimension(u16 ss,u16 ap)
  int i=bi(AW(4));u32 old;if(i<0)return 0;
  old=(u32)BITMAP(i).dimx|((u32)BITMAP(i).dimy<<16);
  BITMAP(i).dimx=AW(2);BITMAP(i).dimy=AW(0);return old;
+}
+
+u16 bitmap_create(u16,u16,u16,u16,u16,u16);
+/* Win16 BITMAP descriptor: bounded 14 bytes and owned packed DDB pixels. */
+u32 g_CreateBitmapIndirect(u16 ss,u16 ap)
+{
+    u16 off=AW(0),seg=AW(2),w,h,stride,bs,bo;u8 planes,bpp;
+    if(ap>0xfffcu||(!seg&&!off)||(u32)off+14>65536UL||((u32)seg<<4)+off+14>0x100000UL)return 0;
+    if(rd16(seg,off))return 0;
+    w=rd16(seg,off+2);h=rd16(seg,off+4);stride=rd16(seg,off+6);
+    planes=rd8(seg,off+8);bpp=rd8(seg,off+9);bo=rd16(seg,off+10);bs=rd16(seg,off+12);
+    if((i16)w<=0||(i16)h<=0||planes!=1||(bpp!=1&&bpp!=4))return 0;
+    if((bo||bs)&&stride!=((u32)w*bpp+15)/16*2)return 0;
+    return bitmap_create(w,h,planes,bpp,bs,bo);
+}
+u32 g_GetBitmapDimension(u16 ss,u16 ap)
+{
+    int i=bi(AW(0));if(i<0)return 0;
+    return (u32)BITMAP(i).dimx|((u32)BITMAP(i).dimy<<16);
 }
 
 /* DDB byte order is top-down, WORD-aligned packed rows, matching GetObject.
@@ -1299,7 +1350,7 @@ u16 bitmap_textmode(u16 h,u16 value,int align)
 }
 int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
 {
- struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,width=0,cw;
+ struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,cw;long width=0,cell;struct text_justify j;
  u16 a;u8 fg,bg,c;long px,py,drawx,tx,ty;static int checked,compatible;
  if(m<0||(bb=bi(memory[m].bitmap))<0||n<0||n>128||(u32)off+n>65536UL)return 0;
  if(!checked){
@@ -1311,8 +1362,10 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
   checked=1;
  }
  if(!compatible)return 0;
- d=&memory[m];b=&BITMAP(bb);a=d->textalign;
- for(k=0;k<n;k++){c=rd8(seg,off+k);width+=rasterfont_width(c);}
+ d=&memory[m];b=&BITMAP(bb);a=d->textalign;j=d->justify;
+ for(k=0;k<n;k++){c=rd8(seg,off+k);cell=rasterfont_width(c);if(c==32)cell+=justify_step(&j);width+=cell;}
+ if(width<0||width>32767L)return 0;
+ j=d->justify;
  if(a&1){x=d->curx;y=d->cury;}
  tx=x;ty=y;
  if((a&6)==6)tx-=width/2;else if(a&2)tx-=width;
@@ -1323,7 +1376,16 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
  if(n&&!bitmap_writable(b))return 0;
  fg=bitmap_nearest(b,d->textcolor);bg=bitmap_nearest(b,d->bkcolor);drawx=x;
  for(k=0;k<n;k++){
-  c=rd8(seg,off+k);if(c<32)c=32;cw=rasterfont_width(c);
+  c=rd8(seg,off+k);
+  if(c==32&&j.count){
+    cell=(long)rasterfont_width(c)+justify_step(&j);
+    if(cell>0&&d->bkmode==2&&drawx<b->w&&drawx+cell>0){
+      int l=drawx<0?0:(int)drawx,r=drawx+cell>b->w?b->w:(int)(drawx+cell);
+      for(row=0;row<13;row++)bitmap_solid_span(b,l,r,y+row,bg);
+    }
+    drawx+=cell;continue;
+  }
+  if(c<32)c=32;cw=rasterfont_width(c);
   for(row=0;row<13;row++){
    u16 bits=rasterfont_row(c,row);py=(long)y+row;
    if(py<0||py>=b->h)continue;
@@ -1334,6 +1396,7 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
   }
   drawx+=cw;
  }
+ d->justify=j;
  if(a&1)d->curx=(i16)((a&2)?(long)d->curx-width:(long)d->curx+width);
  return 1;
 }

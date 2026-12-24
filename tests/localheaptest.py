@@ -5,7 +5,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 s=(root/'src/kernel.c').read_text()
 # task_callback_instance is in the same block and shares the actual thunk table.
 thunks=s[s.index('#define NTHUNK '):s.index('static u8 thunk_used[NTHUNK];')+len('static u8 thunk_used[NTHUNK];')]
-s=thunks+'\n'+s[s.index('/* ---------------------------------------------------------------- local heap */'):s.index('/* ---------------------------------------------------------------- resources */')]
+s=thunks+'\n'+s[s.index('/* Loaded instances and ordinary same-task callback ownership. */'):s.index('/* ---------------------------------------------------------------- resources */')]+'\n'+(root/'src/localheap.c').read_text()
 test=r'''
 #include <assert.h>
 #include <stdio.h>
@@ -19,7 +19,7 @@ int main(void)
     app.heap_start=128; app.dgroup_size=512; app.heap=384;app.loaded=1;
     dll.heap_start=224; dll.dgroup_size=1248; dll.heap=1024;dll.loaded=1;
     app.dependencies[0]=&dll;app.nmod=1;w16_mod=&app;
-    lheap_init(&app);
+    local_heap_init(&app);
     wr16(ss,32,app.dgroup);assert(k_GetHeapSpaces(ss,32)==0x0180017eUL);
     app.loaded=0;assert(!k_GetHeapSpaces(ss,32));app.loaded=1;
     wr16(ss,32,0xffff);assert(!k_GetHeapSpaces(ss,32)&&!k_GetHeapSpaces(ss,0xffff));
@@ -51,7 +51,7 @@ int main(void)
     dll.dgroup_size=1280;wr16(ss,32,1024);wr16(ss,34,0);wr16(ss,36,0);
     assert(k_LocalInit(ss,32));assert(dll.local_start==224&&dll.local_end==1280);
     /* Resize only the DLL heap, preserve handles and failure atomicity. */
-    lheap_init(&dll);wr16(ss,24,dll.dgroup);
+    local_heap_init(&dll);wr16(ss,24,dll.dgroup);
     wr16(ss,32,20);wr16(ss,34,0x40);h1=k_LocalAlloc(ss,32);
     for(i=0;i<20;i++)wr8(dll.dgroup,h1+i,0xa5);
     wr16(ss,32,0x40);wr16(ss,34,40);wr16(ss,36,h1);
@@ -73,6 +73,35 @@ int main(void)
     wr16(ss,32,0x80);wr16(ss,34,40);assert(!k_LocalReAlloc(ss,32));
     wr16(ss,32,0x40);wr16(ss,36,h1+2);assert(!k_LocalReAlloc(ss,32));
     wr16(ss,36,h1);wr16(ss,24,app.dgroup);assert(!k_LocalReAlloc(ss,32));
+    /* Own zero-sized movable handles must be distinct stable cells. */
+    local_heap_init(&dll);wr16(ss,24,dll.dgroup);
+    h1=local_alloc_for(&dll,0,2);assert(h1&&!rd16(dll.dgroup,h1));
+    wr16(ss,32,h1);assert(!k_LocalSize(ss,32)&&!k_LocalLock(ss,32));
+    assert(local_resize_for(&dll,h1,0,2)==h1&&local_size_for(&dll,h1)==6);
+    h3=local_data_for(&dll,h1);assert(h3&&h3!=h1&&rd16(dll.dgroup,h1)==h3);
+    assert(local_resize_for(&dll,h1,108,0x42)==h1&&!local_free_for(&dll,h1));
+    local_heap_init(&dll);
+    h1=local_alloc_for(&dll,20,0x42);h3=local_data_for(&dll,h1);h2=local_alloc_for(&dll,40,0);
+    assert(h1&&h3&&h3!=h1&&h2&&rd16(dll.dgroup,h1)==h3);
+    for(i=0;i<20;i++)wr8(dll.dgroup,h3+i,(u8)(i^0x5a));
+    wr16(ss,32,h1);assert(k_LocalLock(ss,32)==h3&&k_LocalLock(ss,32)==h3);
+    assert(!local_resize_for(&dll,h1,0,2)&&rd16(dll.dgroup,h1)==h3);for(i=0;i<20;i++)assert(rd8(dll.dgroup,h3+i)==(u8)(i^0x5a));
+    assert(!local_resize_for(&dll,h1,108,0x42));
+    assert(rd16(dll.dgroup,h1)==h3&&k_LocalUnlock(ss,32)&&!k_LocalUnlock(ss,32));
+    assert(local_resize_for(&dll,h1,108,0x42)==h1);
+    {u16 moved=local_data_for(&dll,h1);assert(moved&&moved!=h3&&rd16(dll.dgroup,h1)==moved);
+      for(i=0;i<20;i++)assert(rd8(dll.dgroup,moved+i)==(u8)(i^0x5a));
+      for(i=20;i<108;i++)assert(!rd8(dll.dgroup,moved+i));
+      assert(!local_resize_for(&dll,h1,3000,0x42)&&rd16(dll.dgroup,h1)==moved);
+      assert(!local_data_for(&dll,moved)&&!local_size_for(&dll,moved));
+      assert(local_free_for(&dll,moved)==moved);
+      wr16(ss,24,app.dgroup);assert(!k_LocalSize(ss,32));wr16(ss,24,dll.dgroup);
+      assert(k_LocalLock(ss,32)==moved);assert(!k_LocalUnlock(ss,32));
+      assert(local_resize_for(&dll,h1,0,2)==h1&&!rd16(dll.dgroup,h1)&&!local_size_for(&dll,h1)&&!k_LocalLock(ss,32));
+      assert(!local_size_for(&dll,moved));assert(local_resize_for(&dll,h1,24,0x42)==h1&&local_data_for(&dll,h1));for(i=0;i<24;i++)assert(!rd8(dll.dgroup,local_data_for(&dll,h1)+i));}
+    assert(!local_free_for(&dll,h1)&&!local_free_for(&dll,h2));
+    wr16(ss,32,0);assert(k_LocalCompact(ss,32)==(u32)(dll.local_end-dll.local_start-2));
+    local_heap_shutdown();assert(!moves);
     seg_free(ss);seg_free(app.dgroup);seg_free(dll.dgroup);
     puts("Task and DLL local heap ownership, initialization, bounds and reuse passed");
     return 0;

@@ -5,7 +5,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 api=(root/'src/api.c').read_text()
 # Storage annotation does not change API names or the binding contract.
 api=re.sub(r'W16_RO_STRING\(("[^"]*")\)', r'\1', api)
-for ordinal,name,size in [(163,'CreateCaret',8),(164,'DestroyCaret',0),(165,'SetCaretPos',4),(166,'HideCaret',2),(167,'ShowCaret',2)]:
+for ordinal,name,size in [(163,'CreateCaret',8),(164,'DestroyCaret',0),(165,'SetCaretPos',4),(166,'HideCaret',2),(167,'ShowCaret',2),(168,'SetCaretBlinkTime',2),(169,'GetCaretBlinkTime',0)]:
  assert '{ U, %d, "%s", %d, 0, H(u_%s) }'%(ordinal,name,size,name) in api
 source=(root/'src/caret.c').read_text().replace('#include "wapi.h"','')
 code=r'''
@@ -43,6 +43,7 @@ int main(void){
  args[0]=3;args[1]=5;u_SetCaretPos(0,0);assert(!pixels[0][0]&&pixels[3][5]);
  args[0]=0;u_HideCaret(0,0);u_HideCaret(0,0);blank();u_ShowCaret(0,0);blank();u_ShowCaret(0,0);assert(pixels[3][5]);
  caret_paint(256,1);caret_paint(256,1);blank();caret_paint(256,0);blank();caret_paint(256,0);assert(pixels[3][5]);
+ args[0]=37;u_SetCaretBlinkTime(0,0);assert(u_GetCaretBlinkTime(0,0)==37);assert(caret_wait(clockms+36)==1);assert(caret_wait(clockms+37)==37);args[0]=500;u_SetCaretBlinkTime(0,0);
  caret_destroy(257);assert(gc_live==1);caret_destroy(256);blank();assert(!gc_live);
  args[0]=4;args[1]=2;args[2]=1;args[3]=256;assert(u_CreateCaret(0,0));args[0]=0;u_ShowCaret(0,0);assert(pixels[0][1]&&!pixels[0][0]);u_DestroyCaret(0,0);blank();
  args[0]=4;args[1]=2;args[2]=123;args[3]=256;assert(!u_CreateCaret(0,0));assert(!gc_live);

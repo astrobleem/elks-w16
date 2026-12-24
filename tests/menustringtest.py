@@ -22,6 +22,10 @@ pre=r"""
 """
 pre+=re.search(r'struct menu \{.*?\n\};',source,re.S)[0]
 pre+=r"""
+struct wnd {u16 hwnd,hmenu;};
+static struct wnd win={0x100,HMENU_BASE};
+static struct wnd *win_get(u16 h){return h==win.hwnd?&win:0;}
+static void redraw_bar(struct wnd *w){assert(w==&win);}
 static struct menu *mdi_sync(struct menu *m){return m;}
 static void measure(struct menu *m,int x){(void)m;(void)x;}
 static void menu_changed(struct menu *m){(void)m;}
@@ -39,13 +43,17 @@ wr16(0x1000,0,flags);wr16(0x1000,2,count);wr16(0x1000,4,200);wr16(0x1000,6,0x100
 }
 int main(void){
 static struct menu m;static struct menu_item items[3];static i16 metrics[3];
-menus[0]=&m;m.used=1;m.t.n=3;m.t.it=items;m.x0=metrics;
+menus[0]=&m;m.used=1;m.hwnd=win.hwnd;m.t.n=3;m.t.it=items;m.x0=metrics;
 m.t.it[0].parent=255;m.t.it[0].flags=MF_POPUP;strcpy(m.t.it[0].text,"&File");
 m.t.it[1].parent=0;m.t.it[1].id=301;strcpy(m.t.it[1].text,"&Open\tCtrl+O");
 m.t.it[2].parent=0;m.t.it[2].flags=MF_SEPARATOR;
 args(HMENU_BASE,301,28,0);assert(u_GetMenuString(0x1000,0)==strlen(m.t.it[1].text));
 assert(!strcmp((char*)ram+200,m.t.it[1].text));
 args(HMENU_BASE,0,28,MF_BYPOSITION);assert(u_GetMenuString(0x1000,0)==5);
+wr16(0x1000,0,MF_BYPOSITION|MF_HILITE);wr16(0x1000,2,0);wr16(0x1000,4,HMENU_BASE);wr16(0x1000,6,win.hwnd);
+assert(u_HiliteMenuItem(0x1000,0)&&m.t.it[0].flags&MF_HILITE);
+wr16(0x1000,0,MF_BYPOSITION);assert(u_HiliteMenuItem(0x1000,0)&&!(m.t.it[0].flags&MF_HILITE));
+wr16(0x1000,0,MF_HILITE);wr16(0x1000,2,301);assert(!u_HiliteMenuItem(0x1000,0));
 args(HMENU_BASE+2,0,3,MF_BYPOSITION);assert(u_GetMenuString(0x1000,0)==2&&!strcmp((char*)ram+200,"&O"));
 args(HMENU_BASE,999,28,0);assert(!u_GetMenuString(0x1000,0)&&!ram[200]);
 args(HMENU_BASE+1,301,28,0);assert(!u_GetMenuString(0x1000,0)&&!ram[200]);
@@ -95,6 +103,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','append_menu','u_AppendMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['menu_of','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','append_menu','u_AppendMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

@@ -32,7 +32,7 @@ static u32 win_send(struct wnd*w,u16 m,u16 p,u32 l){assert(w==wins);assert(m==WM
 code=pre+''.join(func(n) for n in ('win_get','find_ctl','control_message','u_GetDlgItemText','u_SendDlgItemMessage'))
 code+='''int main(void){struct wnd*w=&wins[1];unsigned i;
  wins[0].used=1;wins[0].hwnd=HWND_BASE;
- w->used=1;w->ctl=CTL_EDIT;w->hwnd=HWND_BASE+4;w->parent=HWND_BASE;w->id=106;w->edit_limit=99;w->visible=1;
+ w->used=1;w->ctl=CTL_EDIT;w->hwnd=HWND_BASE+4;w->parent=HWND_BASE;w->id=106;w->edit_limit=99;w->visible=1;w->w=w->cw=120;w->h=w->ch=16;
  strcpy((char*)host_ptr(0x2000,0,20),"C:\\\\OLD.BMP");
  assert(control_message(w,0xc,0,0x20000000UL)==1);
  assert(control_message(w,0xe,0,0)==10);
@@ -63,6 +63,20 @@ code+='''int main(void){struct wnd*w=&wins[1];unsigned i;
  for(i=0;i<200;i++)control_message(w,WM_CHAR,'B',0);
  assert(strlen(w->title)==99);control_message(w,0x401,0,0xffff0000UL);control_message(w,WM_CHAR,'X',0);
  assert(!strcmp(w->title,"X"));assert(paints>0);
+ {unsigned p=paints;w->style=0x80;w->edit_left=5;
+  strcpy((char*)host_ptr(0x2000,0,20),"long text");
+  assert(control_message(w,0xc,0,0x20000000UL)==1&&!w->edit_left&&paints==p+1);
+  w->edit_left=3;control_message(w,0x401,0,0x00030001UL);
+  assert(w->edit_anchor==1&&w->edit_cursor==3&&paints==p+2&&!strcmp(w->title,"long text"));}
+
+ {unsigned p=paints;w->visible=0;w->w=w->h=w->cw=w->ch=0;
+  control_message(w,0x415,80,0);assert(w->edit_limit==80);
+  strcpy((char*)host_ptr(0x2000,0,20),"hidden");
+  assert(control_message(w,0xc,0,0x20000000UL)==1);
+  control_message(w,WM_KEYDOWN,0x23,0);control_message(w,WM_CHAR,'!',0);
+  assert(control_message(w,0xe,0,0)==7&&!strcmp(w->title,"hidden!")&&paints==p);
+  assert(control_message(w,0xd,8,0x20000020UL)==7&&!strcmp((char*)host_ptr(0x2000,32,8),"hidden!"));}
+
  puts("Win16 filename edit selection, input, bounds and API ABI checks passed");return 0;}
 '''
 with tempfile.TemporaryDirectory() as td:

@@ -5,6 +5,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import shutil
 
 root = pathlib.Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as temp:
@@ -38,14 +39,21 @@ else:
               lib / "nano-x", bindir / "nano-x"):
         executable(f, mock)
     (lib / "pinball.exe").touch()
-    launcher = (root / "packaging/ept/w16").read_text()
-    launcher = (launcher.replace("/lib/w16", str(lib))
-                .replace("/tmp/nxsock", str(socket))
-                .replace("/bin/nano-x", str(bindir / "nano-x")))
-    executable(bindir / "w16", launcher)
-    pinball = (root / "packaging/ept/pinball").read_text()
-    pinball = pinball.replace("/bin/w16", str(bindir/"w16")).replace("/lib/w16", str(lib))
-    executable(bindir / "pinball", pinball)
+    detector = base / "detector.c"
+    detector.write_text(r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static int mode(const char *s){const char *v=getenv("DETECTED_MODE");return v&&!strcmp(v,s);}
+int protected_mode(void){FILE *f=fopen(getenv("PROBE_LOG"),"a");if(f){fputs("probe\n",f);fclose(f);}return mode("PROTECTED");}
+int tandy_bios(void){return mode("TANDY");}
+int w16_video(void){return mode("VGA")?2:mode("EGA")?1:mode("CGA")?0:-1;}
+""")
+    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2",
+                    f'-DW16_ROOT="{lib}"', f'-DW16_SOCKET="{socket}"',
+                    f'-DW16_HWVGA="{bindir / "nano-x"}"',
+                    str(root/"packaging/ept/w16sel.c"), str(detector), "-o", str(bindir/"w16")],check=True)
+    shutil.copy2(bindir/"w16",bindir/"pinball")
 
     def run(args=(), mode=None, detected="VGA", server=None, ega=None,
             persist=None, active=False, cmd="w16"):
@@ -98,6 +106,12 @@ else:
     for mode in ("TANDY", "PCJR", "invalid"):
         p, probed = run(mode=mode)
         assert p.returncode != 0 and not probed and not p.stdout, (mode, p)
+    executable(lib/"nx-tandy",mock)
+    successful(run(detected="TANDY"),True,entry="w16run",args=[],mode="TANDY",server=str(lib/"nx-tandy"),ega=None,persist="0")
+    successful(run(mode="TANDY",cmd="pinball",args=["arg with spaces","a;b"]),False,entry="w16",args=[str(lib/"pinball.exe"),"arg with spaces","a;b"],mode="TANDY",server=str(lib/"nx-tandy"),ega=None,persist="0")
+    successful(run(mode="TANDY",active=True,server=base/"missing",ega="1",persist="1"),False,entry="w16run",args=[],mode="TANDY",server=str(base/"missing"),ega="1",persist="1")
+    p, probed = run(detected="PROTECTED")
+    assert p.returncode != 0 and probed and not p.stdout,p
     p, probed = run(detected="unknown")
     assert p.returncode != 0 and probed and not p.stdout, p
     p, probed = run(server=base/"missing")
@@ -110,4 +124,4 @@ else:
     p, probed = run()
     assert p.returncode != 0 and not probed and "runtime" in p.stderr
 
-print("W16 launcher: 18 display-selection, existing-session, direct launch and refusal checks passed")
+print("W16 launcher: 22 display-selection, existing-session, direct launch and refusal checks passed")

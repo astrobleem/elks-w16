@@ -219,6 +219,8 @@ int  ne_read(struct ne_module *m, u32 off, void *buf, u16 n);
 int  ne_res_find(struct ne_module *m, u16 type, const char *name, u16 id, u32 *off, u16 *len);
 int  ne_load_string(struct ne_module *m, u16 id, char *out, u16 max);   /* STRINGTABLE; -1 if absent */
 int  ne_res_find_t(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len);
+int ne_res_find_info(struct ne_module *,u16,const char *,const char *,u16,u32 *,u16 *,u16 *);
+int ne_res_range(struct ne_module *,u16,u32 *,u16 *);
 
 /* dialog templates (Windows 3.x DLGTEMPLATE) */
 #if W16_RM_LARGE_WINDOWS
@@ -253,7 +255,8 @@ struct dlg_tmpl *dlg_parse(const u8 *d, u16 len);  /* caller owns result; null o
 #define MF_DISABLED   0x0002
 #define MF_CHECKED    0x0008
 #define MF_POPUP      0x0010
-#define MF_END        0x0080
+#define MF_END        0x0080  /* serialized resource end only */
+#define MF_HILITE     0x0080  /* live menu item state */
 #define MF_BYPOSITION 0x0400
 #define MF_SEPARATOR  0x0800
 #define MENU_MAXITEMS 128
@@ -321,6 +324,10 @@ u32 enum_palette_objects(u16 kind,u16 proc_off,u16 proc_seg,u32 data,
 #endif
 u32 enum_system_font(u16,u16,u16,u16,u32,u16,u16,u16,u16);
 extern struct ne_module *w16_mod, *w16_aux;
+void local_heap_init(struct ne_module *);
+void local_heap_shutdown(void);
+u16 keyscan_us(u8);
+u16 local_data_for(struct ne_module *,u16 handle);
 u16 local_alloc_for(struct ne_module *,u16 bytes,u16 flags);
 u16 local_resize_for(struct ne_module *,u16 handle,u16 bytes,u16 flags);
 u16 local_free_for(struct ne_module *,u16 handle);
@@ -383,5 +390,6 @@ int gdi_clipboard(u16 h,u16 format,int release);
 int bitmap_clipboard(u16 h,int release);
 void files_shutdown(void);
 u16 files_unlink(u16 seg,u16 off);
+u16 files_rename(u16 oldseg,u16 oldoff,u16 newseg,u16 newoff);
 
 #endif

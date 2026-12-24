@@ -21,6 +21,8 @@ static void GrGetSystemPalette(GR_PALETTE*p){requests++;*p=native_palette;}
 typedef u16 GR_BITMAP, GR_PIXELVAL;
 #define MWPF_PALETTE 4
 typedef struct{int foreground,background,mode,usebackground,fgispixelval,bgispixelval;}GR_GC_INFO;
+struct text_justify {i16 whole;u16 rem,count,error;};
+""" + "int justify_step(" + (root/'src/justify.c').read_text().split('int justify_step(',1)[1].split('long justify_extra(',1)[0] + r"""
 struct win{int cw,ch;};struct dc{struct win*w;int wid,gc;u32 bkcolor,textcolor;u8 stretchmode;u16 mapmode,palette;i16 wx,wy,vx,vy,wex,wey,vex,vey,brushx,brushy;u16 brush;};
 static struct win win={100,100};static struct dc dest={&win,1,2,0xffffff,0x123456};
 struct ne_module{u16 dgroup;}mod={5},dllmod={6};
@@ -103,7 +105,8 @@ static void GrSetGCBackground(int g,int c){requests++;background=c;}
 static void GrSetGCUseBackground(int g,int v){requests++;usebackground=v;}
 static void GrGetGCInfo(int g,GR_GC_INFO*i){requests++;i->foreground=foreground;i->mode=mode|capability;i->background=background;i->usebackground=usebackground;i->fgispixelval=pixel_flags&1;i->bgispixelval=(pixel_flags>>1)&1;}
 static int palettized;
-static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=i->rows=100;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
+static int screen_cols=100,screen_rows=100;
+static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=screen_cols;i->rows=screen_rows;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
 static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
 static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):src):foreground;}}
 static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
@@ -234,6 +237,36 @@ static void object_check(u16 b,int w,int h,int depth){
  if((output[106]|output[107]<<8)!=stride||output[109]!=depth)fprintf(stderr,"Object %d x %d expected depth%d actual%d stride%d/%d\n",w,h,depth,output[109],stride,output[106]|output[107]<<8);
  assert((output[106]|output[107]<<8)==stride&&output[108]==1&&output[109]==depth);
  assert(!output[110]&&!output[111]&&!output[112]&&!output[113]&&output[114]==0xa5);
+}
+
+static void old_arrow_test(void){
+ static const int heights[]={200,350,480},ws[]={23,20,15},hs[]={9,13,15};
+ int j,x,y,w,h,dark;
+ u16 l,r,again,d;
+ bitmap_shutdown();clean();
+ for(j=0;j<3;j++){
+  screen_cols=j==0?320:640;screen_rows=heights[j];w=ws[j];h=hs[j];readcount=0;
+  args[0]=32762;args[1]=args[2]=0;l=u_LoadBitmap(0,0);assert(l);
+  again=u_LoadBitmap(0,0);assert(again&&again!=l);assert(bitmap_delete(again)==1);
+  args[0]=32763;r=u_LoadBitmap(0,0);assert(r&&r!=l&&!readcount);
+  object_check(l,w,h,1);object_check(r,w,h,1);dark=0;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){
+   int b=bitmap_index(&BITMAP(bi(l)),x,y);
+   assert(b==bitmap_index(&BITMAP(bi(r)),w-1-x,y));if(!b)dark++;
+  }
+  assert(dark>0&&dark<w*h);
+  assert(bitmap_index(&BITMAP(bi(l)),0,0)==1&&bitmap_index(&BITMAP(bi(l)),w-1,h-1)==1);
+  assert(!bitmap_index(&BITMAP(bi(l)),(3*w)/5,h/2-h/3));
+  assert(bitmap_index(&BITMAP(bi(l)),w-1-(3*w)/5,h/2-h/3)==1);
+  d=dcnew();assert(d&&bitmap_select(d,l)==DEFAULT_BITMAP);assert(!bitmap_delete(l));
+  assert(bitmap_select(d,DEFAULT_BITMAP)==l&&bitmap_deletedc(d)==1);
+  assert(bitmap_delete(l)==1&&bitmap_delete(r)==1);clean();
+ }
+ args[0]=32764;args[1]=args[2]=0;assert(!u_LoadBitmap(0,0));
+ args[0]=32762;args[1]=2;assert(!u_LoadBitmap(0,0));args[1]=0;
+ segfail=1;assert(!u_LoadBitmap(0,0));segfail=0;clean();
+ screen_cols=screen_rows=100;
+ puts("OEM old left/right: authentic dimensions for CGA/EGA/VGA, independent mirrored mono glyphs, GetObject, DC ownership, unsupported and allocation cleanup PASS");
 }
 static int stretch(u16 dc,int dx,int dy,int dw,int dh,int sx,int sy,int sw,int sh,u32 rop){
  args[0]=rop;args[1]=rop>>16;args[2]=sh;args[3]=sw;args[4]=sy;args[5]=sx;
@@ -737,6 +770,12 @@ static void memory_text_test(void){
  for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((x==31&&y==31)?15:0));
  bitmap_textmode(d,1,1);bitmap_moveto(d,10,20);bitmap_origin(d,1,1,4,5);
  assert(bitmap_text(d,99,99,99,0,1));assert(memory[di(d)].curx==13&&memory[di(d)].cury==20);
+ bitmap_origin(d,1,1,0,0);bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);bitmap_moveto(d,1,1);
+ memory[di(d)].justify=(struct text_justify){4,0,1,0};memory[di(d)].bkmode=2;memory[di(d)].bkcolor=0x777777;
+ memcpy(output,"A A",3);assert(bitmap_text(d,0,0,99,0,3));assert(memory[di(d)].curx==14);
+ assert(bitmap_index(&BITMAP(bi(b)),1,1)==15&&bitmap_index(&BITMAP(bi(b)),11,1)==15);
+ for(x=4;x<11;x++)assert(bitmap_index(&BITMAP(bi(b)),x,1)==7);
+
  bitmap_shutdown();clean();
  printf("memory text: opaque/transparent, origin, alignment, current position, save/restore and bounds passed\n");
 }
@@ -905,7 +944,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
+ old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();return 0;
 #endif
@@ -1520,6 +1559,13 @@ int main(int argc,char**argv){
  args[2]=b;args[1]=209;args[0]=254;assert(g_SetBitmapDimension(0,0)==0);
  args[1]=17;args[0]=19;assert(g_SetBitmapDimension(0,0)==((u32)254<<16|209));
  assert(BITMAP(bi(b)).w==20&&BITMAP(bi(b)).h==30);
+ args[0]=b;assert(g_GetBitmapDimension(0,0)==((u32)19<<16|17));
+ {u8 descriptor[14]={0,0,20,0,30,0,10,0,1,4,0,0,0,0};u16 q;
+  memcpy(output+100,descriptor,14);args[0]=100;args[1]=99;q=g_CreateBitmapIndirect(0,0);
+  assert(q&&BITMAP(bi(q)).w==20&&BITMAP(bi(q)).h==30);
+  output[108]=2;assert(!g_CreateBitmapIndirect(0,0));output[108]=1;
+  args[0]=65523;assert(!g_CreateBitmapIndirect(0,0));release_bitmap(bi(q));}
+
  args[2]=0xffff;assert(!g_SetBitmapDimension(0,0));
  args[3]=0x031e;args[2]=2;args[1]=9;args[0]=7;assert(g_GetObject(0,0)==2);
  bitmap_shutdown();clean();printf("bitmap glue: %d mono bits/padding plus color, cleanup, selection, clipping and GetObject far-write checks passed\n",checks);

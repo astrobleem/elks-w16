@@ -56,7 +56,12 @@ ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
     -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
     -I"$WORK/nanox/src/include" packaging/ept/w16run.c drivers/tandy-stock-check.c packaging/ept/video.S packaging/ept/mode.S "$WORK/nanox/libnano-X.a" \
     -Wl,--gc-sections -o "$WORK/w16run"
-set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/vga/nano-x" "$WORK/w16run" \
+ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
+    -mno-segment-relocation-stuff -ffunction-sections -fdata-sections -maout-heap=4096 -maout-stack=1024 \
+    -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
+    packaging/ept/w16sel.c drivers/tandy-stock-check.c packaging/ept/video.S packaging/ept/mode.S \
+    -Wl,--gc-sections -o "$WORK/w16sel"
+set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/vga/nano-x" "$WORK/w16run" "$WORK/w16sel" \
     LICENSE dependencies/Microwindows-LICENSE
 if [ -n "$PINBALL_EXE" ]; then
     set -- "$@" "$PINBALL_EXE"

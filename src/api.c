@@ -24,18 +24,20 @@ u32 g_SelectClipRgn(u16,u16),g_CreateRectRgn(u16,u16),g_CombineRgn(u16,u16);
 u32 k_GetProcAddress(u16,u16),k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16);
 u32 k_AnsiToOem(u16,u16),k_OemToAnsi(u16,u16);
 u32 u_GetWindowText(u16,u16),u_GetWindowTextLength(u16,u16);
+u32 u_GetCaretBlinkTime(u16,u16),u_SetCaretBlinkTime(u16,u16);
 u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_HideCaret(u16,u16),u_ShowCaret(u16,u16);
 u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
+u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
 u32 k_GlobalAlloc(u16,u16), k_GlobalFree(u16,u16), k_GlobalReAlloc(u16,u16), k_GlobalSize(u16,u16);
 u32 k_GetTempDrive(u16,u16),k_GetTempFileName(u16,u16);
 u32 k_OpenFile(u16,u16),k_lclose(u16,u16),k_lread(u16,u16),k_lcreat(u16,u16),k_llseek(u16,u16),k_lopen(u16,u16),k_lwrite(u16,u16);
-u32 k_LocalInit(u16,u16),k_LocalReAlloc(u16,u16);
+u32 k_LocalInit(u16,u16),k_LocalReAlloc(u16,u16),k_LocalCompact(u16,u16);
 u32 k_GetFreeSpace(u16,u16), k_GlobalCompact(u16,u16);
 u32 k_GlobalNotify(u16,u16), k_GlobalLRUNewest(u16,u16);
 u32 u_SetDlgItemInt(u16,u16), u_GetDlgItemInt(u16,u16), sh_ShellAbout(u16,u16);
@@ -66,7 +68,10 @@ u32 u_LoadBitmap(u16,u16), g_CreateCompatibleDC(u16,u16), g_BitBlt(u16,u16);
 u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
 u32 u_CopyRect(u16,u16),u_PtInRect(u16,u16),u_IntersectRect(u16,u16);
 u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
-u32 g_SetBitmapDimension(u16,u16);
+u32 g_SetBitmapDimension(u16,u16),g_GetBitmapDimension(u16,u16),g_CreateBitmapIndirect(u16,u16);
+u32 g_PlayMetaFile(u16,u16);
+u32 g_SetTextJustification(u16,u16),g_GetCurrentPosition(u16,u16);
+u32 g_GetTextFace(u16,u16),g_GetCharWidth(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
 u32 u_RegisterWindowMessage(u16,u16),u_DrawText(u16,u16);
 u32 u_TabbedTextOut(u16,u16),u_GetTabbedTextExtent(u16,u16);
@@ -81,6 +86,7 @@ u32 u_DialogBoxIndirect(u16, u16);
 u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
 u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
 u32 u_GetClassName(u16,u16);
+u32 u_InSendMessage(u16,u16);
 u32 u_GetMessagePos(u16,u16),u_GetMessageTime(u16,u16);
 u32 u_GetDlgCtrlID(u16,u16),u_GetNextDlgTabItem(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
@@ -151,11 +157,12 @@ u32 g_UnrealizeObject(u16, u16);
 #define P MOD_PBRUSH
 #define S MOD_SOUND
 #define L MOD_SHELL
-u32 k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
+u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
 const struct api W16_RO_FAR api_table[] = {
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
+    { B,129,W16_RO_STRING("VkKeyScan"),2,0,H(k_VkKeyScan) },
     { B,131,W16_RO_STRING("MapVirtualKey"),4,0,H(k_MapVirtualKey) },
     { B,133,W16_RO_STRING("GetKeyNameText"),10,0,H(k_GetKeyNameText) },
     { U,36,W16_RO_STRING("GetWindowText"),8,0,H(u_GetWindowText) },
@@ -217,6 +224,7 @@ const struct api W16_RO_FAR api_table[] = {
     { K, 4, W16_RO_STRING("LocalInit"), 6, 0, H(k_LocalInit) },
     { K, 154, W16_RO_STRING("GlobalNotify"), 4, 0, H(k_GlobalNotify) },
     { K,   3, W16_RO_STRING("GetVersion"),        0, 0, H(k_GetVersion) },
+    { K, 13, W16_RO_STRING("LocalCompact"),2,0,H(k_LocalCompact) },
     { K,   5, W16_RO_STRING("LocalAlloc"),        4, 0, H(k_LocalAlloc) },
     { K,   7, W16_RO_STRING("LocalFree"),         2, 0, H(k_LocalFree) },
     { K,   8, W16_RO_STRING("LocalLock"),         2, 0, H(k_LocalLock) },
@@ -294,6 +302,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  41, W16_RO_STRING("CreateWindow"),     30, 0, H(u_CreateWindow) },
     { U,  44, W16_RO_STRING("OpenIcon"),          2, 0, H(u_OpenIcon) },
     { U,  42, W16_RO_STRING("ShowWindow"),        4, 0, H(u_ShowWindow) },
+    { U,54,W16_RO_STRING("EnumWindows"),8,0,H(u_EnumWindows) },
+    { U,55,W16_RO_STRING("EnumChildWindows"),10,0,H(u_EnumChildWindows) },
     { U,  53, W16_RO_STRING("DestroyWindow"),     2, 0, H(u_DestroyWindow) },
     { U,  37, W16_RO_STRING("SetWindowText"),     6, 0, H(u_SetWindowText) },
     { U,  57, W16_RO_STRING("RegisterClass"),     4, 0, H(u_RegisterClass) },
@@ -325,6 +335,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  92, W16_RO_STRING("SetDlgItemText"),    8, 0, H(u_SetDlgItemText) },
     { U, 107, W16_RO_STRING("DefWindowProc"),    10, 0, H(u_DefWindowProc) },
     { U, 106, W16_RO_STRING("GetKeyState"),       2, 0, H(u_GetKeyState) },
+    { U, 192, W16_RO_STRING("InSendMessage"),0,0,H(u_InSendMessage) },
     { U, 108, W16_RO_STRING("GetMessage"),       10, 0, H(u_GetMessage) },
     { U, 109, W16_RO_STRING("PeekMessage"),      12, 0, H(u_PeekMessage) },
     { U, 110, W16_RO_STRING("PostMessage"),      10, 0, H(u_PostMessage) },
@@ -362,6 +373,10 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  29, W16_RO_STRING("PatBlt"),           14, 0, H(g_PatBlt) },
     { G,  33, W16_RO_STRING("TextOut"),          12, 0, H(g_TextOut) },
     { G,  45, W16_RO_STRING("SelectObject"),      4, 0, H(g_SelectObject) },
+    { G,123,W16_RO_STRING("PlayMetaFile"),4,0,H(g_PlayMetaFile) },
+    { G,10,W16_RO_STRING("SetTextJustification"),6,0,H(g_SetTextJustification) },
+    { G,78,W16_RO_STRING("GetCurrentPosition"),2,0,H(g_GetCurrentPosition) },
+    { G, 49, W16_RO_STRING("CreateBitmapIndirect"),4,0,H(g_CreateBitmapIndirect) },
     { G,  48, W16_RO_STRING("CreateBitmap"),     12, 0, H(g_CreateBitmap) },
     { G,  53, W16_RO_STRING("CreateDC"),         16, 0, H(g_CreateDC) },
     { G,  56, W16_RO_STRING("CreateFont"),       30, 0, H(g_CreateFont) },
@@ -377,6 +392,8 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  87, W16_RO_STRING("GetStockObject"),    2, 0, H(g_GetStockObject) },
     { G,  90, W16_RO_STRING("GetTextColor"),      2, 0, H(g_GetTextColor) },
     { G,  91, W16_RO_STRING("GetTextExtent"),     8, 0, H(g_GetTextExtent) },
+    { G, 92, W16_RO_STRING("GetTextFace"),8,0,H(g_GetTextFace) },
+    { G, 350, W16_RO_STRING("GetCharWidth"),10,0,H(g_GetCharWidth) },
     { G,  93, W16_RO_STRING("GetTextMetrics"),    6, 0, H(g_GetTextMetrics) },
     { G, 119, W16_RO_STRING("AddFontResource"),   4, 0, H(g_AddFontResource) },
     { G, 136, W16_RO_STRING("RemoveFontResource"), 4, 0, H(g_RemoveFontResource) },
@@ -424,6 +441,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 153, W16_RO_STRING("CreateIC"), 16, 0, H(g_CreateIC) },
     /* Discardability permits reclamation; retain these owned pixels until DeleteObject. */
     { G, 156, W16_RO_STRING("CreateDiscardableBitmap"), 6, 0, H(g_CreateCompatibleBitmap) },
+    { G, 162, W16_RO_STRING("GetBitmapDimension"),2,0,H(g_GetBitmapDimension) },
     { G, 163, W16_RO_STRING("SetBitmapDimension"), 6, 0, H(g_SetBitmapDimension) },
     { G, 360, W16_RO_STRING("CREATEPALETTE"), 4, 0, H(g_CreatePalette) },
     { G, 363, W16_RO_STRING("GETPALETTEENTRIES"), 10, 0, H(g_GetPaletteEntries) },
@@ -491,11 +509,14 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 193, W16_RO_STRING("IsClipboardFormatAvailable"), 2, 0, H(u_IsClipboardFormatAvailable) },
     { U, 156, W16_RO_STRING("GETSYSTEMMENU"), 0, API_MISSING, 0 },
     { U, 161, W16_RO_STRING("GetMenuString"), 12, 0, H(u_GetMenuString) },
+    { U, 162, W16_RO_STRING("HiliteMenuItem"),8,0,H(u_HiliteMenuItem) },
     { U, 163, W16_RO_STRING("CreateCaret"), 8, 0, H(u_CreateCaret) },
     { U, 164, W16_RO_STRING("DestroyCaret"), 0, 0, H(u_DestroyCaret) },
     { U, 165, W16_RO_STRING("SetCaretPos"), 4, 0, H(u_SetCaretPos) },
     { U, 166, W16_RO_STRING("HideCaret"), 2, 0, H(u_HideCaret) },
     { U, 167, W16_RO_STRING("ShowCaret"), 2, 0, H(u_ShowCaret) },
+    { U, 168, W16_RO_STRING("SetCaretBlinkTime"), 2, 0, H(u_SetCaretBlinkTime) },
+    { U, 169, W16_RO_STRING("GetCaretBlinkTime"), 0, 0, H(u_GetCaretBlinkTime) },
     { U, 232, W16_RO_STRING("SetWindowPos"), 14, 0, H(u_SetWindowPos) },
     { U, 250, W16_RO_STRING("GetMenuState"), 6, 0, H(u_GetMenuState) },
     { U, 278, W16_RO_STRING("GetDesktopHwnd"), 0, 0, H(u_GetDesktopHwnd) },
@@ -575,31 +596,9 @@ typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_
 /* Names of common Windows 3.0 entry points this layer does NOT implement, for diagnostics only. */
 struct known { u8 mod; u16 ord; const char W16_RO_FAR *name; };
 static const struct known W16_RO_FAR known_names[] = {
-    { K, 1, W16_RO_STRING("FatalExit") }, { K, 4, W16_RO_STRING("LocalInit") }, { K, 6, W16_RO_STRING("LocalReAlloc") },
-
-    { K, 15, W16_RO_STRING("GlobalAlloc") }, { K, 16, W16_RO_STRING("GlobalReAlloc") }, { K, 17, W16_RO_STRING("GlobalFree") },
-    { K, 20, W16_RO_STRING("GlobalSize") },
-    { K, 36, W16_RO_STRING("GetCurrentTask") }, { K, 47, W16_RO_STRING("GetModuleHandle") },
-    { K, 50, W16_RO_STRING("GetProcAddress") },
-    { K, 74, W16_RO_STRING("OpenFile") },
-    { K, 81, W16_RO_STRING("_lclose") }, { K, 82, W16_RO_STRING("_lread") }, { K, 83, W16_RO_STRING("_lcreat") }, { K, 84, W16_RO_STRING("_llseek") }, { K, 85, W16_RO_STRING("_lopen") },
-    { K, 86, W16_RO_STRING("_lwrite") },
-    { K, 95, W16_RO_STRING("LoadLibrary") }, { K, 96, W16_RO_STRING("FreeLibrary") }, { K, 131, W16_RO_STRING("GetDOSEnvironment") }, { K, 137, W16_RO_STRING("FatalAppExit") },
-    { U, 13, W16_RO_STRING("GetTickCount") },
-    { U, 15, W16_RO_STRING("GetCurrentTime") }, { U, 17, W16_RO_STRING("GetCursorPos") },
-    { U, 23, W16_RO_STRING("GetFocus") }, { U, 32, W16_RO_STRING("GetWindowRect") }, { U, 34, W16_RO_STRING("EnableWindow") },
-    { U, 36, W16_RO_STRING("GetWindowText") }, { U, 46, W16_RO_STRING("GetParent") }, { U, 56, W16_RO_STRING("MoveWindow") },
-    { U, 85, W16_RO_STRING("DrawText") },
-    { U, 89, W16_RO_STRING("CreateDialog") }, { U, 104, W16_RO_STRING("MessageBeep") },
-    { U, 111, W16_RO_STRING("SendMessage") },
-    { U, 150, W16_RO_STRING("LoadMenu") }, { U, 175, W16_RO_STRING("LoadBitmap") },
+    { K, 36, W16_RO_STRING("GetCurrentTask") },
     { U, 421, W16_RO_STRING("wvsprintf") },
-    { G, 3, W16_RO_STRING("SetMapMode") }, { G, 11, W16_RO_STRING("SetWindowOrg") }, { G, 13, W16_RO_STRING("SetViewportOrg") },
-    { G, 28, W16_RO_STRING("RoundRect") }, { G, 30, W16_RO_STRING("SaveDC") }, { G, 31, W16_RO_STRING("SetPixel") }, { G, 34, W16_RO_STRING("BitBlt") },
-    { G, 35, W16_RO_STRING("StretchBlt") }, { G, 36, W16_RO_STRING("Polygon") }, { G, 37, W16_RO_STRING("Polyline") }, { G, 39, W16_RO_STRING("RestoreDC") },
-    { G, 50, W16_RO_STRING("CreateBrushIndirect") }, { G, 52, W16_RO_STRING("CreateCompatibleDC") },
-    { G, 56, W16_RO_STRING("CreateFont") }, { G, 58, W16_RO_STRING("CreateHatchBrush") },
-
+    { G, 58, W16_RO_STRING("CreateHatchBrush") },
 };
 
 int api_find_ord(int mod, u16 ord)

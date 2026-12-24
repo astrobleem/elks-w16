@@ -96,6 +96,51 @@ static int rd_at(struct ne_module *m, u32 off, void *buf, u16 n, const char *wha
     return 0;
 }
 
+/* NE iteration records: repeat count, unit length, followed by a literal unit.
+ * File bytes locate relocations; expanded bytes determine initialized bounds. */
+static int iterated_data(struct ne_module *m,struct ne_seg *sp,int load)
+{
+    u32 base=(u32)sp->fileoff<<m->align,out=0,limit=load?sp->size:0xfffful;
+    u16 pos=0;
+    u8 hdr[4],*buf=w16_scratch;
+    int e;
+    while(pos<sp->file_size){
+        u16 count,unit;
+        u32 total;
+        if(sp->file_size-pos<4)goto bad;
+        if((e=rd_at(m,base+pos,hdr,4,"iterated record")))return e;
+        pos+=4;count=g16(hdr);unit=g16(hdr+2);total=(u32)count*unit;
+        if(!count||!unit||unit>sp->file_size-pos||total>limit-out)goto bad;
+        if(load){
+            if(unit<=1024u){
+                u16 copies=1024u/unit,built=1,k,left=count,offset=(u16)out;
+                if(copies>count)copies=count;
+                if((e=rd_at(m,base+pos,buf,unit,"iterated data")))return e;
+                while(built<copies){
+                    k=copies-built;if(k>built)k=built;
+                    memcpy(buf+built*unit,buf,k*unit);built+=k;
+                }
+                while(left){k=left>copies?copies:left;
+                    fcopy_out(sp->sel,offset,buf,k*unit);offset+=k*unit;left-=k;}
+            }else{
+                u16 at=0,k,r;
+                while(at<unit){k=unit-at>1024u?1024u:unit-at;
+                    if((e=rd_at(m,base+pos+at,buf,k,"iterated data")))return e;
+                    for(r=0;r<count;r++)fcopy_out(sp->sel,(u16)(out+(u32)r*unit+at),buf,k);
+                    at+=k;
+                }
+            }
+        }
+        pos+=unit;out+=total;
+    }
+    if(!pos||!out||(load&&out!=sp->size))goto bad;
+    if(!load)sp->size=(u16)out;
+    return 0;
+bad:
+    wlog("w16: %s: invalid iterated segment data\n",m->path);
+    return W16_EFORMAT;
+}
+
 /* read a Pascal string from the NE header area; returns length or -1 */
 static int rd_pstr(struct ne_module *m, u32 off, char *out, int max, const char *what)
 {
@@ -267,10 +312,6 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
             return e;
         sp->fileoff = g16(s); sp->file_size = g16(s + 2); sp->size = sp->file_size;
         sp->flags = g16(s + 4); sp->minalloc = g16(s + 6);
-        if (sp->flags & NES_ITERATED) {
-            wlog("w16: %s: segment %u uses iterated (compressed) data, not supported\n", path, i + 1);
-            return W16_EUNSUPP;
-        }
         if ((sp->fileoff && sp->file_size == 0) || sp->minalloc == 0) {
             wlog("w16: %s: segment %u is 64 KB; not supported by this layer\n", path, i + 1);
             return W16_EUNSUPP;
@@ -285,6 +326,10 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
         } else if (sp->flags & NES_RELOC) {
             wlog("w16: %s: segment %u has relocations but no data\n", path, i + 1);
             return W16_EFORMAT;
+        }
+        if (sp->flags & NES_ITERATED) {
+            if (!sp->fileoff || !sp->file_size) return W16_EFORMAT;
+            if ((e=iterated_data(m,sp,0))) return e;
         }
         if (sp->size > sp->minalloc)
             sp->minalloc = sp->size;
@@ -525,7 +570,11 @@ typedef int (*reloc_cb)(struct ne_module *m, int segi, struct reloc *r, void *ct
 /* Relocation records are read 128 at a time, and the last block read is kept, so the load pass
  * reuses what the check pass read (file reads are slow on an 8088: about 0.1 s each here). */
 #define RBLOCK 128
-static u8 rbuf[8 * RBLOCK];
+/* Segment loading uses the first 1024 bytes; the other half is idle
+ * during the synchronous NE check/load phases. Never retain its cache
+ * into guest dispatch, which uses the complete scratch area. */
+typedef char reloc_cache_fits[(W16_SCRATCH >= 1024 + 8 * RBLOCK) ? 1 : -1];
+#define rbuf (w16_scratch + 1024)
 static u32 rpos;
 static u16 rcnt;
 
@@ -578,9 +627,9 @@ static int resolve_import(struct ne_module *m, struct reloc *r, char *desc, int 
         return -2;
     }
     if ((r->fl & 3) == RT_IMPORDINAL) {
-        const char *known = m->modid[mi] >= 0 ? api_known_name(m->modid[mi], r->t2) : 0;
         idx = m->modid[mi] >= 0 ? api_find_ord(m->modid[mi], r->t2) : -1;
         if (idx < 0) {
+            const char *known = m->modid[mi] >= 0 ? api_known_name(m->modid[mi], r->t2) : 0;
             if (strlen(m->modname[mi]) + 30 < (unsigned)dlen) {
                 strcpy(desc, m->modname[mi]); strcat(desc, ".");
                 {   char num[8]; int v = r->t2, j = 7; num[j] = 0;
@@ -691,6 +740,7 @@ int ne_check_imports(struct ne_module *m)
     struct chk c;
     int i, e;
 
+    rmod = 0;
     memset(&c, 0, sizeof(c));
     for (i = 0; i < m->nmod; i++)
         if (m->modid[i] < 0 && !m->dependencies[i])
@@ -811,6 +861,7 @@ static int load_segment_data(struct ne_module *m, int i)
     if (sp->paras >= 0x1000) { fzero(sp->sel, 0, 0x8000); fzero(sp->sel, 0x8000, 0x8000); }
     if (!sp->fileoff)
         return 0;
+    if (sp->flags & NES_ITERATED) return iterated_data(m,sp,1);
     while (done < sp->file_size) {
         n = (u16)(sp->file_size - done) > 1024u ? 1024u : (u16)(sp->file_size - done);
         if ((e = rd_at(m, pos + done, buf, n, "segment data")))
@@ -884,6 +935,7 @@ int ne_load(struct ne_module *m)
         if ((e = each_reloc(m, i, apply_one, 0)))
             return e;
     patch_prologues(m);
+    rmod = 0;
     m->loaded = 1;
     vlog("w16: %s: %u fixups applied, %u prologues patched, %lu bytes of segments\n", m->path, m->nreloc,
           m->npatched, (unsigned long)m->total_bytes);
@@ -906,6 +958,7 @@ int ne_pm_seal(struct ne_module *m)
 void ne_free(struct ne_module *m)
 {
     int i;
+    if (rmod == m) rmod = 0;
     m->loaded = 0;
     for (i = 0; m->seg && i < m->nseg; i++)
         if (m->seg[i].paras) {
@@ -944,7 +997,7 @@ static int name_eq(const u8 *p, u8 n, const char *name)
 
 /* scan the resource table; name == 0 matches by id */
 /* traw: the type word as stored (0x8000 | RT_n for numbered types); or 0 and tname for a type stored by name */
-static int res_scan(struct ne_module *m, u16 traw, const char *tname, const char *name, u16 id, u32 *off, u16 *len)
+static int res_scan(struct ne_module *m, u16 traw, const char *tname, const char *name, u16 id, u32 *off, u16 *len, u16 *info)
 {
     const u8 *r = m->rsrc;
     u16 n = m->rsrc_len, p = 2, shift, k;
@@ -978,6 +1031,7 @@ static int res_scan(struct ne_module *m, u16 traw, const char *tname, const char
             *len = (u16)((u32)rlen << shift > 0xFFF0ul ? 0xFFF0u : (u32)rlen << shift);
             if (*off > m->filesize || *len > m->filesize - *off)
                 return -1;
+            if (info) *info=p;
             return 0;
         }
     }
@@ -1002,7 +1056,7 @@ static int nt_walk(struct ne_module *m, nt_cb cb, void *ctx)
     u8 buf[257];
     u32 noff;
     u16 nlen, pos = 0;
-    if (res_scan(m, 0x8000 | RT_NAMETABLE, 0, 0, 1, &noff, &nlen))
+    if (res_scan(m, 0x8000 | RT_NAMETABLE, 0, 0, 1, &noff, &nlen, 0))
         return 0;
     while (pos + 1 < nlen) {
         u16 n = nlen - pos > 256 ? 256 : nlen - pos, sz, tl;
@@ -1026,7 +1080,7 @@ static int nt_walk(struct ne_module *m, nt_cb cb, void *ctx)
     return 0;
 }
 
-struct nt_find { struct ne_module *m; u16 type, id; const char *tname, *name; u32 *off; u16 *len; };
+struct nt_find { struct ne_module *m; u16 type, id; const char *tname, *name; u32 *off; u16 *len,*info; };
 
 static int nt_match(void *ctx, u16 t, u16 ord, const char *tn, const char *rn)
 {
@@ -1042,8 +1096,8 @@ static int nt_match(void *ctx, u16 t, u16 ord, const char *tn, const char *rn)
     } else
         ord = f->id;
     /* a named type is stored either as the number the entry gives (RC 3.0) or by its name (other linkers) */
-    return !res_scan(f->m, tr, 0, 0, ord, f->off, f->len) ||
-           (f->tname && !res_scan(f->m, 0, tn, 0, ord, f->off, f->len));
+    return !res_scan(f->m, tr, 0, 0, ord, f->off, f->len, f->info) ||
+           (f->tname && !res_scan(f->m, 0, tn, 0, ord, f->off, f->len, f->info));
 }
 
 static int nt_ok(void *ctx, u16 t, u16 ord, const char *tn, const char *rn)
@@ -1053,15 +1107,37 @@ static int nt_ok(void *ctx, u16 t, u16 ord, const char *tn, const char *rn)
 }
 
 /* type is an RT_ number, or tname names the type ("DATA"); name is a string or 0 to use id. */
-int ne_res_find_t(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len)
+int ne_res_find_info(struct ne_module *m, u16 type, const char *tname, const char *name, u16 id, u32 *off, u16 *len, u16 *info)
 {
     struct nt_find f;
-    if (!res_scan(m, tname ? 0 : 0x8000 | type, tname, name, id, off, len))
+    if (!res_scan(m, tname ? 0 : 0x8000 | type, tname, name, id, off, len, info))
         return 0;
     if (!name && !tname)
         return -1;
-    f.m = m; f.type = type; f.id = id; f.tname = tname; f.name = name; f.off = off; f.len = len;
+    f.m = m; f.type = type; f.id = id; f.tname = tname; f.name = name; f.off = off; f.len = len; f.info=info;
     return nt_walk(m, nt_match, &f) == 1 ? 0 : -1;
+}
+
+int ne_res_find_t(struct ne_module *m,u16 type,const char *tname,const char *name,u16 id,u32 *off,u16 *len)
+{ return ne_res_find_info(m,type,tname,name,id,off,len,0); }
+
+/* HRSRC is a stable offset of one complete entry within this task's validated table. */
+int ne_res_range(struct ne_module *m,u16 info,u32 *off,u16 *len)
+{
+    const u8 *r=m?m->rsrc:0;
+    u16 n=m?m->rsrc_len:0,p=2,shift,c,k;
+    if(!r||n<4||(shift=g16(r))>15)return -1;
+    while(p+8<=n && g16(r+p)){
+        c=g16(r+p+2);p+=8;
+        if(c>(n-p)/12)return -1;
+        for(k=0;k<c;k++,p+=12)if(p==info){
+            u32 z=(u32)g16(r+p+2)<<shift;
+            *off=(u32)g16(r+p)<<shift;
+            *len=z>0xfff0ul?0xfff0u:(u16)z;
+            return *off<=m->filesize && *len<=m->filesize-*off?0:-1;
+        }
+    }
+    return -1;
 }
 
 /* Check the resource table and the NAMETABLE once at open, so malformed metadata is reported up

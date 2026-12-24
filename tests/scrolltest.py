@@ -31,7 +31,7 @@ typedef unsigned GR_WINDOW_ID, GR_COLOR;
 #define wlog(...) ((void)0)
 #define vlog(...) ((void)0)
 '''
-pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE'))+'\n'
+pre+='\n'.join(l for l in h.splitlines() if l.startswith('#define WS_') or l.startswith('#define WM_') or l.startswith('#define MAXWIN') or l.startswith('#define MAXCLASS') or l.startswith('#define HWND_BASE') or l.startswith('#define CTL_'))+'\n'
 for name in ('wclass','wnd'):
     pre+=re.search(r'struct '+name+r' \{.*?\n\};',h,re.S)[0]+'\n'
 pre+='''struct wnd wins[MAXWIN]; static struct wclass classes[MAXCLASS];
@@ -61,6 +61,7 @@ static u16 capture_hwnd,focus_hwnd,keyup_hwnd,keyup_pending;
 '''
 pre+='static void placement_moved(struct wnd*w){(void)w;}\n'
 pre+='void scrollbar_draw(struct wnd*w){(void)w;}\n'
+pre+='static int show_bars(struct wnd*w,u32 mask,u32 wanted){assert(!w->ctl);w->style=(w->style&~mask)|wanted;return 1;}\n'
 code=pre+''.join(func(n) for n in ('win_get','scroll_window','scroll_redraw','u_SetScrollRange','u_SetScrollPos','u_GetScrollPos','scroll_word','u_GetScrollRange','move_children','u_ScrollWindow'))
 code+="""
 static void range(u16 h,u16 bar,i16 min,i16 max){
@@ -88,6 +89,9 @@ int main(void){
  memset(&wins[0],0,sizeof(wins[0]));wins[0].used=1;wins[0].hwnd=h;
  assert(!pos(h,0,1));assert(wins[0].scroll_min[0]==0&&wins[0].scroll_max[0]==100);
  assert(!u_GetScrollPos(0x1000,0xfffd));assert(!u_SetScrollRange(0x1000,0xfff7));assert(!u_GetScrollRange(0x1000,0xfff5));
+ wins[1].used=1;wins[1].hwnd=h+4;wins[1].ctl=CTL_SCROLL;wins[1].style=1;
+ range(h+4,2,4,94);assert(pos(h+4,2,42)==4&&wins[1].scroll_pos[1]==42);
+ assert(!pos(h+4,0,4)&&wins[1].scroll_pos[1]==42);wins[1].ctl=0;
  /* ScrollWindow invalidates the real client, and moves children only for null rectangle. */
  wins[0].cw=100;wins[0].ch=80;
  wins[1].used=1;wins[1].hwnd=h+4;wins[1].parent=h;wins[1].x=10;wins[1].y=20;wins[1].frame=8;

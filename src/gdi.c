@@ -286,7 +286,7 @@ void gdi_shutdown(void)
 #if W16_RM_CLIP
         if(dcs[i].used)dc_release(dcs[i].hdc);
 #endif
-        dcs[i].used = 0;
+        dcs[i].used = dcs[i].screen_measure = 0;
         dc_saved_count[i] = 0;
 #ifdef W16_LAZY_UI
         free(dc_saved[i]); dc_saved[i] = 0;
@@ -1061,20 +1061,35 @@ u32 g_PatBlt(u16 ss, u16 ap)
     return 1;
 }
 
-/* GetTextExtent(hDC, lpString, nCount): width in the low word, height in the high word */
-u32 g_GetTextExtent(u16 ss, u16 ap)
+/* Win3 Calendar queries the system-font extent after ReleaseDC(NULL,...).
+ * Retain only this read-only measurement of a once-valid common screen DC,
+ * never revive its drawable/selection. dc_create clears the slot on reuse. */
+static struct dc *dc_text_measure(u16 hdc)
 {
-    char buf[128];
-    int n = (i16)AW(0);
-    GR_SIZE w, h, b;
-    struct dc *d = dc_get(AW(6));
-    if ((!d && !bitmap_rop2(AW(6),0)) || n <= 0)
-        return 0;
-    if (n > (int)sizeof(buf))
-        n = sizeof(buf);
-    fcopy_in(buf, AW(4), AW(2), (u16)n);
-    gdi_text_size(buf, n, &w, &h, &b);
-    return ((u32)(u16)h << 16) | (u16)w;
+    struct dc *d=dc_get(hdc);u16 i;
+    if(d)return d;
+    if(hdc<HDC_BASE||(hdc&1))return 0;
+    i=(hdc-HDC_BASE)>>1;
+    if(i>=MAXDC)return 0;
+    d=&dcs[i];
+    return !d->used&&d->screen_measure&&d->hdc==hdc&&!d->w&&!d->paint?d:0;
+}
+/* GetTextExtent(hDC, lpString, nCount): width in low word, height high. */
+u32 g_GetTextExtent(u16 ss,u16 ap)
+{
+    char buf[128];int n;GR_SIZE w,h,b;long width;struct text_justify *j;
+    struct dc *d;u16 hdc,seg,off;
+    if(ap>0xfff8u)return 0;
+    n=(i16)AW(0);hdc=AW(6);d=dc_text_measure(hdc);
+    if((!d&&!bitmap_rop2(hdc,0))||n<=0)return 0;
+    if(n>(int)sizeof(buf))n=sizeof(buf);
+    seg=AW(4);off=AW(2);
+    if((!seg&&!off)||(u32)off+n>65536UL||((u32)seg<<4)+off+n>0x100000UL)return 0;
+    fcopy_in(buf,seg,off,(u16)n);gdi_text_size(buf,n,&w,&h,&b);
+    width=w;j=d?&d->justify:bitmap_justification(hdc);
+    if(j&&j->count)width+=justify_extra(buf,n,*j);
+    if(width<0||width>32767L)return 0;
+    return ((u32)(u16)h<<16)|(u16)width;
 }
 
 u32 g_UnrealizeObject(u16 ss, u16 ap) { (void)ss; (void)ap; return 1; }   /* pattern realization is computed per draw */
@@ -1088,24 +1103,20 @@ u32 g_UnrealizeObject(u16 ss, u16 ap) { (void)ss; (void)ap; return 1; }   /* pat
 #define ETO_OPAQUE    2
 #define ETO_CLIPPED   4
 
-static void text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opts, const int *rc)
+static int text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opts, const int *rc)
 {
     char buf[128];
     GR_SIZE tw = 0, th = fm_h, tb = fm_asc;
+    struct text_justify j=d->justify;long width,px,cell;int k,i;
     if (n < 0)
         n = 0;
     if (n > (int)sizeof(buf))
         n = sizeof(buf);
     fcopy_in(buf, seg, off, (u16)n);
-    gs_mode(GS(d), GR_MODE_COPY);
-    if (rc && (opts & ETO_OPAQUE) && rc[2] > rc[0] && rc[3] > rc[1]) {
-        gs_fg(GS(d), rgb_to_gr(d->bkcolor));
-        GrFillRect(d->wid, d->gc, rc[0], rc[1], rc[2] - rc[0], rc[3] - rc[1]);
-    }
-    if (!n)
-        return;
-    if (d->textalign & (TA_CENTER | TA_UPDATECP))
-        gdi_text_size(buf, n, &tw, &th, &tb);
+
+    if (j.count || (d->textalign & (TA_CENTER | TA_UPDATECP)))
+        gdi_text_size(buf,n,&tw,&th,&tb);
+    if(j.count){width=(long)tw+justify_extra(buf,n,j);if(width<0||width>32767L)return 0;tw=(GR_SIZE)width;}
     if (d->textalign & TA_UPDATECP) {
         x = d->curx;
         y = d->cury;
@@ -1118,12 +1129,47 @@ static void text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 op
         y -= fm_asc;
     else if (d->textalign & TA_BOTTOM)
         y -= fm_h;
+    if(j.count){
+        struct text_justify check=j;px=x;
+        for(k=0;k<n;k++){
+            cell=gdi_char_width((u8)buf[k]);if(buf[k]==' ')cell+=justify_step(&check);
+            if(px< -32768L||px>32767L||px+cell< -32768L||px+cell>32767L)return 0;
+            px+=cell;
+        }
+    }
+    gs_mode(GS(d), GR_MODE_COPY);
+    if (rc && (opts & ETO_OPAQUE) && rc[2] > rc[0] && rc[3] > rc[1]) {
+        gs_fg(GS(d), rgb_to_gr(d->bkcolor));
+        GrFillRect(d->wid, d->gc, rc[0], rc[1], rc[2] - rc[0], rc[3] - rc[1]);
+    }
+    if (!n)
+        return 1;
     gs_fg(GS(d), rgb_to_gr(d->textcolor));
     gs_bg(GS(d), rgb_to_gr(d->bkcolor));
     gs_usebg(GS(d), d->bkmode == OPAQUE);
-    GrText(d->wid, d->gc, x, y, buf, n, GR_TFASCII | GR_TFTOP);
+    if(!j.count)GrText(d->wid,d->gc,x,y,buf,n,GR_TFASCII|GR_TFTOP);
+    else {
+        px=x;
+        for(k=0;k<n;){
+            if(buf[k]==' '){
+                cell=(long)gdi_char_width(' ')+justify_step(&j);
+                if(cell>0&&d->bkmode==OPAQUE&&cell<=32767L){
+                    gs_fg(GS(d),rgb_to_gr(d->bkcolor));GrFillRect(d->wid,d->gc,(int)px,y,(int)cell,fm_h);
+                    gs_fg(GS(d),rgb_to_gr(d->textcolor));
+                }
+                px+=cell;++k;
+            }else{
+                GR_SIZE rw,rh,rb;
+                i=k;while(k<n&&buf[k]!=' ')++k;
+                gdi_text_size(buf+i,k-i,&rw,&rh,&rb);
+                GrText(d->wid,d->gc,(int)px,y,buf+i,k-i,GR_TFASCII|GR_TFTOP);px+=rw;
+            }
+        }
+        d->justify=j;
+    }
     if (d->textalign & TA_UPDATECP)
         d->curx = (d->textalign & TA_RIGHT) ? d->curx - tw : d->curx + tw;
+    return 1;
 }
 
 /* TextOut(hdc, x, y, lpString, nCount) */
@@ -1132,8 +1178,7 @@ u32 g_TextOut(u16 ss, u16 ap)
     struct dc *d = dc_get(AW(10));
     if (!d) return bitmap_text(AW(10),(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0));
     if ((i16)AW(0) < 0) return 0;
-    text_out(d, (i16)AW(8), (i16)AW(6), AW(4), AW(2), (i16)AW(0), 0, 0);
-    return 1;
+    return text_out(d, (i16)AW(8), (i16)AW(6), AW(4), AW(2), (i16)AW(0), 0, 0);
 }
 
 /* ExtTextOut(hdc, x, y, wOptions, lpRect, lpString, nCount, lpDx): character spacing (lpDx) is ignored */
@@ -1153,8 +1198,7 @@ u32 g_ExtTextOut(u16 ss, u16 ap)
         warned = 1;
         vlog("w16: ExtTextOut: ETO_CLIPPED is drawn unclipped\n");
     }
-    text_out(d, (i16)AW(18), (i16)AW(16), sg, so, (i16)n, opts, (rs || ro) ? rc : 0);
-    return 1;
+    return text_out(d, (i16)AW(18), (i16)AW(16), sg, so, (i16)n, opts, (rs || ro) ? rc : 0);
 }
 
 /* SetTextAlign(hdc, wFlags) */

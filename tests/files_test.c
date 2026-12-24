@@ -170,6 +170,20 @@ int main(int argc,char **argv)
     assert(rd8(ofs,0)==136&&rd8(ofs,1)==1&&!rd16(ofs,2));
     fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\Mixed.BMP"));closeh(h);
     h=openfile("ignored",0x8000);assert(h!=0xffff);closeh(h);
+    assert(openfile("pictures\\CalTest.cal",0x4001)==0xffff&&rd16(ofs,2)==2);
+    fcopy_in(path,ofs,8,128);assert(!strcmp(path,"C:\\Pictures\\CalTest.cal"));
+    assert(access("Pictures/CalTest.cal",F_OK)<0);
+    h=create(path);assert(h!=0xffff);wr8(ds,0,0x5a);assert(transfer(h,1,1)==1);closeh(h);
+    h=openh(path);assert(h!=0xffff);assert(transfer(h,1,0)==1&&rd8(ds,0)==0x5a);closeh(h);
+    assert(openfile("C:\\MissingDir\\new.cal",0x4001)==0xffff&&rd16(ofs,2)==3&&!rd8(ofs,8));
+    assert(openfile("D:\\new.cal",0x4001)==0xffff&&!rd8(ofs,8));
+    assert(openfile("../new.cal",0x4001)==0xffff&&!rd8(ofs,8));
+    assert(openfile("/tmp/new.cal",0x4001)==0xffff&&!rd8(ofs,8));
+    assert(openfile("Pictures\\bad*.cal",0x4001)==0xffff&&!rd8(ofs,8));
+#ifdef W16_HOST
+    assert(openfile("linked\\new.cal",0x4001)==0xffff&&!rd8(ofs,8));
+#endif
+
     assert(openfile("NoFile.bmp",0x100)==0&&!rd16(ofs,2));
     assert(openfile("NoFile.bmp",0)==0xffff&&rd16(ofs,2)==2);
     h=openfile("Exists.BMP",0x1000);assert(h!=0xffff);closeh(h);
@@ -181,6 +195,21 @@ int main(int argc,char **argv)
     h=openh("mixed.bmp");assert(h!=0xffff&&seekh(h,0,2)==1400);
     arg(0,32);arg(2,65530);arg(4,ds);arg(6,h);assert(k_lread(ss,0)==0xffff);
     closeh(h);files_shutdown();
+    h=create("EXT.CAL");assert(h!=0xffff);
+    assert(seekh(h,64,0)==64&&transfer(h,0,1)==0&&seekh(h,0,1)==64&&seekh(h,0,2)==64);
+    assert(seekh(h,0,0)==0);for(i=0;i<64;i++)wr8(ds,i,0xff);
+    assert(transfer(h,64,0)==64);for(i=0;i<64;i++)assert(!rd8(ds,i));
+    assert(transfer(h,0,1)==0);wr8(ds,0,0x5a);assert(transfer(h,1,1)==1);
+    assert(seekh(h,80,0)==80&&transfer(h,0,1)==0&&seekh(h,0,1)==80);
+    assert(seekh(h,64,0)==64&&transfer(h,16,0)==16&&rd8(ds,0)==0x5a);
+    for(i=1;i<16;i++)assert(!rd8(ds,i));
+    assert(seekh(h,8,0)==8&&transfer(h,0,1)==0xffff&&seekh(h,0,1)==8&&seekh(h,0,2)==80);
+    assert(seekh(h,65617L,0)==65617UL&&transfer(h,0,1)==0xffff&&seekh(h,0,1)==65617UL&&seekh(h,0,2)==80);
+    closeh(h);h=openh("EXT.CAL");assert(h!=0xffff);
+    assert(seekh(h,0,2)==80&&transfer(h,0,1)==0xffff);
+    assert(seekh(h,81,0)==81&&transfer(h,0,1)==0xffff&&seekh(h,0,2)==80);
+    closeh(h);assert(transfer(h,0,1)==0xffff);
+
     {int before=sync_calls;h=openh("mixed.bmp");assert(h!=0xffff);closeh(h);assert(sync_calls==before);
      h=create("flush.bmp");assert(h!=0xffff);assert(transfer(h,12,1)==12);closeh(h);assert(sync_calls==before+1);}
     bitmap_roundtrip(256,256);bitmap_roundtrip(640,480);
