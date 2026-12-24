@@ -71,11 +71,17 @@ static int window_state(HWND parent, HWND child)
 static int clipboard_state(HWND parent)
 {
     int result=11;
-    HGLOBAL text=NULL, other=NULL;
+    HGLOBAL text=NULL,other=NULL,named=NULL,stored=NULL;
+    UINT custom;
+    char label[24];LPSTR bytes;int match;
     if (!OpenClipboard(parent)) return result;
     if (!EmptyClipboard() || CountClipboardFormats() ||
         EnumClipboardFormats(0) || IsClipboardFormatAvailable(CF_TEXT)) goto close;
     result=12;
+    custom=RegisterClipboardFormat("W16 Named");
+    if(custom<0xc000||RegisterClipboardFormat("w16 named")!=custom||
+       GetClipboardFormatName(custom,label,sizeof(label))!=9||
+       lstrcmp(label,"W16 Named")||GetClipboardFormatName(CF_TEXT,label,sizeof(label)))goto close;
     text=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT, 8);
     other=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT, 8);
     if (!text || !other) goto close;
@@ -84,22 +90,34 @@ static int clipboard_state(HWND parent)
     text=NULL;  /* the clipboard owns the block */
     if (SetClipboardData(CF_TEXT, other)!=other) goto close;
     other=NULL;
+    named=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,8);
+    if(!named||(bytes=(LPSTR)GlobalLock(named))==NULL)goto close;
+    bytes[0]='Q';GlobalUnlock(named);
+    if(SetClipboardData(custom,named)!=named)goto close;
+    stored=named;named=NULL;
     result=14;
-    if (CountClipboardFormats()!=2 || EnumClipboardFormats(0)!=CF_OEMTEXT ||
-        EnumClipboardFormats(CF_OEMTEXT)!=CF_TEXT || EnumClipboardFormats(CF_TEXT) ||
+    if (CountClipboardFormats()!=3 || EnumClipboardFormats(0)!=CF_OEMTEXT ||
+        EnumClipboardFormats(CF_OEMTEXT)!=CF_TEXT || EnumClipboardFormats(CF_TEXT)!=custom ||
+        EnumClipboardFormats(custom)||GetClipboardData(custom)!=stored ||
         EnumClipboardFormats(CF_BITMAP) || IsClipboardFormatAvailable(CF_BITMAP)) goto close;
     result=15;
     if (!CloseClipboard()) goto close;
-    if (CountClipboardFormats()!=2 || !IsClipboardFormatAvailable(CF_TEXT) ||
-        !IsClipboardFormatAvailable(CF_OEMTEXT) || EnumClipboardFormats(0)) return 16;
+    if (CountClipboardFormats()!=3 || !IsClipboardFormatAvailable(CF_TEXT) ||
+        !IsClipboardFormatAvailable(CF_OEMTEXT) || !IsClipboardFormatAvailable(custom)||
+        GetClipboardFormatName(custom,label,sizeof(label))!=9||lstrcmp(label,"W16 Named")||
+        EnumClipboardFormats(0)) return 16;
     if (!OpenClipboard(parent)) return 17;
     result=18;
-    if (!EmptyClipboard() || CountClipboardFormats() ||
-        IsClipboardFormatAvailable(CF_OEMTEXT)) goto close;
+    if(GetClipboardData(custom)!=stored||(bytes=(LPSTR)GlobalLock(stored))==NULL)goto close;
+    match=bytes[0]=='Q';GlobalUnlock(stored);
+    if(!match||!EmptyClipboard()||CountClipboardFormats()||
+       IsClipboardFormatAvailable(CF_OEMTEXT)||IsClipboardFormatAvailable(custom)||
+       GetClipboardFormatName(custom,label,sizeof(label))!=9||lstrcmp(label,"W16 Named"))goto close;
     result=0;
 close:
     if (text) GlobalFree(text);
     if (other) GlobalFree(other);
+    if (named) GlobalFree(named);
     CloseClipboard();
     return result;
 }

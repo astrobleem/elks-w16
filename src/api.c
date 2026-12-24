@@ -50,6 +50,7 @@ u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
 u32 u_GetFocus(u16,u16),u_GetCapture(u16,u16),u_IsChild(u16,u16),u_IsWindowEnabled(u16,u16);
 u32 u_CountClipboardFormats(u16,u16),u_EnumClipboardFormats(u16,u16),u_IsClipboardFormatAvailable(u16,u16);
+u32 u_RegisterClipboardFormat(u16,u16),u_GetClipboardFormatName(u16,u16);
 u32 u_GetClipboardOwner(u16,u16),u_AnyPopup(u16,u16),u_IsTwoByteCharPrefix(u16,u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
@@ -507,6 +508,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 142, W16_RO_STRING("GETCLIPBOARDDATA"), 2, 0, H(u_GetClipboardData) },
     { U, 143, W16_RO_STRING("CountClipboardFormats"), 0, 0, H(u_CountClipboardFormats) },
     { U, 144, W16_RO_STRING("EnumClipboardFormats"), 2, 0, H(u_EnumClipboardFormats) },
+    { U, 145, W16_RO_STRING("RegisterClipboardFormat"), 4, 0, H(u_RegisterClipboardFormat) },
+    { U, 146, W16_RO_STRING("GetClipboardFormatName"), 8, 0, H(u_GetClipboardFormatName) },
     { U, 193, W16_RO_STRING("IsClipboardFormatAvailable"), 2, 0, H(u_IsClipboardFormatAvailable) },
     { U, 156, W16_RO_STRING("GETSYSTEMMENU"), 0, API_MISSING, 0 },
     { U, 161, W16_RO_STRING("GetMenuString"), 12, 0, H(u_GetMenuString) },
