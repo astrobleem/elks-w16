@@ -14,6 +14,7 @@ samples:
 	sh test/focusrect/build.sh
 	sh test/taskenum/build.sh
 	sh test/apimem/build.sh
+	sh test/doserr/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -25,6 +26,7 @@ test: test-input host samples
 	./src/w16host test/focusrect/FOCUS.EXE
 	./src/w16host test/taskenum/TASKENUM.EXE
 	./src/w16host test/apimem/APIMEM.EXE
+	./src/w16host test/doserr/DOSERR.EXE
 	python3 tests/apiprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
@@ -71,6 +73,7 @@ test: test-input host samples
 	python3 tests/editcontroltest.py
 	python3 tests/singleeditviewtest.py
 	python3 tests/doscwdtest.py
+	python3 tests/doserrtest.py
 	python3 tests/multiedittest.py
 	python3 tests/filelisttest.py
 	python3 tests/textlayouttest.py

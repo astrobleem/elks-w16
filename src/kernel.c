@@ -724,6 +724,7 @@ u32 k_WritePrivateProfileString(u16 ss,u16 ap)
 void dos_init(void)
 {
     nvtab = 0;
+    files_reset_dos_error();
     (void)dos_vectors;
 }
 
@@ -819,6 +820,21 @@ void W16_CDECL w16_int21_dispatch(void)
         if(error)fl|=1;
         break;
     }
+    case 0x44: {               /* DOS device info, read-only subfunction */
+        u16 info,error;
+        if(al)goto unsupported;
+        error=files_device_info(rd16(ss,f+R_BX),&info);
+        if(error){wr16(ss,f+R_AX,error);fl|=1;}
+        else{wr16(ss,f+R_AX,info);wr16(ss,f+R_DX,info);}
+        break;
+    }
+    case 0x59: {               /* last extended DOS error (reserved BX=0) */
+        u16 detail,locus,error;
+        if(rd16(ss,f+R_BX))goto unsupported;
+        error=files_extended_error(&detail,&locus);
+        wr16(ss,f+R_AX,error);wr16(ss,f+R_BX,detail);wr16(ss,f+R_CX,locus);
+        break;
+    }
     case 0x40:                  /* write: only stdout/stderr, forwarded to the log */
         if (rd16(ss, f + R_BX) == 1 || rd16(ss, f + R_BX) == 2) {
             char buf[81];
@@ -831,6 +847,7 @@ void W16_CDECL w16_int21_dispatch(void)
         }
         /* fall through */
     default:
+    unsupported:
         wlog("w16: unsupported INT 21h function AH=%02x AL=%02x at %04x:%04x; returning error 1\n", ah, al,
              rd16(ss, f + R_CS), rd16(ss, f + R_IP));
         if (opt_strict_dos) {
@@ -841,5 +858,9 @@ void W16_CDECL w16_int21_dispatch(void)
         fl |= 1;
         break;
     }
+    /* AH=0Eh preserves carry but is not a failed DOS operation. */
+    if((fl&1)&&ah!=0x0e)
+        files_record_dos_error(rd16(ss,f+R_AX),
+            ah==0x3b||ah==0x41||ah==0x43||ah==0x47||ah==0x56?2:1);
     wr16(ss, f + R_FL, fl);
 }

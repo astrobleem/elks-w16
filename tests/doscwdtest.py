@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile,subprocess,os
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/kernel.c').read_text();case=s[s.index('    case 0x0E:'):s.index('    case 0x25:')]+s[s.index('    case 0x3B:'):s.index('    case 0x41:')]+s[s.index('    case 0x56:'):s.index('    case 0x40:')]
+s=(root/'src/kernel.c').read_text();case=s[s.index('    case 0x0E:'):s.index('    case 0x25:')]+s[s.index('    case 0x3B:'):s.index('    case 0x41:')]+s[s.index('    case 0x56:'):s.index('    case 0x44:')]
 code=r'''
 #include "w16.h"
 #include <assert.h>
