@@ -21,11 +21,12 @@
 
 #ifdef W16_HOST
 /* ---------------------------------------------------------------- host test driver */
-extern int host_fail_after, host_live;
+extern int host_fail_after, host_live, w16_host_api_usage;
 const char *const usage_host =
-    "usage: w16host [-v] [-f N] [-o DIR] [-R TYPE NAME|#ID]... [-D NAME|#ID] [-M NAME|#ID] [-S ID]... [-B]\n"
+    "usage: w16host [-v] [-I] [-f N] [-o DIR] [-R TYPE NAME|#ID]... [-D NAME|#ID] [-M NAME|#ID] [-S ID]... [-B]\n"
     "               PROGRAM.EXE\n"
     "       w16host -P INIFILE SECTION KEY [VALUE|-]   (get; set; - deletes)\n"
+    "  -I  print resolved built-in module IDs and ordinals during strict load\n"
     "  -B  self-test: write one byte past a host allocation, which must abort\n"
     "  -R  look up a resource (TYPE is a number or a type name; NAME by name, NAMETABLE or #ordinal)\n"
     "  -D  parse a DIALOG resource and print its template\n"
@@ -128,6 +129,7 @@ int main(int argc, char **argv)
 
     for (i = 1; i < argc && argv[i][0] == '-'; i++) {
         if (!strcmp(argv[i], "-v")) opt_verbose = 1;
+        else if (!strcmp(argv[i], "-I")) w16_host_api_usage = 1;
         else if (!strcmp(argv[i], "-f") && i + 1 < argc) host_fail_after = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) outdir = argv[++i];
         else if (!strcmp(argv[i], "-R") && i + 2 < argc && nres < 8) { rtype[nres] = argv[++i]; rname[nres++] = argv[++i]; }

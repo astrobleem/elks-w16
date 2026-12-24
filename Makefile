@@ -13,6 +13,7 @@ samples:
 	sh test/userstate/build.sh
 	sh test/focusrect/build.sh
 	sh test/taskenum/build.sh
+	sh test/apimem/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -23,6 +24,8 @@ test: test-input host samples
 	./src/w16host test/userstate/USERSTAT.EXE
 	./src/w16host test/focusrect/FOCUS.EXE
 	./src/w16host test/taskenum/TASKENUM.EXE
+	./src/w16host test/apimem/APIMEM.EXE
+	python3 tests/apiprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py

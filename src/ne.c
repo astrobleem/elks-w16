@@ -10,6 +10,10 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include "w16.h"
+#ifdef W16_HOST
+#include <stdio.h>
+int w16_host_api_usage;
+#endif
 
 /* NE header offsets */
 #define NE_ENTOFF   0x04
@@ -715,6 +719,12 @@ static int chk_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
     }
     idx = resolve_import(m, r, desc, sizeof(desc));
     if (idx >= 0) {
+#ifdef W16_HOST
+        /* For development-only compact runtime builds. This is the actual
+         * validated table entry, including resolved named aliases. */
+        if(w16_host_api_usage)
+            printf("api %u %u\n",(unsigned)api_table[idx].mod,(unsigned)api_table[idx].ord);
+#endif
         if ((api_table[idx].flags & API_CONST) && r->st == RS_FARADDR) {
             wlog("w16: %s: constant import %s used as a far address\n", m->path, api_name(idx));
             c->bad++;
