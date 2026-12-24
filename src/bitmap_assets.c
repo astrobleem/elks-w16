@@ -76,6 +76,11 @@ static int asset_byte(const struct bitmap*b,u16 at,u8 *value)
   v=cache_data[base+col/4]<<(2*(col&3));
   v=(v&0x80?0x10:0)|(v&0x40?1:0);
  }else v=cache_data[base+col];
+ if(b->used&ASSET_REMAP){
+  u8 hi=v>>4,lo=v&15;
+  v=(((b->asset.remap[hi/2]>>((hi&1)*4))&15)<<4)|
+     ((b->asset.remap[lo/2]>>((lo&1)*4))&15);
+ }
  if(col==n-1&&(bits&7))v&=0xffu<<(8-(bits&7));
  *value=v;return 1;
 }
@@ -97,7 +102,7 @@ int bitmap_writable(struct bitmap *b)
   for(x=0;x<b->stride;x++)if(!asset_byte(b,y+x,&row[x])){seg_free(seg);return 0;}
   fcopy_out(seg,y,row,b->stride);
  }
- memset(b->bank,0,sizeof(b->bank));b->bank[0]=seg;b->used&=~ASSET_VIEW;
+ memset(b->bank,0,sizeof(b->bank));b->bank[0]=seg;b->used&=~(ASSET_VIEW|ASSET_REMAP);
  return 1;
 }
 u8 bitmap_byte(struct bitmap*b,u32 at)
@@ -124,6 +129,35 @@ static u8 source_index(struct bitmap *b,int x,int y)
  u32 at=(u32)y*b->stride+(b->bpp==1?x/8:x/2);
  u8 v=bitmap_byte(b,at);
  return b->bpp==1?(v>>(7-(x&7)))&1:(v>>((x&1)?0:4))&15;
+}
+/* A whole 4-bit raw resource may be recolored without materializing its
+ * existing read-only backing. Verify every logical pixel: each old index
+ * must always map to the same new index under the genuine E2 mask/brush
+ * operation. Never approximate a nonuniform result or share modifications
+ * across resource handles. Later arbitrary writes materialize exact bytes. */
+int asset_mask_e2(struct bitmap*d,struct bitmap*s,struct dc*pattern,u8 zero,u8 one)
+{
+ u8 map[16],packed[8],v,old,index,src,i;u16 x,y;u32 rgb;
+ if(!bitmap_asset(d)||d->bpp!=4||d->asset.bpp!=4||bitmap_asset(s)||
+    s->bpp!=1||d->w!=s->w||d->h!=s->h||zero>15||one>15)return 0;
+ memset(map,0xff,sizeof map);
+ for(y=0;y<d->h;y++)for(x=0;x<d->w;x++){
+  if(!asset_byte(d,(u16)((u32)y*d->stride+x/2),&v)||
+     !gdi_pattern_color(pattern,x,y,&rgb))return -1;
+  old=(v>>((x&1)?0:4))&15;
+  src=source_index(s,x,y)?one:zero;
+  index=(src&bitmap_nearest(d,rgb))|((~src)&old);
+  if(map[old]!=0xff&&map[old]!=index)return 0;
+  map[old]=index;
+ }
+ for(i=0;i<16;i++)if(map[i]==0xff)map[i]=i;
+ memset(packed,0,sizeof packed);
+ for(i=0;i<16;i++){
+  old=d->used&ASSET_REMAP?(d->asset.remap[i/2]>>((i&1)*4))&15:i;
+  packed[i/2]|=map[old]<<((i&1)*4);
+ }
+ memcpy(d->asset.remap,packed,sizeof packed);d->used|=ASSET_REMAP;
+ return 1;
 }
 /* NOTSRCCOPY complements the four device palette bits, not RGB bytes. */
 int bitmap_draw_inverted(struct dc *d,struct bitmap *b,int dx,int dy,int sx,int sy,int w,int h)

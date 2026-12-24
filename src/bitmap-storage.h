@@ -6,7 +6,9 @@
 struct bitmap {
  u16 w,h,dimx,dimy;
 #if W16_RM_RESOURCE_BITMAPS
- union { u16 bank[BITMAP_BANKS]; struct { struct ne_module *owner; u32 off; u16 stride; u8 bpp; } asset; };
+ union { u16 bank[BITMAP_BANKS]; struct {
+  struct ne_module *owner; u32 off; u16 stride; u8 bpp,remap[8];
+ } asset; };
 #else
  u16 bank[BITMAP_BANKS];
 #endif
@@ -21,6 +23,7 @@ struct bitmap {
 #if W16_RM_RESOURCE_BITMAPS
 #define ASSET_BYTES 720u
 #define ASSET_VIEW 2u
+#define ASSET_REMAP 4u
 int asset_palette_shared(const struct dib_rgb *p);
 void asset_shutdown(void);
 int asset_open(struct bitmap *b,struct ne_module *owner,u32 off,const struct dib_info *d,u16 bpp);
@@ -35,6 +38,9 @@ int bitmap_scale_mask(struct bitmap *s,struct dc *d,const GR_GC_INFO *old,
  int dw,int dh,int merge);
 u8 asset_read(const struct bitmap *b,u32 at);
 int bitmap_writable(struct bitmap *b);
+/* 1: complete logical remap; 0: not uniform/eligible, use ordinary COW;
+ * -1: backing read failure, leave destination unchanged. */
+int asset_mask_e2(struct bitmap *d,struct bitmap *s,struct dc *pattern,u8 zero,u8 one);
 #define bitmap_asset(b) ((b)->used&ASSET_VIEW)
 #endif
 #endif

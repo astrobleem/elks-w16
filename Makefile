@@ -19,6 +19,9 @@ samples:
 	sh test/dpicaps/build.sh
 	sh test/etoempty/build.sh
 	sh test/exportcache/build.sh
+	sh test/assetremap/build.sh
+	sh test/settext/build.sh
+	sh test/idstretch/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
@@ -34,6 +37,9 @@ test: test-input host samples
 	./src/w16host test/mixedio/MIXEDIO.EXE
 	./src/w16host test/dpicaps/DPICAPS.EXE
 	./src/w16host test/etoempty/ETOEMPTY.EXE
+	./src/w16host test/assetremap/ASREMAP.EXE
+	./src/w16host test/settext/SETTEXT.EXE
+	./src/w16host test/idstretch/IDSTR.EXE
 	python3 tests/apiprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
@@ -75,6 +81,7 @@ test: test-input host samples
 	python3 tests/scrolluitest.py
 	python3 tests/childtest.py
 	python3 tests/windowtexttest.py
+	python3 tests/settextapitest.py
 	python3 tests/windowenumtest.py
 	python3 tests/desktoptest.py
 	python3 tests/editcontroltest.py

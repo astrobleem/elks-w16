@@ -590,6 +590,11 @@ static int clip_axis(long *dst,long *src,long *n,long limit,long slimit){long q;
  * conversion tables are completed before the first destination mutation. */
 /* Keep the operation word-sized: ia16 -Os miscompiles the narrowed
  * high-word argument (u8)(rop >> 16), passing the low ROP word instead. */
+#if W16_RM_RESOURCE_BITMAPS
+/* Larger resource build uses the first native code bank for this helper.
+ * Keep the ordinary compact runtime's symbol and placement unchanged. */
+#define memory_copy memory_copy_region
+#endif
 static int memory_copy(struct bitmap*d,int dm,int dx,int dy,struct bitmap*s,int sm,int sx,int sy,int w,int h,u16 rop)
 {
  u8 map[16],i,index;int row,col,yy,xx;u32 rgb;struct dc pattern;
@@ -598,6 +603,14 @@ static int memory_copy(struct bitmap*d,int dm,int dx,int dy,struct bitmap*s,int 
   pattern.brushx=memory[dm].brushx;pattern.brushy=memory[dm].brushy;
   pattern.textcolor=memory[dm].textcolor;pattern.bkcolor=memory[dm].bkcolor;
   if(!gdi_pattern_color(&pattern,dx,dy,&rgb))return 0;
+#if W16_RM_RESOURCE_BITMAPS
+  if(bitmap_asset(d)&&d->bpp==4&&!bitmap_asset(s)&&s->bpp==1&&
+     !dx&&!dy&&!sx&&!sy&&w==d->w&&h==d->h){
+   int mapped=asset_mask_e2(d,s,&pattern,bitmap_nearest(d,memory[dm].textcolor),
+                            bitmap_nearest(d,memory[dm].bkcolor));
+   if(mapped)return mapped>0;
+  }
+#endif
  }
  if(!bitmap_writable(d))return 0;
  for(i=0;i<(s->bpp==1?2:16);i++){
@@ -1166,13 +1179,32 @@ static int stretch_pair_bitmap(struct bitmap*s,struct dc*d,GR_GC_INFO*old,
  GrSetGCUseBackground(d->gc,old->usebackground);
  return 1;
 }
+/* Equal positive extents have identical SRCCOPY pixels under all three
+ * Win16 stretch modes. Use the real owned-DDB copy and synchronized clipping,
+ * including same-bitmap overlap. Resampling memory destinations remains
+ * unsupported; the display path below retains its existing stretch modes. */
+static int memory_stretch_identity(int dm,int sm,int dx,int dy,int sx,int sy,int w,int h)
+{
+ int db,sb;long x=dx,y=dy,ax=sx,ay=sy,ww=w,hh=h;
+ struct bitmap *d,*s;
+ if(sm<0||(db=bi(memory[dm].bitmap))<0||(sb=bi(memory[sm].bitmap))<0)return 0;
+ d=&BITMAP(db);s=&BITMAP(sb);
+ if(!memory_point(dm,&dx,&dy)||!memory_point(sm,&sx,&sy))return 0;
+ x=dx;y=dy;ax=sx;ay=sy;
+ if(!clip_axis(&x,&ax,&ww,d->w,s->w)||!clip_axis(&y,&ay,&hh,d->h,s->h))return 1;
+ return memory_copy(d,dm,x,y,s,sm,ax,ay,ww,hh,0xcc);
+}
 u32 g_StretchBlt(u16 ss,u16 ap)
 {
- struct dc*d=dc_get(AW(22));int m=di(AW(12)),b,x,y,end,limitx,limity,pair;u32 rop=AL(0);
+ struct dc*d=dc_get(AW(22));int m=di(AW(12)),dm=di(AW(22)),b,x,y,end,limitx,limity,pair;u32 rop=AL(0);
  long dx=(i16)AW(20),dy=(i16)AW(18),dw=(i16)AW(16),dh=(i16)AW(14);
  long sx=(i16)AW(10),sy=(i16)AW(8),sw=(i16)AW(6),sh=(i16)AW(4),left,top,right,bottom;
  struct bitmap*s;GR_SCREEN_INFO si;GR_GC_INFO old;
  int ax,ay,bx,by;
+ if(dm>=0){
+  if(ap>0xffe8u||rop!=0x00cc0020UL||dw<=0||dh<=0||dw!=sw||dh!=sh)return 0;
+  return memory_stretch_identity(dm,m,dx,dy,sx,sy,dw,dh);
+ }
  if(!d||m<0||(b=bi(memory[m].bitmap))<0)return 0;
  if((rop!=0x00cc0020UL&&rop!=0x008800c6UL
 #if W16_RM_RESOURCE_BITMAPS

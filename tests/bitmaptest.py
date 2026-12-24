@@ -283,6 +283,54 @@ static int stretch(u16 dc,int dx,int dy,int dw,int dh,int sx,int sy,int sw,int s
  args[6]=dc;args[7]=dh;args[8]=dw;args[9]=dy;args[10]=dx;args[11]=9;
  return g_StretchBlt(0,0);
 }
+static int memory_stretch(u16 dst,u16 src,int dx,int dy,int dw,int dh,int sx,int sy,int sw,int sh,u32 rop){
+ args[0]=rop;args[1]=rop>>16;args[2]=sh;args[3]=sw;args[4]=sy;args[5]=sx;
+ args[6]=src;args[7]=dh;args[8]=dw;args[9]=dy;args[10]=dx;args[11]=dst;
+ return g_StretchBlt(0,0);
+}
+static void memory_identity_stretch_test(void){
+ int sd,dd,m,x,y,j;u16 src,dst,s,d;struct bitmap*sb,*db;u8 before[12*9];
+ for(sd=1;sd<=4;sd+=3)for(dd=1;dd<=4;dd+=3){
+  bitmap_shutdown();clean();native_palette.count=16;
+  for(x=0;x<16;x++)native_palette.palette[x].r=native_palette.palette[x].g=native_palette.palette[x].b=x*17;
+  src=dcnew();dst=dcnew();s=bitmap_create(11,7,1,sd,0,0);d=bitmap_create(12,9,1,dd,0,0);
+  assert(s&&d&&bitmap_select(src,s)&&bitmap_select(dst,d));sb=&BITMAP(bi(s));db=&BITMAP(bi(d));
+  bitmap_setcolor(src,0xffffff,1);bitmap_setcolor(dst,0xffffff,1);bitmap_setcolor(dst,0,0);
+  for(y=0;y<7;y++)for(x=0;x<11;x++)bitmap_put(sb,x,y,(x+3*y)&(sd==1?1:15));
+  for(m=1;m<=3;m++){
+   memory[di(dst)].stretchmode=m;
+   for(y=0;y<9;y++)for(x=0;x<12;x++)bitmap_put(db,x,y,dd==1?1:7);
+   assert(memory_stretch(dst,src,-2,1,11,7,0,0,11,7,0xcc0020));
+   for(y=0;y<9;y++)for(x=0;x<12;x++){
+    int want=dd==1?1:7;
+    if(y>=1&&y<8&&x<9){
+      int idx=(x+2+3*(y-1))&(sd==1?1:15);
+      want=sd==dd?idx:sd==1?(idx?15:0):(idx==15);
+    }
+    assert(bitmap_index(db,x,y)==want);before[y*12+x]=want;
+   }
+   assert(!memory_stretch(dst,src,0,0,3,4,0,0,4,4,0xcc0020));
+   assert(!memory_stretch(dst,src,0,0,3,4,0,0,3,4,0x8800c6));
+   assert(!memory_stretch(dst,src,0,0,0,4,0,0,0,4,0xcc0020));
+   for(y=0;y<9;y++)for(x=0;x<12;x++)assert(bitmap_index(db,x,y)==before[y*12+x]);
+  }
+  bitmap_origin(dst,1,1,2,-1);bitmap_origin(src,1,1,-2,1);
+  assert(memory_stretch(dst,src,1,2,3,4,3,-1,3,4,0xcc0020));
+  for(y=0;y<9;y++)for(x=0;x<12;x++){
+   int want=before[y*12+x];
+   if(x>=3&&x<6&&y>=1&&y<5){int idx=(x-2+3*(y-1))&(sd==1?1:15);want=sd==dd?idx:sd==1?(idx?15:0):(idx==15);}
+   assert(bitmap_index(db,x,y)==want);
+  }
+  bitmap_origin(dst,1,1,0,0);bitmap_origin(src,1,1,0,0);
+  for(y=0;y<9;y++)for(x=0;x<12;x++){before[y*12+x]=(x+3*y)&(dd==1?1:15);bitmap_put(db,x,y,before[y*12+x]);}
+  assert(memory_stretch(dst,dst,2,1,10,8,0,0,10,8,0xcc0020));
+  for(y=0;y<9;y++)for(x=0;x<12;x++){
+   j=(x>=2&&y>=1)?(y-1)*12+x-2:y*12+x;
+   assert(bitmap_index(db,x,y)==before[j]);
+  }
+ }
+ bitmap_shutdown();clean();puts("identity memory StretchBlt: three modes, both depths, clipped phase, origins, overlap and atomic refusals passed");
+}
 static void stretch_tests(void){
  int dw,dh,x,y,dx,dy;u16 b,d;u32 want;
  setup(13,11,1);b=load();d=dcnew();assert(bitmap_select(d,b));
@@ -889,6 +937,102 @@ static void memory_mask_test(void){
  puts("Memory E2 mono expansion, pattern phase, clipping and unsupported-brush refusal passed");
 }
 #if W16_RM_RESOURCE_BITMAPS
+static u8 remap_index(int x,int y){return (x+3*y)&15;}
+static void remap_resource(void)
+{
+ int x,y,i,at;
+ setup(17,4,4);
+ for(i=0;i<16;i++)resource[40+i*4]=resource[41+i*4]=resource[42+i*4]=i*17;
+ memset(resource+104,0,length-104);
+ for(y=0;y<4;y++)for(x=0;x<17;x++){
+  at=104+(3-y)*12+x/2;
+  resource[at]|=remap_index(x,y)<<((x&1)?0:4);
+ }
+ /* File-row nibble and byte padding are not logical pixels. */
+ for(y=0;y<4;y++){resource[104+y*12+8]|=0xf;resource[104+y*12+9]=0xff;}
+}
+static void asset_uniform_mask_test(void)
+{
+ u16 h,other,src,dc,sc;int x,y,at,old,want;
+ struct bitmap *d,*s,*copy;
+ remap_resource();h=load();other=load();src=bitmap_create(17,4,1,1,0,0);
+ dc=dcnew();sc=dcnew();assert(h&&other&&src&&bitmap_select(dc,h)&&bitmap_select(sc,src));
+ d=&BITMAP(bi(h));s=&BITMAP(bi(src));copy=&BITMAP(bi(other));
+ assert(bitmap_asset(d)&&bitmap_asset(copy)&&seglive==1);
+ memory[di(dc)].brush=1;memory[di(dc)].textcolor=0;memory[di(dc)].bkcolor=0xffffff;
+ testbrush.style=0;testbrush.color=0x888888;
+ for(y=0;y<4;y++)for(x=0;x<17;x++){old=remap_index(x,y);bitmap_put(s,x,y,old==3||old==7);}
+ segfail=1;assert(memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(bitmap_asset(d)&&(d->used&ASSET_REMAP)&&seglive==1);
+ for(y=0;y<4;y++)for(x=0;x<17;x++){
+  old=remap_index(x,y);want=(old==3||old==7)?8:old;
+  assert(bitmap_index(d,x,y)==want&&bitmap_index(copy,x,y)==old);
+ }
+ /* Compose another actual remap on the already modified logical values. */
+ testbrush.color=0xcccccc;
+ for(y=0;y<4;y++)for(x=0;x<17;x++){old=remap_index(x,y);bitmap_put(s,x,y,old==3||old==7||old==8);}
+ assert(memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(bitmap_asset(d)&&seglive==1&&bitmap_bits(h,40,99,0,0)==40);
+ for(y=0;y<4;y++)for(x=0;x<17;x++){
+  old=remap_index(x,y);want=(old==3||old==7||old==8)?12:old;
+  at=y*10+x/2;assert(((output[at]>>((x&1)?0:4))&15)==want);
+  assert(bitmap_index(d,x,y)==want&&bitmap_index(copy,x,y)==old);
+  if(x==16)assert(!(output[at]&15)&&!output[at+1]);
+ }
+ /* Loaded aliases have independent modifications. Later ordinary writes
+  * materialize the complete logical raster, or leave it unchanged on OOM. */
+ assert(bitmap_setpixel(dc,1,0,0xeeeeee)==0xffffffffUL&&bitmap_asset(d));
+ segfail=0;cache_owner=0;readfail=readcount+1;
+ assert(bitmap_setpixel(dc,1,0,0xeeeeee)==0xffffffffUL&&bitmap_asset(d)&&
+        (d->used&ASSET_REMAP)&&seglive==1);
+ readfail=0;
+ segfail=0;assert(bitmap_setpixel(dc,1,0,0xeeeeee)==0xeeeeee);
+ assert(!bitmap_asset(d)&&!(d->used&ASSET_REMAP)&&seglive==2);
+ for(y=0;y<4;y++)for(x=0;x<17;x++){
+  old=remap_index(x,y);want=(old==3||old==7||old==8)?12:old;
+  if(x==1&&y==0)want=14;
+  assert(bitmap_index(d,x,y)==want&&bitmap_index(copy,x,y)==old);
+ }
+ /* Nonuniform old index: same color at x0 and x16, different mask bits.
+  * A real failed COW must not mutate or pretend it completed. */
+ assert(bitmap_select(dc,other));d=copy;testbrush.color=0x999999;
+ for(y=0;y<4;y++)for(x=0;x<17;x++)bitmap_put(s,x,y,0);
+ bitmap_put(s,0,0,1);segfail=1;
+ assert(!memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(bitmap_asset(d)&&!(d->used&ASSET_REMAP)&&seglive==2);
+ for(y=0;y<4;y++)for(x=0;x<17;x++)assert(bitmap_index(d,x,y)==remap_index(x,y));
+ segfail=0;assert(memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(!bitmap_asset(d)&&seglive==3);
+ for(y=0;y<4;y++)for(x=0;x<17;x++)assert(bitmap_index(d,x,y)==((x||y)?remap_index(x,y):9));
+ bitmap_shutdown();clean();
+ /* Partial/clipped copies and unsupported brushes retain ordinary refusal
+  * and COW; a backing read failure never commits a logical remap. */
+ remap_resource();h=load();src=bitmap_create(17,4,1,1,0,0);dc=dcnew();sc=dcnew();
+ assert(bitmap_select(dc,h)&&bitmap_select(sc,src));d=&BITMAP(bi(h));s=&BITMAP(bi(src));
+ memory[di(dc)].brush=1;memory[di(dc)].textcolor=0;memory[di(dc)].bkcolor=0xffffff;
+ for(y=0;y<4;y++)for(x=0;x<17;x++)bitmap_put(s,x,y,1);
+ segfail=1;testbrush.style=99;
+ assert(!memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ testbrush.style=0;assert(!memblit(dc,sc,0,0,0,0,16,4,0xe20746));
+ cache_owner=0;readfail=readcount+1;
+ assert(!memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(bitmap_asset(d)&&!(d->used&ASSET_REMAP)&&seglive==1);
+ readfail=0;
+ for(y=0;y<4;y++)for(x=0;x<17;x++)assert(bitmap_index(d,x,y)==remap_index(x,y));
+ /* A varying pattern can also make one index nonuniform; do not accept
+  * mere full extent as proof or recolor an alias on allocation failure. */
+ testbrush.style=BS_PATTERN;testbrush.width=0;bmps[0].used=1;bmps[0].w=3;bmps[0].h=2;
+ bmps[0].rows[0]=0xa000;bmps[0].rows[1]=0x4000;bmps[0].mono=0;
+ bmps[0].colors[0]=0x999999;bmps[0].colors[1]=0xeeeeee;
+ assert(!memblit(dc,sc,0,0,0,0,17,4,0xe20746));
+ assert(bitmap_asset(d)&&!(d->used&ASSET_REMAP));
+ testbrush.style=0;memset(bmps,0,sizeof bmps);
+ segfail=0;assert(memblit(dc,sc,0,0,0,0,16,4,0xe20746));
+ assert(!bitmap_asset(d));
+ for(y=0;y<4;y++)for(x=0;x<17;x++)assert(bitmap_index(d,x,y)==(x<16?9:remap_index(x,y)));
+ bitmap_shutdown();clean();
+ puts("Uniform file-backed E2: exact logical composition, independent aliases, padding, COW, nonuniform/partial/read/alloc/brush refusals passed");
+}
 static void asset_test(void)
 {
  u16 handles[BITMAP_LIMIT],h,other,dc;int i,x,y;
@@ -1015,7 +1159,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();empty_eto_test();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();memory_identity_stretch_test();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
@@ -1031,6 +1175,7 @@ int main(int argc,char**argv){
  origin_tests();
  dib_band_test();dib_create_device_test();
  stretch_tests();
+ memory_identity_stretch_test();
  int widths[]={1,7,8,9,15,16,17,31,32,33,71},k,x,y,n;
  u16 b,d,e;
  native_palette.count=16;for(k=0;k<16;k++){native_palette.palette[k].r=k*13;native_palette.palette[k].g=k*7;native_palette.palette[k].b=k*17;}

@@ -2668,10 +2668,20 @@ u32 u_IsZoomed(u16 ss,u16 ap)
 /* SetWindowText(hWnd, lpString) */
 u32 u_SetWindowText(u16 ss, u16 ap)
 {
-    struct wnd *w = win_get(AW(4));
+    struct wnd *w;
+    if(ap>0xfffau)return 0;
+    w = win_get(AW(4));
     if (!w)
         return 0;
     if(w->multiedit)return editmulti_message(w,0x000c,0,AL(0));
+    /* Registered non-dialog windows receive their synchronous WM_SETTEXT,
+     * even during WM_CREATE. The application may parse the original data
+     * instead of using DefWindowProc's caption storage. Win16 SetWindowText
+     * has a void public result. Keep built-in/dialog text paths unchanged. */
+    if(!w->ctl&&!w->isdialog&&(w->procseg||w->procoff)){
+        win_send(w,0x000c,0,AL(0));
+        return 0;
+    }
     fstrncpy_in(w->title, AW(2), AW(0), 100);
     if(w->ctl==CTL_EDIT){w->edit_cursor=w->edit_anchor=(u8)strlen(w->title);w->edit_left=0;}
     vlog("w16: SetWindowText(%04x) \"%s\"\n", AW(4), w->title);
