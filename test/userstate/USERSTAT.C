@@ -780,6 +780,61 @@ static int muldiv_state(void)
 #undef MIN16
 }
 
+/* Pair the real text-align query with ordinary output on two owned DCs. */
+static int textalign_state(void)
+{
+    HDC screen=GetDC(NULL),mem=NULL;
+    HBITMAP bitmap=NULL,previous=NULL;
+    UINT a=TA_RIGHT|TA_BASELINE|TA_NOUPDATECP,b=TA_CENTER|TA_BOTTOM|TA_NOUPDATECP;
+    UINT move=TA_LEFT|TA_TOP|TA_UPDATECP,center=TA_CENTER|TA_TOP|TA_NOUPDATECP;
+    DWORD ext,position;
+    int sl,ml,result=184;
+    if(!screen)return result;
+    mem=CreateCompatibleDC(screen);if(!mem)goto done;
+    bitmap=CreateCompatibleBitmap(screen,96,40);if(!bitmap)goto done;
+    previous=(HBITMAP)SelectObject(mem,bitmap);if(!previous)goto done;
+    result=185;
+    if(GetTextAlign(screen)||GetTextAlign(mem)||GetTextAlign(NULL))goto done;
+    if(SetTextAlign(screen,a)||SetTextAlign(mem,b))goto done;
+    if(GetTextAlign(screen)!=a||GetTextAlign(mem)!=b)goto done;
+    result=186;
+    sl=SaveDC(screen);ml=SaveDC(mem);if(!sl||!ml)goto done;
+    if(SetTextAlign(screen,move)!=a||SetTextAlign(mem,TA_RIGHT)!=b)goto done;
+    if(GetTextAlign(screen)!=move||GetTextAlign(mem)!=TA_RIGHT)goto done;
+    if(!SaveDC(screen)||!SaveDC(mem))goto done;
+    if(SetTextAlign(screen,center)!=move||SetTextAlign(mem,move)!=TA_RIGHT)goto done;
+    if(GetTextAlign(screen)!=center||GetTextAlign(mem)!=move)goto done;
+    if(!RestoreDC(screen,-1)||!RestoreDC(mem,-1))goto done;
+    if(GetTextAlign(screen)!=move||GetTextAlign(mem)!=TA_RIGHT)goto done;
+    if(!RestoreDC(screen,sl)||!RestoreDC(mem,ml))goto done;
+    if(GetTextAlign(screen)!=a||GetTextAlign(mem)!=b)goto done;
+    result=187;
+    if(SetTextAlign(screen,move)!=a||SetTextAlign(mem,move)!=b)goto done;
+    ext=GetTextExtent(screen,"ABC",3);
+    if(!LOWORD(ext))goto done;
+    MoveTo(screen,20,20);position=GetCurrentPosition(screen);
+    if(GetTextAlign(screen)!=move||GetCurrentPosition(screen)!=position||
+       position!=MAKELONG(20,20)||!TextOut(screen,100,100,"ABC",3))goto done;
+    if(GetTextAlign(screen)!=move||GetCurrentPosition(screen)!=MAKELONG(20+LOWORD(ext),20))goto done;
+    result=188;
+    ext=GetTextExtent(mem,"ABC",3);
+    if(!LOWORD(ext))goto done;
+    MoveTo(mem,10,10);position=GetCurrentPosition(mem);
+    if(GetTextAlign(mem)!=move||GetCurrentPosition(mem)!=position||
+       position!=MAKELONG(10,10)||!TextOut(mem,90,90,"ABC",3))goto done;
+    position=MAKELONG(10+LOWORD(ext),10);
+    if(GetTextAlign(mem)!=move||GetCurrentPosition(mem)!=position)goto done;
+    if(SetTextAlign(mem,center)!=move||!TextOut(mem,40,15,"ABC",3))goto done;
+    if(GetTextAlign(mem)!=center||GetCurrentPosition(mem)!=position||
+       GetTextAlign(screen)!=move)goto done;
+    result=0;
+done:
+    if(mem&&previous)SelectObject(mem,previous);
+    if(mem)DeleteDC(mem);
+    if(bitmap)DeleteObject(bitmap);
+    ReleaseDC(NULL,screen);return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -817,6 +872,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='B') return brushorigin_state();
     if (*line=='N') return menu_mutation_state(instance);
     if (*line=='D') return muldiv_state();
+    if (*line=='L') return textalign_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

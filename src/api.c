@@ -118,7 +118,7 @@ u32 g_SaveDC(u16,u16),g_RestoreDC(u16,u16),g_GetROP2(u16,u16);
 u32 g_CreateFont(u16,u16),g_SetROP2(u16, u16), g_CreateDC(u16, u16), g_CreateFontIndirect(u16, u16), g_DeleteDC(u16, u16);
 u32 g_GetDeviceCaps(u16, u16), g_GetTextMetrics(u16, u16), g_AddFontResource(u16, u16), g_RemoveFontResource(u16, u16);
 u32 g_GetMapMode(u16,u16),g_GetTextColor(u16,u16);
-u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_ExtTextOut(u16, u16);
+u32 g_GetNearestColor(u16, u16), g_SetTextAlign(u16, u16), g_GetTextAlign(u16,u16), g_ExtTextOut(u16, u16);
 u32 g_MulDiv(u16,u16);
 u32 k_GetModuleUsage(u16, u16);
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16);
@@ -407,6 +407,7 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 150, W16_RO_STRING("UnrealizeObject"),   2, 0, H(g_UnrealizeObject) },
     { G, 154, W16_RO_STRING("GetNearestColor"),   6, 0, H(g_GetNearestColor) },
     { G, 346, W16_RO_STRING("SetTextAlign"),      4, 0, H(g_SetTextAlign) },
+    { G, 345, W16_RO_STRING("GetTextAlign"),      2, 0, H(g_GetTextAlign) },
     { G, 351, W16_RO_STRING("ExtTextOut"),       22, 0, H(g_ExtTextOut) },
     { G, 75, W16_RO_STRING("GetBkColor"), 2, 0, H(g_GetBkColor) },
     { G,97,W16_RO_STRING("GetWindowOrg"),2,0,H(g_GetWindowOrg) },

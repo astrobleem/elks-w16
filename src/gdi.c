@@ -1236,6 +1236,16 @@ u32 g_SetTextAlign(u16 ss, u16 ap)
     return prev;
 }
 
+/* Win3.0 UINT GetTextAlign(hdc): query the current flags only; do not
+ * change the current point or resurrect a released measurement DC. */
+u32 g_GetTextAlign(u16 ss,u16 ap)
+{
+    struct dc *d;
+    if(ap>0xfffeu)return 0;
+    d=dc_get(AW(0));
+    return d?d->textalign:bitmap_get_textalign(AW(0));
+}
+
 /* EnumFonts(hdc,face,callback,lParam): only the actual system raster font. */
 u32 g_EnumFonts(u16 ss,u16 ap)
 {

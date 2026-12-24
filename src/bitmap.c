@@ -1366,6 +1366,10 @@ u16 bitmap_textmode(u16 h,u16 value,int align)
  else{if(value!=1&&value!=2)return 0;old=memory[m].bkmode;memory[m].bkmode=value;}
  return old;
 }
+u16 bitmap_get_textalign(u16 h)
+{
+ int m=di(h);return m<0?0:memory[m].textalign;
+}
 int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
 {
  struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,cw;long width=0,cell;struct text_justify j;

@@ -1,2 +1,2 @@
 /* Shared by the C dispatch bound and the assembly stub table. */
-#define W16_API_SLOTS 410
+#define W16_API_SLOTS 411

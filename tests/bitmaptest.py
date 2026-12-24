@@ -756,9 +756,12 @@ static void memory_text_test(void){
  for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((y>=3&&y<16&&(x==2||x==4))?15:0));
  assert(bitmap_textmode(d,1,0)==2);assert(bitmap_textmode(d,0,0)==0);
  assert(bitmap_text(d,3,3,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),4,3)==15);
+ assert(!bitmap_get_textalign(d));
  assert(bitmap_savedc(d));assert(bitmap_textmode(d,25,1)==0);bitmap_moveto(d,6,20);
+ assert(bitmap_get_textalign(d)==25&&bitmap_current_position(d)==0x00140006UL);
  assert(bitmap_text(d,123,123,99,0,1));assert(memory[di(d)].curx==9);assert(bitmap_index(&BITMAP(bi(b)),6,9)==15);
- assert(bitmap_restoredc(d,-1));assert(memory[di(d)].textalign==0&&memory[di(d)].bkmode==1);
+ assert(bitmap_get_textalign(d)==25&&bitmap_current_position(d)==0x00140009UL);
+ assert(bitmap_restoredc(d,-1));assert(!bitmap_get_textalign(d)&&memory[di(d)].textalign==0&&memory[di(d)].bkmode==1);
  bitmap_origin(d,1,1,4,5);assert(bitmap_text(d,-4,-5,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),0,0)==15);
  assert(!bitmap_text(d,0,0,99,65535,2));assert(!bitmap_text(d,0,0,99,0,-1));
  bitmap_origin(d,1,1,0,0);assert(bitmap_text(d,32767,0,99,0,2));
