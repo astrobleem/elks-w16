@@ -12,11 +12,13 @@ W16 is a native Win16 compatibility layer. It loads Windows NE executables, impl
 
 ## Install
 
-W16 is available in the official [EPT nightly repository](http://ept-repo.com/). With a network-connected ELKS machine and EPT installed:
+W16 is available in the official [EPT repository](https://ept-repo.com/) as a stable release (v0.1.0) and a nightly build. With a network-connected ELKS machine and EPT installed:
 
 ```sh
-ept install -n w16
+ept install w16
 ```
+
+For the latest development build, use `ept install -n w16`.
 
 The package includes W16, the graphical program browser, matching Nano-X servers and **[Wonderland Royal Pinball](https://github.com/astrobleem/wonderland-pinball)**. No separate Windows installation is needed.
 
