@@ -362,6 +362,7 @@ int gdi_pattern_color(struct dc*,int,int,u32*);
 u16 bitmap_textmode(u16,u16,int);
 u16 bitmap_get_textalign(u16);
 int bitmap_text(u16,int,int,u16,u16,int);
+int bitmap_opaque_rect(u16,int,int,int,int);
 struct text_justify *bitmap_justification(u16);
 u32 bitmap_current_position(u16);
 struct text_justify *gdi_justification(u16);

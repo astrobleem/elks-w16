@@ -261,6 +261,27 @@ static void bitmap_solid_span(struct bitmap *b,int x,int end,int y,u8 index)
  }
  while(x<end)bitmap_put(b,x++,y,index);
 }
+/* ExtTextOut with zero glyphs and ETO_OPAQUE fills the supplied logical
+ * rectangle with the DC background, regardless of BkMode, brush or ROP2.
+ * Map and clip endpoints in wide arithmetic before touching owned pixels. */
+int bitmap_opaque_rect(u16 h,int l,int t,int r,int b)
+{
+ int m=di(h),i,y;long left=l,top=t,right=r,bottom=b,q;u8 color;
+ struct bitmap *bm;
+ if(m<0||(i=bi(memory[m].bitmap))<0)return 0;
+ bm=&BITMAP(i);
+ if(left>right){q=left;left=right;right=q;}
+ if(top>bottom){q=top;top=bottom;bottom=q;}
+ left+=(long)memory[m].vx-memory[m].wx;right+=(long)memory[m].vx-memory[m].wx;
+ top+=(long)memory[m].vy-memory[m].wy;bottom+=(long)memory[m].vy-memory[m].wy;
+ if(left<0)left=0;if(top<0)top=0;
+ if(right>bm->w)right=bm->w;if(bottom>bm->h)bottom=bm->h;
+ if(left>=right||top>=bottom)return 1;
+ if(!bitmap_writable(bm))return 0;
+ color=bitmap_nearest(bm,memory[m].bkcolor);
+ for(y=(int)top;y<bottom;y++)bitmap_solid_span(bm,(int)left,(int)right,y,color);
+ return 1;
+}
 int bitmap_patblt(u16 h,i16 x,i16 y,i16 w,i16 height,u32 rop,u32 color,u16 style,int nullbrush)
 {
  int m=di(h),i,row,col;u8 index=0,mask;struct bitmap*b;

@@ -1237,8 +1237,16 @@ u32 g_ExtTextOut(u16 ss, u16 ap)
     struct dc *d = dc_get(AW(20));
     int rc[4];
     static u8 warned;
-    if (!d)
-        return 0;
+    if (!d) {
+        /* Only the measured empty-glyph memory-DC operation is supported.
+         * In particular, do not pretend to support clipped/positioned text. */
+        if(ap>0xffeau||n||(opts!=0&&opts!=ETO_OPAQUE&&
+           opts!=(ETO_OPAQUE|ETO_CLIPPED))||!bitmap_rop2(AW(20),0))return 0;
+        if(!(opts&ETO_OPAQUE)||!(rs||ro))return 1;
+        if(ro>0xfff8u||((u32)rs<<4)+ro>0xffff8UL)return 0;
+        return bitmap_opaque_rect(AW(20),(i16)rd16(rs,ro),(i16)rd16(rs,ro+2),
+                                  (i16)rd16(rs,ro+4),(i16)rd16(rs,ro+6));
+    }
     if (rs || ro) {
         rc[0] = (i16)rd16(rs, ro); rc[1] = (i16)rd16(rs, ro + 2);
         rc[2] = (i16)rd16(rs, ro + 4); rc[3] = (i16)rd16(rs, ro + 6);

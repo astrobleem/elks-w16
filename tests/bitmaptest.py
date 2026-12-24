@@ -166,6 +166,16 @@ gdi=(root/'src/gdi.c').read_text()
 code+=gdi[gdi.index('u32 g_GetBkColor('):gdi.index('u32 g_SetBkColor(')]
 code+=gdi[gdi.index('u32 g_CreateBitmap('):gdi.index('/* CreatePatternBrush copies')]
 code+=r"""
+#define ETO_OPAQUE 2
+#define ETO_CLIPPED 4
+#define vlog(...) ((void)0)
+static int text_out(struct dc*d,int x,int y,u16 s,u16 o,int n,u16 opts,const int *r){
+ assert(d==&dest);return 123;
+}
+"""
+code+=gdi[gdi.index('u32 g_ExtTextOut('):gdi.index('/* Win3.0 MulDiv:')]
+
+code+=r"""
 static void wordput(int o,int v){resource[o]=v;resource[o+1]=v>>8;}
 static int pattern(int x,int y){return ((x*3+y*7)%11)<5;}
 static void setup(int w,int h,int bpp){
@@ -746,6 +756,62 @@ static void lowmemory_flood_test(void){
  maxallocbytes=16384;bitmap_shutdown();clean();
  printf("flood: full256 canvas succeeds with all far allocations disabled\n");
 }
+static int empty_eto(u16 dc,u16 flags,u16 seg,u16 off,u16 n,u16 ap){
+ memset(args,0,sizeof args);args[10]=dc;args[7]=flags;args[6]=seg;args[5]=off;args[2]=n;
+ args[9]=30000;args[8]=-30000;
+ return g_ExtTextOut(0,ap);
+}
+static void eto_rect(int l,int t,int r,int b){
+ wr16(99,80,l);wr16(99,82,t);wr16(99,84,r);wr16(99,86,b);
+}
+static void empty_eto_test(void){
+ u16 dc,b;int depth,x,y,foreground_requests;u8 prior[32*24];struct bitmap *bm;
+ for(depth=1;depth<=4;depth+=3){
+  bitmap_shutdown();clean();native_palette.count=16;
+  for(x=0;x<16;x++)native_palette.palette[x].r=native_palette.palette[x].g=native_palette.palette[x].b=x*17;
+  b=bitmap_create(31,24,1,depth,0,0);dc=dcnew();assert(b&&bitmap_select(dc,b));bm=&BITMAP(bi(b));
+  bitmap_textmode(dc,1,0);bitmap_textmode(dc,1,1);bitmap_moveto(dc,7,8);
+  bitmap_rop2(dc,7);bitmap_setcolor(dc,0xffffff,1);bitmap_setcolor(dc,0x777777,0);
+  foreground_requests=requests;
+  eto_rect(-5,2,20,15);assert(empty_eto(dc,2,99,80,0,0));
+  bitmap_origin(dc,1,1,-3,4);bitmap_setcolor(dc,0,1);
+  eto_rect(10,-6,30,8);assert(empty_eto(dc,6,99,80,0,0));
+  bitmap_origin(dc,1,1,0,0);
+  for(y=0;y<24;y++)for(x=0;x<31;x++){
+   int want=(x<20&&y>=2&&y<15&&!(x>=7&&x<27&&y<12))?(depth==1?1:15):0;
+   assert(bitmap_index(bm,x,y)==want);prior[y*31+x]=want;
+  }
+  assert(!empty_eto(dc,2,99,65529u,0,0));
+  assert(!empty_eto(dc,2,0xffff,0xfff0,0,0));
+  assert(!empty_eto(dc,2,99,80,0,0xffeb));
+  assert(!empty_eto(dc,2,99,80,1,0));assert(!empty_eto(dc,0x82,99,80,0,0));
+  assert(!empty_eto(0xffff,2,99,80,0,0));assert(empty_eto(dc,2,0,0,0,0));
+  assert(empty_eto(dc,0,0,0,0,0));
+  eto_rect(20,15,0,0);assert(empty_eto(dc,2,99,80,0,0));
+  for(y=0;y<15;y++)for(x=0;x<20;x++)prior[y*31+x]=0;
+  eto_rect(0,0,0,0);assert(empty_eto(dc,2,99,80,0,0));
+  for(y=0;y<24;y++)for(x=0;x<31;x++)assert(bitmap_index(bm,x,y)==prior[y*31+x]);
+  assert(bitmap_rop2(dc,0)==7&&bitmap_get_textalign(dc)==1&&bitmap_current_position(dc)==0x00080007UL);
+  assert(bitmap_getcolor(dc,0)==0x777777&&bitmap_getcolor(dc,1)==0&&memory[di(dc)].bkmode==1);
+  assert(requests==foreground_requests); /* no Nano-X requests for owned memory pixels */
+  bitmap_origin(dc,1,1,32767,-32768);bitmap_setcolor(dc,0xffffff,1);
+  eto_rect(-32768,32767,-32735,32767);assert(empty_eto(dc,2,99,80,0,0));
+  for(y=0;y<24;y++)for(x=0;x<31;x++)assert(bitmap_index(bm,x,y)==prior[y*31+x]);
+ }
+ bitmap_shutdown();clean();
+#if W16_RM_RESOURCE_BITMAPS
+ setup(8,8,1);b=load();dc=dcnew();assert(b&&bitmap_select(dc,b));
+ assert(bitmap_asset(&BITMAP(bi(b))));segfail=1;
+ eto_rect(0,0,8,8);assert(!empty_eto(dc,2,99,80,0,0));
+ for(y=0;y<8;y++)for(x=0;x<8;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==pattern(x,y));
+ segfail=0;bitmap_setcolor(dc,0,1);assert(empty_eto(dc,2,99,80,0,0));
+ for(y=0;y<8;y++)for(x=0;x<8;x++)assert(!bitmap_index(&BITMAP(bi(b)),x,y));
+ assert(!bitmap_asset(&BITMAP(bi(b))));
+ bitmap_shutdown();clean();
+#endif
+ assert(empty_eto(9,2,0,0,0,0)==123); /* unchanged display dispatch */
+ puts("empty ETO: opaque/clipped background, both depths, origins, untouched DC state, bounds and refusals passed");
+}
 static void memory_text_test(void){
  u16 d,b;int x,y,k;bitmap_shutdown();
  for(k=0;k<224;k++){testfont_width[k]=3;for(y=0;y<13;y++)testfont_bits[k*13+y]=0xa000;}
@@ -949,7 +1015,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();return 0;
+ asset_test();empty_eto_test();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
@@ -958,6 +1024,7 @@ int main(int argc,char**argv){
  stock_gray_mask_test();
  lowmemory_flood_test();
  memory_text_test();
+ empty_eto_test();
  masked_pattern_test();
  small_ddb_bits_test();
  ddb_bits_test();
