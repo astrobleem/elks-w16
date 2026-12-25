@@ -374,8 +374,9 @@ static void wide_copy_and_solid_span_tests(void) {
  d=dcnew();assert(bitmap_select(d,b));gdi_map_init(&dest);
  surface_width=340;win.cw=340;win.ch=100;
  for(y=0;y<100;y++)for(x=0;x<340;x++)surface[y*340+x]=0xabcdef;
- indexed=0;mode=3;foreground=77;usebackground=1;bitmap_requests=max_payload=0;
+ indexed=0;mode=3;foreground=77;usebackground=1;bitmap_requests=max_payload=0;pixel_flags=1;
  assert(blit(d,3,2,101,50,333,4,0x00cc0020UL));
+ assert(foreground==77&&(pixel_flags&1));pixel_flags=0;
  for(y=0;y<100;y++)for(x=0;x<340;x++){
   expect=0xabcdef;
   if(x>=3&&x<336&&y>=2&&y<6){u32 c=((3*(x+98)+5*(y+48))&15)*17;expect=c|(c<<8)|(c<<16);}
@@ -410,6 +411,7 @@ static void stretch_batch_tests(void){
   for(i=0;i<10000;i++)surface[i]=0xabcdef;
   foreground=77;background=55;usebackground=clipped;mode=3;pixel_flags=1;requests=bitmap_requests=0;
   assert(stretch(d,dx,dy,w,h,0,0,w,96,0x00cc0020UL));
+  assert(foreground==77&&(pixel_flags&1));
   oldcalls=requests;assert(!bitmap_requests);memcpy(reference,surface,sizeof reference);
   for(i=0;i<10000;i++)surface[i]=0xabcdef;
   pixel_flags=0;requests=bitmap_requests=max_payload=0;

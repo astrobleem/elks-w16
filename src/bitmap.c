@@ -744,6 +744,15 @@ static int crop_paint_copy(struct dc *d,long *x,long *y,long *sx,long *sy,long *
 }
 #endif
 
+/* A saved Nano-X foreground may be a raw indexed pixel, not RGB.
+ * Restoring it as RGB changes the server's XOR mask while the GDI cache
+ * still believes that the original pixel value is installed. */
+static void restore_bitmap_fg(struct dc *d,const GR_GC_INFO *old)
+{
+ if(old->fgispixelval)GrSetGCForegroundPixelVal(d->gc,(GR_PIXELVAL)old->foreground);
+ else GrSetGCForeground(d->gc,old->foreground);
+}
+
 u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
@@ -793,7 +802,7 @@ u32 g_BitBlt(u16 ss,u16 ap)
    GrSetGCForeground(d->gc,rgb_to_gr(rgb));
    GrFillRect(d->wid,d->gc,dx+col,dy+row,1,1);
   }
-  GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);return 1;
+  restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);return 1;
  }
  GrGetGCInfo(d->gc,&old);
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
@@ -835,7 +844,7 @@ u32 g_BitBlt(u16 ss,u16 ap)
   else{struct dib_rgb*c=&s->palette[bit];rgb=(u32)c->r|((u32)c->g<<8)|((u32)c->b<<16);}
   GrSetGCForeground(d->gc,rgb_to_gr(rgb));GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
  }
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);return 1;
+ restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);return 1;
 }
 
 /* Win16 BITMAP: four WORDs, two BYTEs, then a null far bmBits pointer.
@@ -1161,7 +1170,7 @@ u32 g_StretchBlt(u16 ss,u16 ap)
   }
  }
 restore:
- GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+ restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);
  return 1;
 }
 
@@ -1334,7 +1343,7 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
    GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,index)));
    GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
   }
-  GrSetGCForeground(d->gc,old.foreground);GrSetGCMode(d->gc,old.mode);
+  restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);
  }
  release_bitmap(i);return hh;
 }
