@@ -11,6 +11,54 @@
 #include <unistd.h>
 #include <sys/time.h>
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_GetWindowLong w16_doc_u_GetWindowLong
+#define u_SetWindowLong w16_doc_u_SetWindowLong
+#define u_GetWindowWord w16_doc_u_GetWindowWord
+#define u_SetWindowWord w16_doc_u_SetWindowWord
+#define u_GetWindowRect w16_doc_u_GetWindowRect
+#define u_SetClassWord w16_doc_u_SetClassWord
+#define u_GetKeyboardState w16_doc_u_GetKeyboardState
+#define u_GetAsyncKeyState w16_doc_u_GetAsyncKeyState
+#define u_GetKeyState w16_doc_u_GetKeyState
+#define u_DefFrameProc w16_doc_u_DefFrameProc
+#define u_DefMDIChildProc w16_doc_u_DefMDIChildProc
+#define u_TranslateMDISysAccel w16_doc_u_TranslateMDISysAccel
+#define u_GetInternalWindowPos w16_doc_u_GetInternalWindowPos
+#define u_SetInternalWindowPos w16_doc_u_SetInternalWindowPos
+#define u_ArrangeIconicWindows w16_doc_u_ArrangeIconicWindows
+#define u_GetWindowText w16_doc_u_GetWindowText
+#define u_GetWindowTextLength w16_doc_u_GetWindowTextLength
+#define u_SetWindowText w16_doc_u_SetWindowText
+#define u_GetClassName w16_doc_u_GetClassName
+#define u_FindWindow w16_doc_u_FindWindow
+#define u_GetNextDlgTabItem w16_doc_u_GetNextDlgTabItem
+#define u_MapDialogRect w16_doc_u_MapDialogRect
+#define u_GetDlgItemInt w16_doc_u_GetDlgItemInt
+#define u_SetDlgItemInt w16_doc_u_SetDlgItemInt
+#define u_GetDlgItem w16_doc_u_GetDlgItem
+#define u_GetDlgItemText w16_doc_u_GetDlgItemText
+#define u_SendDlgItemMessage w16_doc_u_SendDlgItemMessage
+#define u_CheckRadioButton w16_doc_u_CheckRadioButton
+#define u_CheckDlgButton w16_doc_u_CheckDlgButton
+#define u_IsDlgButtonChecked w16_doc_u_IsDlgButtonChecked
+#define u_SetDlgItemText w16_doc_u_SetDlgItemText
+#endif
+#if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
+#define u_LoadIcon w16_asset_u_LoadIcon
+#define u_LoadIconHandler w16_asset_u_LoadIconHandler
+#define u_CopyIcon w16_asset_u_CopyIcon
+#define u_GetIconId w16_asset_u_GetIconId
+#endif
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define u_DialogBoxIndirect w16_overlay_u_DialogBoxIndirect
+#define u_DialogBox w16_overlay_u_DialogBox
+#define u_CreateDialog w16_overlay_u_CreateDialog
+#define u_MessageBox w16_overlay_u_MessageBox
+#define u_IsDialogMessage w16_overlay_u_IsDialogMessage
+#define u_DlgDirList w16_overlay_u_DlgDirList
+#define u_DlgDirSelect w16_overlay_u_DlgDirSelect
+#endif
 #include "launch.h"
 #include "filelist.h"
 #include "dib.h"

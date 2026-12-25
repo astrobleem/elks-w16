@@ -8,6 +8,19 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "w16.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define k_lopen w16_doc_k_lopen
+#define k_lcreat w16_doc_k_lcreat
+#define k_lclose w16_doc_k_lclose
+#define k_lread w16_doc_k_lread
+#define k_lwrite w16_doc_k_lwrite
+#define k_llseek w16_doc_k_llseek
+#define k_OpenFile w16_doc_k_OpenFile
+#define k_GetTempFileName w16_doc_k_GetTempFileName
+#define k_GetWindowsDirectory w16_doc_k_GetWindowsDirectory
+#define k_GetDriveType w16_doc_k_GetDriveType
+#define k_GetTempDrive w16_doc_k_GetTempDrive
+#endif
 
 /* The default DOS job file table has 20 entries. Reserve 0..4 for
  * standard devices and return only task-local file handles 5..19, so the

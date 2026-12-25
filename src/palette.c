@@ -3,6 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_CreatePalette w16_overlay_g_CreatePalette
+#define g_GetPaletteEntries w16_overlay_g_GetPaletteEntries
+#endif
 #define PALETTE_BASE 0x0e00
 #define PALETTE_COUNT 8
 #define DEFAULT_PALETTE 0x031e

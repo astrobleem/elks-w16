@@ -1,5 +1,9 @@
 /* Distribute actual break spacing in pixels, with a retained rounding error. */
 #include "wapi.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_SetTextJustification w16_overlay_g_SetTextJustification
+#define g_GetCurrentPosition w16_overlay_g_GetCurrentPosition
+#endif
 struct text_justify *gdi_justification(u16 h)
 {struct dc *d=dc_get(h);return d?&d->justify:bitmap_justification(h);}
 int justify_step(struct text_justify *j)

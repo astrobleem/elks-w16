@@ -68,7 +68,11 @@ static u16 preallocate(u16 a,u16 s,u16 p,u16 fn)
     wr16(a,0,16);wr16(a,2,a);wr16(a,16,rd16(s,p+6));wr32(a,18,rd32(s,p+8));wr16(a,22,0);
     return g_CreateBrushIndirect(a,0);
 }
+#if W16_NATIVE_OVL
+u32 w16_overlay_metafile(u16 ss,u16 ap)
+#else
 u32 g_PlayMetaFile(u16 ss,u16 ap)
+#endif
 {
     u16 h=AW(0),dc=AW(2),s,lim,n,maxrec,p,a=0,k=0,i,j,fn,words,creates,pen,brush,result=0;
     u16 objects[NM]={0},active[NM]={0};u32 ptr,bytes,total,max;

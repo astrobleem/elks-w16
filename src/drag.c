@@ -3,6 +3,10 @@
  * never native pointers. No screen-sized buffers or per-window state. */
 #include <string.h>
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_DragObject w16_doc_u_DragObject
+#define u_MessageBeep w16_doc_u_MessageBeep
+#endif
 #define DRAG_BYTES 18
 #define WM_DROPOBJECT 0x022a
 #define WM_QUERYDROPOBJECT 0x022b

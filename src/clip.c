@@ -2,6 +2,9 @@
  * The server also clips drawing to actual window visibility; queries here
  * describe the DC's own client/paint region, not occlusion by other windows. */
 #include "wapi.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_RectVisible w16_overlay_g_RectVisible
+#endif
 #include <string.h>
 static void dc_bounds(struct dc *d,GR_RECT *rect)
 {

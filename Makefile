@@ -22,11 +22,16 @@ samples:
 	sh test/assetremap/build.sh
 	sh test/settext/build.sh
 	sh test/idstretch/build.sh
+	sh test/nativeovl/build.sh
+	sh test/coldovl/build.sh
+	sh test/assetovl/build.sh
+	sh test/docovl/build.sh
 	sh test/movtest/build.sh
 
 test-input:
 	python3 tests/elksrawkbdtest.py
 	python3 tests/w16launchtest.py
+	python3 tests/w16launchtest.py --low-ram
 
 test: test-input host samples
 	bash tests/hosttest.sh
@@ -41,6 +46,10 @@ test: test-input host samples
 	./src/w16host test/assetremap/ASREMAP.EXE
 	./src/w16host test/settext/SETTEXT.EXE
 	./src/w16host test/idstretch/IDSTR.EXE
+	./src/w16host test/nativeovl/OVLTEST.EXE
+	./src/w16host test/coldovl/COLDTEST.EXE
+	./src/w16host test/assetovl/ASSETQA.EXE
+	./src/w16host test/docovl/DOCQA.EXE
 	python3 tests/apiprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py

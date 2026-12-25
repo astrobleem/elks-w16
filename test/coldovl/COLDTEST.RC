@@ -1,0 +1,8 @@
+#include <windows.h>
+ColdMenu MENU
+BEGIN
+    POPUP "File"
+    BEGIN
+        MENUITEM "Original", 101
+    END
+END

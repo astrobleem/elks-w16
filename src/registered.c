@@ -1,5 +1,8 @@
 /* Process-local registered-message names; no cross-process broker is present. */
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define u_RegisterWindowMessage w16_overlay_u_RegisterWindowMessage
+#endif
 #include <stdlib.h>
 #include <string.h>
 #define REGISTERED_MAX 32

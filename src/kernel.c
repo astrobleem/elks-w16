@@ -7,6 +7,16 @@
 #include <stdlib.h>
 #include <time.h>
 #include "w16.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define k_GetProfileInt w16_doc_k_GetProfileInt
+#define k_GetProfileString w16_doc_k_GetProfileString
+#define k_GetPrivateProfileInt w16_doc_k_GetPrivateProfileInt
+#define k_GetPrivateProfileString w16_doc_k_GetPrivateProfileString
+#define k_WriteProfileString w16_doc_k_WriteProfileString
+#define k_WritePrivateProfileString w16_doc_k_WritePrivateProfileString
+#define k_MapVirtualKey w16_doc_k_MapVirtualKey
+#define k_GetKeyNameText w16_doc_k_GetKeyNameText
+#endif
 #include "launch.h"
 
 struct ne_module *w16_mod,*w16_aux;

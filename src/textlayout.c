@@ -1,5 +1,10 @@
 /* Bounded single-line DrawText using the same real system-font metrics as TextOut. */
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_DrawText w16_doc_u_DrawText
+#define u_TabbedTextOut w16_doc_u_TabbedTextOut
+#define u_GetTabbedTextExtent w16_doc_u_GetTabbedTextExtent
+#endif
 #define DT_CENTER 1
 #define DT_RIGHT 2
 #define DT_VCENTER 4

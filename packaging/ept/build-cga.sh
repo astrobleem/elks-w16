@@ -1,6 +1,16 @@
 #!/bin/sh
 set -eu
 
+# Native overlays are an opt-in package build, not the default release.
+# Reject unqualified experimental modes rather than silently packaging mode 0.
+W16_NATIVE_OVL=${W16_NATIVE_OVL:-0}
+case "$W16_NATIVE_OVL" in
+    0) W16_EPT_LOW_RAM=0; PROFILE_CFLAGS= ;;
+    4) W16_EPT_LOW_RAM=1; PROFILE_CFLAGS=-DW16_EPT_LOW_RAM ;;
+    *) echo 'EPT supports W16_NATIVE_OVL=0 (default) or 4 (low-memory real mode).' >&2; exit 2 ;;
+esac
+export W16_EPT_LOW_RAM
+
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
     echo 'usage: build-cga.sh PINNED_MICROWINDOWS_TARBALL [PINNED_PINBALL_EXE]' >&2
     exit 2
@@ -15,10 +25,18 @@ if [ "$#" -eq 2 ]; then
         /*) PINBALL_EXE=$2 ;;
         *) PINBALL_EXE=$PWD/$2 ;;
     esac
-    # The Wonderland Royal Pinball build, supplied separately by the EPT FETCH step.
-    PINBALL_SHA256=0c7f2b328be91bc729870d1a5a312290dc87e56dacd1d37e26fa8aa22ad450f7
+    # EPT's existing legacy recipe supplies the original immutable Pinball.
+    # The low-memory release can also use the independently pinned new game.
+    # Never replace the supplied bytes or silently change the EPT profile.
+    LEGACY_PINBALL_SHA256=0c7f2b328be91bc729870d1a5a312290dc87e56dacd1d37e26fa8aa22ad450f7
+    RELEASE_PINBALL_SHA256=3c1bc5a61ccd24b84e0ea0a1ba5cbc740cacb2f41780ccbe3fe47230d100c466
     test -s "$PINBALL_EXE"
-    printf '%s  %s\n' "$PINBALL_SHA256" "$PINBALL_EXE" | sha256sum --check --status
+    PINBALL_SHA256=$(sha256sum "$PINBALL_EXE")
+    PINBALL_SHA256=${PINBALL_SHA256%% *}
+    case "$W16_NATIVE_OVL:$PINBALL_SHA256" in
+        0:$LEGACY_PINBALL_SHA256|4:$LEGACY_PINBALL_SHA256|4:$RELEASE_PINBALL_SHA256) ;;
+        *) echo 'EPT: Pinball input does not match the selected verified package profile.' >&2; exit 2 ;;
+    esac
 fi
 
 : "${TOPDIR:=${ELKS:?set ELKS or TOPDIR to the configured ELKS source tree}}"
@@ -44,12 +62,15 @@ done
 CGA_MODE=mono CGA_PAN=0 CGA_VWIDTH=640 CGA_VHEIGHT=300 ELKS_KBD=scancode \
     NANOX_HEAP=0x2000 NANOX_STARTUP_TRACE=0 W16_OPTIONAL_COM1=0 CGA_OUT="$WORK/nanox" MWDIR="$MWDIR" \
     sh scripts/build-nanox-cga.sh
-VGA_OUT="$WORK/vga" MWDIR="$MWDIR" ELKS_KBD=scancode NANOX_HEAP=0x2000 NANOX_REGIONS=0     sh scripts/build-nanox-vga.sh
+VGA_OUT="$WORK/vga" MWDIR="$MWDIR" ELKS_KBD=scancode NANOX_HEAP=0x2000 NANOX_REGIONS=0 NANOX_PACK_FONTS="$W16_EPT_LOW_RAM" sh scripts/build-nanox-vga.sh
 NANOX_DISPLAY=tandy NANOX_STOCK_TANDY=1 VGA_OUT="$WORK/tandy" MWDIR="$MWDIR" ELKS_KBD=scancode ELKS_KBD_LAYOUT=tandy NANOX_HEAP=0x2000 NANOX_REGIONS=0 sh scripts/build-nanox-vga.sh
 make -C src clean
 make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$WORK/nanox" \
     W16_RM_CLIP=0 W16_RM_LARGE_WINDOWS=0 W16_RM_PATTERN_BRUSH=0 \
-    W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0
+    W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0 W16_NATIVE_OVL="$W16_NATIVE_OVL"
+if test "$W16_NATIVE_OVL" = 4; then
+    python3 tests/nativeovltest.py src/w16-ro.elf src/w16 3
+fi
 ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
     -mno-segment-relocation-stuff -ffunction-sections -fdata-sections -DELKS=1 -DUNIX=1 -DNDEBUG=1 \
     '-DMWCONFIG_FILE="mwconfig.elks"' -DMWPIXEL_FORMAT=MWPF_PALETTE \
@@ -59,7 +80,7 @@ ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
 ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
     -mno-segment-relocation-stuff -ffunction-sections -fdata-sections -maout-heap=4096 -maout-stack=1024 \
     -I"$TOPDIR/include" -I"$TOPDIR/libc/include" -I"$TOPDIR/elks/include" \
-    packaging/ept/w16sel.c drivers/tandy-stock-check.c packaging/ept/video.S packaging/ept/mode.S \
+    $PROFILE_CFLAGS packaging/ept/w16sel.c drivers/tandy-stock-check.c packaging/ept/video.S packaging/ept/mode.S \
     -Wl,--gc-sections -o "$WORK/w16sel"
 set -- "$WORK/files" src/w16 "$WORK/nanox/nano-x" "$WORK/vga/nano-x" "$WORK/w16run" "$WORK/w16sel" \
     LICENSE dependencies/Microwindows-LICENSE

@@ -277,6 +277,10 @@ int main(int argc, char **argv)
     path = argv[i];
 
     w16_pm_init();
+#if W16_NATIVE_OVL
+    if(w16_pm&&!checkonly){wlog("w16: native overlays require real-mode ELKS\n");exit(1);}
+    if(!checkonly)nativeovl_prepare(argv[0]);
+#endif
     if(program_heap_min && (w16_pm || tasks)){
         wlog("w16: -H is for a single real-mode program\n");
         exit(2);
@@ -435,6 +439,9 @@ finished:
     w16_graphics_active(0);
     kernel_shutdown();
     session_shutdown();
+#if W16_NATIVE_OVL
+    nativeovl_finish();
+#endif
     {
         u32 bytes = m.total_bytes + dll.total_bytes + aux.total_bytes;
         u16 nseg = m.nseg + dll.nseg + aux.nseg;

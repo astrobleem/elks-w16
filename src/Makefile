@@ -22,6 +22,23 @@ OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o 
 # Keep USER/menu helpers out of line within the native code-group limits.
 user.o menu.o: CFLAGS += -fno-inline
 
+# Optional real-mode native cold-handler overlay; ordinary image is unchanged.
+W16_NATIVE_OVL ?= 0
+CFLAGS += -DW16_NATIVE_OVL=$(W16_NATIVE_OVL)
+ifneq ($(filter 1 2,$(W16_NATIVE_OVL)),)
+OBJS += nativeovl.o
+endif
+ifneq ($(filter 3 4,$(W16_NATIVE_OVL)),)
+OBJS += nativeovl_multi.o
+endif
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-nativeovl
+nativeovl.o .ro/nativeovl.o: nativeovl-entries.h
+nativeovl_multi.o .ro/nativeovl_multi.o: nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
+.PHONY: force-nativeovl
+.rm-nativeovl: force-nativeovl
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_NATIVE_OVL)"; then \
+	  printf '%s\n' '$(W16_NATIVE_OVL)' > $@.tmp && mv $@.tmp $@; fi
+
 # Opt in on the stock real-mode build. Keep default native code size unchanged.
 W16_RM_RLE4 ?= 0
 bitmap.o dib.o .ro/bitmap.o .ro/dib.o: CFLAGS += -DW16_RM_RLE4=$(W16_RM_RLE4)
@@ -140,7 +157,7 @@ w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp .rm-nativeovl .rm-nativeovl.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 
@@ -151,8 +168,8 @@ rasterfont-data.h: $(MWDIR)/src/fonts/compiled/winFreeSansSerif11x13.c ../script
 	mv $@.tmp $@
 
 # Native NE layout, derived from the IA16 medium-model linker layout.
-w16-ne.ld: w16-medium.ld ../scripts/w16-ne-layout.py
-	python3 ../scripts/w16-ne-layout.py $< > $@.tmp
+w16-ne.ld: w16-medium.ld ../scripts/w16-ne-layout.py nativeovl-entries.h nativeovl-asset-entries.h .rm-nativeovl
+	python3 ../scripts/w16-ne-layout.py $< $(W16_NATIVE_OVL) > $@.tmp
 	mv $@.tmp $@
 
 # Small native two-task routing check. This is not a Win16 app or WinExec.
@@ -177,9 +194,15 @@ RO_OBJS = $(addprefix .ro/,$(OBJS))
 # Keep cold DIB operations in the second native code bank. ia16 emits
 # valid inter-section far calls when function sections are enabled.
 $(RO_OBJS): CFLAGS += -ffunction-sections
+ifneq ($(filter 2 3 4,$(W16_NATIVE_OVL)),)
+$(RO_OBJS): ../scripts/nativeovl-sections.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
+endif
 .ro/%.o: %.c w16.h wapi.h api-slots.h int21.h launch.h taskimage.h polygon.h rasterfont-data.h
 	mkdir -p .ro
 	$(CC) $(CFLAGS) -DW16_SHARED_RODATA -DW16_LAZY_UI -c -o $@ $<
+ifneq ($(filter 2 3 4,$(W16_NATIVE_OVL)),)
+	python3 ../scripts/nativeovl-sections.py $@ $(W16_NATIVE_OVL)
+endif
 .ro/%.o: %.S w16.h api-slots.h int21.h taskimage.h
 	mkdir -p .ro
 	$(CC) $(CFLAGS) -DW16_SHARED_RODATA -DW16_LAZY_UI -c -o $@ $<
@@ -200,7 +223,7 @@ w16-ro.elf: $(RO_OBJS) $(NANOX_LIB) w16-ne.ld .ro/heap
 	ne_gcc=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-libgcc-file-name); \
 	ia16-elf-ld.gold -m i386elks --gc-sections --defsym=_heap=$(W16_NE_HEAP) --defsym=_stack=0x1800 \
 	-T w16-ne.ld -Map ../build/w16-ro.map -o $@ "$$ne_crt" $(RO_OBJS) $(NANOX_LIB) "$$ne_gcc" "$$ne_libc" "$$ne_gcc"
-w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py
+w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
 	python3 ../scripts/elf2w16ne.py $< $@ $(W16_NE_HEAP)
 
 .PHONY: check-shared-rodata

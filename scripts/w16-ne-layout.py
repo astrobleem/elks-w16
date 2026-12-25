@@ -2,6 +2,9 @@
 """Native NE layout: isolate most bitmap.o and user.o code in the third bank."""
 import sys
 from pathlib import Path
+mode=int(sys.argv[2]) if len(sys.argv)>2 else 0
+if mode not in (0,1,2,3,4):raise SystemExit('unsupported native overlay mode')
+overlay=mode!=0
 s=Path(sys.argv[1]).read_text();needle='\n\t.data 0x30000'
 if s.count(needle)!=1:raise SystemExit('unsupported medium linker layout')
 head,tail=s.split(needle)
@@ -11,7 +14,7 @@ if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout
 near,far=head.split(partition)
 groups=('editmulti','profile','resource','clip','bitmap_assets','fontquery','keyscan','justify','gdi')
 def exclusion(objs): return 'EXCLUDE_FILE ('+' '.join('*'+o+'.o' for o in objs)+')'
-far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups))
+far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+(('metafile',) if overlay else ())))
 near=near.replace('\t\t*('+exclusion(('bitmap','user'))+' ','\t\t*('+exclusion(('bitmap','user','ansistr','dib','metafile','windowenum','localheap')+groups)+' ')
 cold={
 'bitmap':('g_SetDIBitsToDevice','g_CreateDIBitmap','g_GetObject','bitmap_text','bitmap_justification','bitmap_current_position'),
@@ -28,6 +31,8 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
     # Present only in the opt-in compact export build; default layout unchanged.
     near=near.replace(comment,comment+'\n        *ne.o(".fartext.s.collect_exports.*%s")\n'%suffix,1)
     far=far.replace(comment,comment+'\n'+''.join('        *%s.o(".fartext.s.%s.*%s")\n'%(obj,n,suffix) for obj,names in cold.items() for n in names),1)
+if overlay:
+    near='\n'.join(line for line in near.split('\n') if '*metafile.o(".fartext.s.g_PlayMetaFile.' not in line)
 head=near+partition+far
 before=head+"""
  .bitmap 0x30000 : {
@@ -47,8 +52,59 @@ for o in groups: shared+='   *%s.o(.fartext .fartext$* ".fartext.*[^&]")\n'%o
 shared+='   *(.farrodata .farrodata$* ".farrodata.*[^&]")\n'
 for o in groups: shared+='   *%s.o(".fartext&*" ".fartext.*&")\n'%o
 shared+='   *(".farrodata&*" ".farrodata.*&")\n   . = ALIGN(0x10);\n }\n'
+if mode==1:
+    shared=shared.replace('*(".farrodata', '*(EXCLUDE_FILE (*metafile.o) ".farrodata').replace('*(.farrodata', '*(EXCLUDE_FILE (*metafile.o) .farrodata')
+    shared+="""
+ .nativeovl 0x60000 : {
+   KEEP(*metafile.o(".fartext!*" ".fartext.*!"))
+   KEEP(*metafile.o(.fartext .fartext$* ".fartext.*[^&]"))
+   KEEP(*metafile.o(".fartext&*" ".fartext.*&"))
+   KEEP(*metafile.o(".farrodata!*" ".farrodata.*!"))
+   KEEP(*metafile.o(.farrodata .farrodata$* ".farrodata.*[^&]"))
+   KEEP(*metafile.o(".farrodata&*" ".farrodata.*&"))
+   . = ALIGN(0x10);
+ }
+"""
+if mode in (2,3,4):
+    # The compiler's original section marker symbols and fixups survive the
+    # optional input-section namespace change; normal wildcards cannot claim
+    # these cold sections. The ordinary linker address order is unchanged.
+    shared+="""
+ .nativeovl 0x60000 : {
+   KEEP(*(".nativecold.*!"))
+   KEEP(*(".nativecold.*$" ".nativecold.*[^&]"))
+   KEEP(*(".nativecold.*&"))
+   . = ALIGN(0x10);
+ }
+"""
+
+if mode>=3:
+    shared+="""
+ .nativeasset 0x70000 : {
+   KEEP(*(".nativeasset.*!"))
+   KEEP(*(".nativeasset.*$" ".nativeasset.*[^&]"))
+   KEEP(*(".nativeasset.*&"))
+   . = ALIGN(0x10);
+ }
+"""
+
+if mode==4:
+    shared+="""
+ .nativedoc 0x80000 : {
+   KEEP(*(".nativedoc.*!"))
+   KEEP(*(".nativedoc.*$" ".nativedoc.*[^&]"))
+   KEEP(*(".nativedoc.*&"))
+   . = ALIGN(0x10);
+ }
+"""
 anchor='\n\t.rel.dyn :'
 if tail.count(anchor)!=1:raise SystemExit('unexpected relocation section')
 print(before+'\n\t.data 0x40000'+tail.replace(anchor,'\n'+shared+anchor,1))
 print('ASSERT (SIZEOF (.sharedconst) <= 0xfff0, "W16 read-only bank exceeds ELKS limit");')
 print('ASSERT (SIZEOF (.bitmap) <= 0xfff0, "W16 third code segment exceeds ELKS limit");')
+
+if overlay: print('ASSERT (SIZEOF (.nativeovl) <= 0xfff0, "W16 native overlay exceeds ELKS limit");')
+
+if mode>=3: print('ASSERT (SIZEOF (.nativeasset) <= 0xfff0, "W16 native asset overlay exceeds ELKS limit");')
+
+if mode==4: print('ASSERT (SIZEOF (.nativedoc) <= 0xfff0, "W16 native document overlay exceeds ELKS limit");')

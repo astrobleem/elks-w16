@@ -3,6 +3,9 @@
  * All iteration/callback state is local, so a callback can reenter the runtime.
  * Win16 declares this API void; the dispatcher return value is not an API result. */
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_LineDDA w16_overlay_g_LineDDA
+#endif
 u32 g_LineDDA(u16 ss,u16 ap)
 {
     i32 x,y,xe,ye,dx,dy,major,minor,error,i;

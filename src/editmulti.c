@@ -5,6 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define editmulti_init w16_doc_editmulti_init
+#define editmulti_free w16_doc_editmulti_free
+#define editmulti_paint w16_doc_editmulti_paint
+#define editmulti_click w16_doc_editmulti_click
+#define editmulti_message w16_doc_editmulti_message
+#endif
 
 #define EDIT_MAX 0x7ffeu
 #define EM(n) (0x0400+(n))

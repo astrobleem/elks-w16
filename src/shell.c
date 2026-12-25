@@ -4,6 +4,9 @@
  */
 #include <string.h>
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define sh_ShellAbout w16_overlay_sh_ShellAbout
+#endif
 u16 message_box(const char *, const char *, u16);
 
 static void about_string(char *out, u16 cap, u16 seg, u16 off)

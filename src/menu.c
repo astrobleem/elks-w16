@@ -14,6 +14,27 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_LoadMenu w16_doc_u_LoadMenu
+#define u_SetMenu w16_doc_u_SetMenu
+#define u_GetSystemMenu w16_doc_u_GetSystemMenu
+#define u_GetMenu w16_doc_u_GetMenu
+#define u_GetSubMenu w16_doc_u_GetSubMenu
+#define u_GetMenuItemCount w16_doc_u_GetMenuItemCount
+#define u_GetMenuState w16_doc_u_GetMenuState
+#define u_GetMenuString w16_doc_u_GetMenuString
+#define u_HiliteMenuItem w16_doc_u_HiliteMenuItem
+#define u_CheckMenuItem w16_doc_u_CheckMenuItem
+#define u_EnableMenuItem w16_doc_u_EnableMenuItem
+#define u_DrawMenuBar w16_doc_u_DrawMenuBar
+#endif
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define u_InsertMenu w16_overlay_u_InsertMenu
+#define u_AppendMenu w16_overlay_u_AppendMenu
+#define u_ModifyMenu w16_overlay_u_ModifyMenu
+#define u_DeleteMenu w16_overlay_u_DeleteMenu
+#define u_ChangeMenu w16_overlay_u_ChangeMenu
+#endif
 
 #define MAXMENU 2
 #define SYSMENU MAXMENU       /* first window-owned system menu slot */

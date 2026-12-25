@@ -16,6 +16,30 @@
 #define MEM_GETPCJR 15          /* expanded-PCjr kernels (pcjr-video-v0.9.2); the Tandy headers lack it */
 #endif
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define g_GetNearestPaletteIndex w16_doc_g_GetNearestPaletteIndex
+#define g_CreateFont w16_doc_g_CreateFont
+#define g_CreateFontIndirect w16_doc_g_CreateFontIndirect
+#define g_Escape w16_doc_g_Escape
+#define g_MulDiv w16_doc_g_MulDiv
+#define g_CreateDC w16_doc_g_CreateDC
+#define g_SaveDC w16_doc_g_SaveDC
+#define g_RestoreDC w16_doc_g_RestoreDC
+#define u_DrawFocusRect w16_doc_u_DrawFocusRect
+#define u_FrameRect w16_doc_u_FrameRect
+#define u_InvertRect w16_doc_u_InvertRect
+#define g_GetNearestColor w16_doc_g_GetNearestColor
+#endif
+#if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
+#define g_GetBitmapBits w16_asset_g_GetBitmapBits
+#define g_SetBitmapBits w16_asset_g_SetBitmapBits
+#define g_ExtFloodFill w16_asset_g_ExtFloodFill
+#define u_DrawIcon w16_asset_u_DrawIcon
+#endif
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_EnumFonts w16_overlay_g_EnumFonts
+#define g_EnumObjects w16_overlay_g_EnumObjects
+#endif
 #include "polygon.h"
 #include "dib.h"
 

@@ -1,6 +1,18 @@
 /* MM_TEXT and MM_ANISOTROPIC coordinate state. Keep the current position in
  * logical units; map only at the drawing boundary. Never narrow overflow. */
 #include "wapi.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_GetMapMode w16_overlay_g_GetMapMode
+#define g_SetMapMode w16_overlay_g_SetMapMode
+#define g_SetWindowOrg w16_overlay_g_SetWindowOrg
+#define g_SetViewportOrg w16_overlay_g_SetViewportOrg
+#define g_SetWindowExt w16_overlay_g_SetWindowExt
+#define g_SetViewportExt w16_overlay_g_SetViewportExt
+#define g_GetWindowOrg w16_overlay_g_GetWindowOrg
+#define g_GetViewportOrg w16_overlay_g_GetViewportOrg
+#define g_DPtoLP w16_overlay_g_DPtoLP
+#define g_LPtoDP w16_overlay_g_LPtoDP
+#endif
 void gdi_map_init(struct dc *d)
 {
     d->mapmode=1;

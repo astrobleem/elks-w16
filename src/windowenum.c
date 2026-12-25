@@ -1,5 +1,10 @@
 /* Ordinary same-task Win16 window enumeration in native Z order. */
 #include "wapi.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_EnumWindows w16_doc_u_EnumWindows
+#define u_EnumChildWindows w16_doc_u_EnumChildWindows
+#define u_EnumTaskWindows w16_doc_u_EnumTaskWindows
+#endif
 struct enum_entry {u16 hwnd;GR_WINDOW_ID frame;u32 order;};
 static int capture(u16 parent,int recurse,struct enum_entry *list,u16 *n,u16 depth)
 {

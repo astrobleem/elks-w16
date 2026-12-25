@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "w16.h"
+#if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
+#define u_CreateCursorIconIndirect w16_asset_u_CreateCursorIconIndirect
+#define u_DumpIcon w16_asset_u_DumpIcon
+#endif
 #include "dib.h"
 static u16 iw(const u8 *p){return p[0]|((u16)p[1]<<8);}
 static void putw(u8 *p,u16 v){p[0]=(u8)v;p[1]=(u8)(v>>8);}

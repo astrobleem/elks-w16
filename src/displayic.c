@@ -1,6 +1,9 @@
 /* Information contexts expose display capabilities without granting a drawable.
  * Handles deliberately don't fall into dc_get()/memory-DC ranges. */
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define g_CreateIC w16_overlay_g_CreateIC
+#endif
 #define IC_BASE 0x0240
 #define IC_COUNT 8
 static u8 live[IC_COUNT];

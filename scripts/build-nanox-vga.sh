@@ -97,6 +97,9 @@ fi
 if test "${W16_OPTIONAL_COM1:-0}" = 1; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-ept-com1-optional.patch"
 fi
+if test "${W16_EPT_LOW_RAM:-0}" = 1; then
+    ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-startup-fixes.sh"
+fi
 # Keep the ordinary low-memory path unchanged. Switch both server and
 # medium client at once; region requests are compiled out of both by default.
 if test "$NANOX_REGIONS" = 1; then
@@ -117,6 +120,10 @@ if test -n "${NANOX_PMR_DIR:-}"; then
 fi
 # EPT's stock Tandy variant requires the genuine onboard BIOS and a
 # verified live reservation; do not use a legacy ioctl number on stock ELKS.
+# Package mode 4 reuses the lossless stock Tandy glyph representation.
+if test "$SCREEN_TANDY" = n && test "${NANOX_PACK_FONTS:-0}" = 1; then
+    python3 "$ROOT/scripts/pack-nanox-fonts.py" "$WORK/src"
+fi
 if test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
     cp "$ROOT/drivers/tandy-stock-check.c" "$WORK/src/drivers/tandycheck.c"
     cp "$ROOT/packaging/ept/mode.S" "$WORK/src/drivers/tandy-mode.S"

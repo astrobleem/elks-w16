@@ -138,6 +138,10 @@ void vlog(const char *fmt, ...);       /* only with -v */
 #define vlog(...) ((void)0)
 #endif
 void e9puts(const char *s);             /* debug port only */
+#if W16_NATIVE_OVL && !defined(W16_HOST)
+void nativeovl_prepare(const char *path);
+void nativeovl_finish(void);
+#endif
 
 /* ---------------------------------------------------------------- NE module */
 struct ne_seg {

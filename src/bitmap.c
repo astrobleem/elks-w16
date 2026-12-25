@@ -3,6 +3,19 @@
 #include <string.h>
 #include <stdlib.h>
 #include "wapi.h"
+#if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
+#define u_LoadBitmap w16_asset_u_LoadBitmap
+#define g_GetObject w16_asset_g_GetObject
+#define g_SetBitmapDimension w16_asset_g_SetBitmapDimension
+#define g_CreateBitmapIndirect w16_asset_g_CreateBitmapIndirect
+#define g_GetBitmapDimension w16_asset_g_GetBitmapDimension
+#define g_SetStretchBltMode w16_asset_g_SetStretchBltMode
+#define g_StretchBlt w16_asset_g_StretchBlt
+#define g_SetDIBits w16_asset_g_SetDIBits
+#define g_GetDIBits w16_asset_g_GetDIBits
+#define g_CreateDIBitmap w16_asset_g_CreateDIBitmap
+#define g_SetDIBitsToDevice w16_asset_g_SetDIBitsToDevice
+#endif
 #include "polygon.h"
 #include "dib.h"
 #define BBASE 0x0a00

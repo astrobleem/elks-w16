@@ -1,0 +1,182 @@
+--- a/src/nanox/srvnet.c
++++ b/src/nanox/srvnet.c
+@@ -18,4 +18,8 @@
+ #include <string.h>
+ #include <sys/socket.h>
++#if ELKS
++#include <sys/stat.h>
++#include <fcntl.h>
++#endif
+ #if HAVE_SHAREDMEM_SUPPORT
+ #include <sys/types.h>
+@@ -1850,4 +1854,22 @@
+ }
+ 
++#if ELKS
++/* ELKS binds a regular inode (also on FAT), not an exclusive socket node.
++ * Reserve the pathname with O_EXCL before preparing the listening socket.
++ * Keep the inode alive until cleanup can check that the name is still ours. */
++static int socket_owned;
++static dev_t socket_dev;
++static ino_t socket_ino;
++
++static int
++GsOwnSocketName(void)
++{
++    struct stat st;
++    return socket_owned && !stat(GR_NAMED_SOCKET, &st) &&
++        S_ISREG(st.st_mode) && st.st_dev == socket_dev &&
++        st.st_ino == socket_ino;
++}
++#endif
++
+ /*
+  * This function is used to bind to the named socket which is used to
+@@ -1864,4 +1886,11 @@
+ #ifndef SUN_LEN
+ #define SUN_LEN(ptr)	(sizeof(sckt))
++#endif
++#if ELKS
++	int reservation, saved;
++	mode_t mask;
++	struct stat st;
++	un_sock = -1;
++	socket_owned = 0;
+ #endif
+ 
+@@ -1878,10 +1907,34 @@
+ 	sckt.sin_addr.s_addr = INADDR_ANY;
+ #else
++#if ELKS
++	/* Match the regular inode mode originally created by ELKS bind(). */
++	mask = umask(0);
++	reservation = open(GR_NAMED_SOCKET, O_WRONLY|O_CREAT|O_EXCL, 0666);
++	saved = errno;
++	umask(mask);
++	if (reservation < 0) {
++		errno = saved;
++		return -1;
++	}
++	if (fstat(reservation, &st) || !S_ISREG(st.st_mode)) {
++		saved = errno;
++		close(reservation);       /* identity unknown: leave name alone */
++		errno = saved;
++		return -1;
++	}
++	socket_dev = st.st_dev;
++	socket_ino = st.st_ino;
++	socket_owned = 1;
++#else
+ 	/* remove named pipe if exists */
+ 	unlink(GR_NAMED_SOCKET);
+-
++#endif
+ 	/* Create the socket: */
+ 	if((un_sock = socket(AF_UNIX, SOCK_STREAM, 0)) == -1)
++#if ELKS
++		goto failed;
++#else
+ 		return -1;
++#endif
+ 
+ 	/* Bind a name to the socket: */
+@@ -1889,4 +1942,26 @@
+ 	strcpy(sckt.sun_path, GR_NAMED_SOCKET);
+ #endif
++#if ELKS
++	if (!GsOwnSocketName()) {
++		errno = EADDRINUSE;
++		goto failed;
++	}
++	if (bind(un_sock, (struct sockaddr *) &sckt, SUN_LEN(&sckt)) < 0)
++		goto failed;
++	if (!GsOwnSocketName()) {
++		errno = EADDRINUSE;
++		goto failed;
++	}
++	if (listen(un_sock, 5) == -1)
++		goto failed;
++	close(reservation);             /* bound socket now retains inode */
++	return 1;
++failed:
++	saved = errno;
++	GsCloseSocket();
++	close(reservation);
++	errno = saved;
++	return -1;
++#else
+ 	if(bind(un_sock, (struct sockaddr *) &sckt, SUN_LEN(&sckt)) < 0)
+ 		return -1;
+@@ -1896,4 +1971,5 @@
+ 		return -1;
+ 	return 1;
++#endif
+ }
+ 
+@@ -1901,8 +1977,15 @@
+ GsCloseSocket(void)
+ {
++#if ELKS
++	if (GsOwnSocketName())
++		unlink(GR_NAMED_SOCKET);
++	socket_owned = 0;
++#endif
+ 	if(un_sock != -1)
+ 		close(un_sock);
+ 	un_sock = -1;
++#if !ELKS
+ 	unlink(GR_NAMED_SOCKET);
++#endif
+ }
+ 
+--- a/src/nanox/srvmain.c
++++ b/src/nanox/srvmain.c
+@@ -75,4 +75,9 @@
+ #else
+ #define START_ERROR(msg) EPRINTF(msg)
++#endif
++#if ELKS && !NONETWORK
++#define START_SOCKET_FAIL() GsCloseSocket()
++#else
++#define START_SOCKET_FAIL() ((void)0)
+ #endif
+ /*
+@@ -1005,4 +1010,5 @@
+ 	/* Stock DCSET_KRAW is valid only while the screen owns DCGET_GRAPH. */
+ 	if ((psd = GdOpenScreen()) == NULL) {
++		START_SOCKET_FAIL();
+ 		free(wp);return -1;
+ 	}
+@@ -1010,9 +1016,10 @@
+ #if ELKS && SCREEN_TANDY
+ 		GdCloseScreen(psd);
++		START_SOCKET_FAIL();
+ 		START_ERROR("Cannot initialise ELKS scancode keyboard\n");
+ 		free(wp);return -1;
+ #else
+ 		EPRINTF("Cannot initialise ELKS scancode keyboard\n");
+-		GdCloseScreen(psd);free(wp);return -1;
++		GdCloseScreen(psd);START_SOCKET_FAIL();free(wp);return -1;
+ #endif
+ 	}
+@@ -1020,5 +1027,5 @@
+ 	if ((keyb_fd = GdOpenKeyboard()) == -1) {
+ 		START_ERROR("Cannot initialise keyboard\n");
+-		/*GsCloseSocket();*/
++		START_SOCKET_FAIL();
+ 		free(wp);
+ 		return -1;
+@@ -1027,5 +1034,5 @@
+ 	if ((psd = GdOpenScreen()) == NULL) {
+ 		START_ERROR("Cannot initialise screen\n");
+-		/*GsCloseSocket();*/
++		START_SOCKET_FAIL();
+ 		GdCloseKeyboard();
+ 		free(wp);
+@@ -1036,5 +1043,5 @@
+ 
+ 	if ((mouse_fd = GdOpenMouse()) == -1) {
+-		/*GsCloseSocket();*/
++		START_SOCKET_FAIL();
+ #if ELKS_RAWKBD
+ 		GdCloseKeyboard();GdCloseScreen(psd);

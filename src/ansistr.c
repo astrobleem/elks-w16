@@ -2,6 +2,18 @@
  * Never advance into the next 64 KB offset range or wrap the physical address. */
 #include <string.h>
 #include "w16.h"
+#if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+#define u_IsTwoByteCharPrefix w16_doc_u_IsTwoByteCharPrefix
+#define u_AnsiNext w16_doc_u_AnsiNext
+#define u_AnsiPrev w16_doc_u_AnsiPrev
+#define u_IsCharAlpha w16_doc_u_IsCharAlpha
+#define u_IsCharAlphaNumeric w16_doc_u_IsCharAlphaNumeric
+#define u_AnsiLower w16_doc_u_AnsiLower
+#define u_AnsiUpper w16_doc_u_AnsiUpper
+#define u_AnsiUpperBuff w16_doc_u_AnsiUpperBuff
+#define k_AnsiToOem w16_doc_k_AnsiToOem
+#define k_OemToAnsi w16_doc_k_OemToAnsi
+#endif
 static int readable(u16 s,u16 o)
 { return (s || o) && ((u32)s<<4)+o<=0xfffffUL; }
 static u8 lower(u8 c)

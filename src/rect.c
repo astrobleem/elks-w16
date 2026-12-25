@@ -1,5 +1,16 @@
 /* Bounded Win16 RECT helpers. Snapshot inputs before writing overlapping output. */
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define u_CopyRect w16_overlay_u_CopyRect
+#define u_PtInRect w16_overlay_u_PtInRect
+#define u_IntersectRect w16_overlay_u_IntersectRect
+#define u_IsRectEmpty w16_overlay_u_IsRectEmpty
+#define u_SetRectEmpty w16_overlay_u_SetRectEmpty
+#define u_UnionRect w16_overlay_u_UnionRect
+#define u_SetRect w16_overlay_u_SetRect
+#define u_OffsetRect w16_overlay_u_OffsetRect
+#define u_InflateRect w16_overlay_u_InflateRect
+#endif
 static int valid(u16 seg,u16 off)
 {
     return (seg || off) && off<=0xfff8u &&

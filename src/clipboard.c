@@ -3,6 +3,20 @@
  * and delayed-rendering formats are refused.
  * No system desktop clipboard bridge or implicit format conversion. */
 #include "w16.h"
+#if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
+#define u_GetClipboardOwner w16_overlay_u_GetClipboardOwner
+#define u_OpenClipboard w16_overlay_u_OpenClipboard
+#define u_CloseClipboard w16_overlay_u_CloseClipboard
+#define u_EmptyClipboard w16_overlay_u_EmptyClipboard
+#define u_SetClipboardData w16_overlay_u_SetClipboardData
+#define u_GetClipboardData w16_overlay_u_GetClipboardData
+#define u_CountClipboardFormats w16_overlay_u_CountClipboardFormats
+#define u_EnumClipboardFormats w16_overlay_u_EnumClipboardFormats
+#define u_IsClipboardFormatAvailable w16_overlay_u_IsClipboardFormatAvailable
+#define u_GetPriorityClipboardFormat w16_overlay_u_GetPriorityClipboardFormat
+#define u_RegisterClipboardFormat w16_overlay_u_RegisterClipboardFormat
+#define u_GetClipboardFormatName w16_overlay_u_GetClipboardFormatName
+#endif
 #include <stdlib.h>
 #include <string.h>
 struct wnd;
