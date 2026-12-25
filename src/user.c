@@ -172,18 +172,20 @@ u32 u_IsWindowVisible(u16 ss,u16 ap)
 }
 
 /* Ownership of a top-level popup is not a child relationship. */
-u32 u_IsChild(u16 ss,u16 ap)
+static int window_child_of(struct wnd *w,u16 parent)
 {
-    struct wnd *w;
-    u16 parent;
     int n;
-    if(ap>0xfffcu || !win_get(parent=AW(2)))return 0;
-    w=win_get(AW(0));
+    if(!win_get(parent))return 0;
     for(n=0;w&&w->parent&&n<MAXWIN;n++){
         if(w->parent==parent)return 1;
         w=win_get(w->parent);
     }
     return 0;
+}
+u32 u_IsChild(u16 ss,u16 ap)
+{
+    if(ap>0xfffcu)return 0;
+    return window_child_of(win_get(AW(0)),AW(2));
 }
 
 /* Check owned top-level windows in this Win16 session. Obscuring a
@@ -1771,7 +1773,7 @@ u32 u_SetWindowPos(u16 ss,u16 ap)
  * editing child. A reentrant SetFocus from WM_KILLFOCUS wins. */
 static void focus_notice(struct wnd*w,u16 msg,u16 other)
 {
-    if(w->ctl==CTL_EDIT&&!w->procseg&&!w->multiedit){
+    if(w->ctl==CTL_EDIT&&!w->procseg){
         struct wnd*p=win_get(w->parent);
         if(p)win_send(p,WM_COMMAND,w->id,((u32)(msg==WM_SETFOCUS?0x0100:0x0200)<<16)|w->hwnd);
     }else win_send(w,msg,other,0);
@@ -3797,18 +3799,35 @@ u32 u_IsDialogMessage(u16 ss, u16 ap)
     return 1;
 }
 
+/* Plain multiline edits commit their text on EN_KILLFOCUS. A modal owner
+ * may contain the edit through intermediary child windows. Do not send
+ * notifications to stale/replaced controls after an application callback. */
+static void modal_edit_handoff(struct wnd *d,u16 old,u32 old_order,u16 target)
+{
+    struct wnd *w=win_get(old),*c=win_get(target);
+    u16 ph=d->hwnd;u32 po=d->order,order;
+    if(!w||w->order!=old_order||!c||c->parent!=ph||!c->visible||focus_hwnd!=target||blocked(c))return;
+    order=c->order;
+    focus_notice(w,0x0008,target);
+    c=win_get(target);
+    if(win_get(ph)!=d||d->order!=po||d->ended||!c||c->order!=order||
+       c->parent!=ph||!c->visible||focus_hwnd!=target||blocked(c))return;
+    if(c->ctl==CTL_EDIT&&!c->procseg&&!c->procoff)
+        focus_notice(c,WM_SETFOCUS,old);
+}
+
 /* Consume the template. Return a modeless HWND immediately, or run the
  * modal loop and return EndDialog's result. For a message box text0 replaces
  * the first control's text. */
 static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless)
 {
-    u16 hfocus = 0, k, prev_modal, prev_owner, hwnd;
+    u16 hfocus = 0, k, prev_modal, prev_owner, hwnd, leaving=0;
     GR_WINDOW_ID frame;
     struct wnd *d, *w, *parent = 0;
     struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
-    u32 r;
+    u32 r, dialog_order, leaving_order=0;
 
     if(modeless && (tmpl->style&WS_CHILD)){
         parent=win_get(owner);
@@ -3887,9 +3906,9 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     if (stream) free(stream->data);
     free(tmpl);  /* no template is live when WM_INITDIALOG can open a nested dialog */
 
-    hwnd = d->hwnd; frame = d->frame;
+    hwnd = d->hwnd; frame = d->frame; dialog_order=d->order;
     r = win_send(d, WM_INITDIALOG, hfocus, 0);
-    if (win_get(hwnd)!=d || d->frame!=frame) return 0xffff;
+    if (win_get(hwnd)!=d || d->frame!=frame || d->order!=dialog_order) return 0xffff;
     if (modeless) {
         if (!d->visible && (d->style & WS_VISIBLE)) {
             GrMapWindow(d->client);
@@ -3905,6 +3924,11 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         }
         return hwnd;
     }
+    w=win_get(focus_hwnd);
+    if(!pixels&&r&&hfocus&&w&&w->visible&&w->multiedit&&window_child_of(w,owner)&&
+       w->ctl==CTL_EDIT&&!w->procseg&&!w->procoff){
+        leaving=w->hwnd;leaving_order=w->order;
+    }
     if((pixels || r) && hfocus) focus_hwnd=hfocus;
     prev_owner = modal_owner; modal_owner = owner;
     prev_modal = modal_hwnd;
@@ -3914,15 +3938,17 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     w=win_get(focus_hwnd);
     GrSetFocus(w&&w->parent==d->hwnd?w->frame:d->client);
     d->visible = 1;
+    if(leaving)modal_edit_handoff(d,leaving,leaving_order,hfocus);
 
-    while (!d->ended) {
+    while (win_get(hwnd)==d && d->order==dialog_order && !d->ended) {
         next_msg(&m, 1);
         if (m.msg == WM_QUIT) {                 /* leave the loop and repost the quit */
             quit_pending = 1;
             quit_code = m.wp;
-            d->result = 0xFFFF;
+            if(win_get(hwnd)==d&&d->order==dialog_order)d->result=0xFFFF;
             break;
         }
+        if(win_get(hwnd)!=d||d->order!=dialog_order||d->ended)break;
         remember_message(&m);
         w = win_get(m.hwnd);
         if (!w) {
@@ -3935,15 +3961,18 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         } else
             dispatch(m.hwnd, m.msg, m.wp, m.lp);    /* other windows of the program keep running */
     }
-    r = d->result;
     modal_hwnd = prev_modal; modal_owner = prev_owner;
+    if(win_get(hwnd)!=d||d->order!=dialog_order){r=0xffff;goto restore_focus;}
+    r = d->result;
     vlog("w16: dialog ended with result %u\n", (u16)r);
     win_send(d, WM_DESTROY, 0, 0);
+    if(win_get(hwnd)!=d||d->order!=dialog_order)goto restore_focus;
     menu_release_system(d);
     GrDestroyWindow(d->frame);
     purge(d->hwnd);
     free_controls(d->hwnd);
     d->used = 0;
+restore_focus:
     {                                   /* the keyboard goes back to the program's window */
         struct wnd *o = win_get(focus_hwnd);
         if (!o || o->isdialog || o->ctl)
