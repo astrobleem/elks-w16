@@ -120,6 +120,27 @@ assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
  assert(!u_DeleteMenu(0x1000,0));
  wr16(0x1000,2,1);assert(u_DeleteMenu(0x1000,0));
  assert(menu->t.n==4&&menu->mdi_count==1&&menu->t.it[3].flags==MF_SEPARATOR);
+ /* ChangeMenu's APPEND operation has no position to interpret.
+  * The old API accepts MF_BYPOSITION here without reinterpreting pos.
+  * Preserve the existing MDI tail, stable popup token and string flags. */
+ strcpy((char*)ram+400,"&Recent");
+ wr16(0x1000,0,0x0100|MF_BYPOSITION|MF_CHECKED);
+ wr16(0x1000,2,778);wr16(0x1000,4,400);wr16(0x1000,6,0x1000);
+ wr16(0x1000,8,31415);wr16(0x1000,10,HMENU_BASE+2);
+ assert(u_ChangeMenu(0x1000,0));
+ menu=menus[0];
+ assert(menu->t.n==5&&menu->mdi_count==1&&menu->t.it[3].id==778);
+ assert(menu->t.it[3].flags==MF_CHECKED&&menu->t.it[3].parent==0&&
+        !strcmp(menu->t.it[3].text,"&Recent")&&menu->t.it[4].flags==MF_SEPARATOR);
+ /* Unsupported popup/bitmap semantics still refuse before mutation. */
+ wr16(0x1000,0,0x0100|MF_BYPOSITION|MF_POPUP);
+ assert(!u_ChangeMenu(0x1000,0)&&menus[0]==menu&&menu->t.n==5);
+ wr16(0x1000,0,0x0100|MF_BYPOSITION|4);
+ assert(!u_ChangeMenu(0x1000,0)&&menus[0]==menu&&menu->t.n==5);
+ wr16(0x1000,0,0x0100|MF_BYPOSITION|MF_SEPARATOR);
+ assert(u_ChangeMenu(0x1000,0));
+ menu=menus[0];assert(menu->t.n==6&&menu->mdi_count==1&&
+        menu->t.it[4].flags==MF_SEPARATOR&&menu->t.it[5].flags==MF_SEPARATOR);
  menu->used=0;assert(u_GetMenuItemCount(0x1000,0)==0xffff);menu->used=1;
  free(menu);
 }
@@ -127,6 +148,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','close_menu_edit','insert_menu','append_menu','u_AppendMenu','u_InsertMenu','delete_menu','u_DeleteMenu','u_GetSubMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','close_menu_edit','insert_menu','append_menu','u_AppendMenu','u_InsertMenu','delete_menu','u_DeleteMenu','u_ChangeMenu','u_GetSubMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

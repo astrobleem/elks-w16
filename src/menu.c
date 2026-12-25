@@ -1181,7 +1181,8 @@ u32 u_ChangeMenu(u16 ss,u16 ap)
     if(ap>0xfff4u)return 0;
     flags=AW(0);id=AW(2);pos=AW(8);h=AW(10);
     op=flags&0x1380;flags&=~0x1380;
-    if(op==0x0100)return append_menu(h,flags,id,AW(6),AW(4));
+    /* MF_APPEND ignores the old position selector; all item flags still validate. */
+    if(op==0x0100)return append_menu(h,flags&~MF_BYPOSITION,id,AW(6),AW(4));
     if(op==0x0080)return modify_menu(h,pos,flags,id,AW(6),AW(4));
     if(!op)return insert_menu(h,pos,flags,id,AW(6),AW(4),0);
     if(op==0x0200||op==0x1000)return delete_menu(h,pos,flags,op==0x0200);
