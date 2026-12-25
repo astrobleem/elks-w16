@@ -24,7 +24,7 @@ struct wnd{u16 hwnd,parent,hmenu;u32 style;};
 #define MWBUTTON_M 4
 #define GR_EVENT_TYPE_KEY_DOWN 1
 #define GR_EVENT_TYPE_KEY_UP 2
-enum{MWKEY_LEFT=256,MWKEY_UP,MWKEY_RIGHT,MWKEY_DOWN,MWKEY_DELETE,MWKEY_INSERT,MWKEY_HOME,MWKEY_END,MWKEY_PAGEUP,MWKEY_PAGEDOWN,MWKEY_F1=300,MWKEY_F10=309,MWKEY_F12=311, MWKEY_CAPSLOCK,MWKEY_NUMLOCK,MWKEY_SCROLLOCK,MWKEY_LSHIFT,MWKEY_RSHIFT,MWKEY_LCTRL,MWKEY_RCTRL,MWKEY_LALT,MWKEY_RALT};
+enum{MWKEY_LEFT=256,MWKEY_UP,MWKEY_RIGHT,MWKEY_DOWN,MWKEY_DELETE,MWKEY_INSERT,MWKEY_HOME,MWKEY_END,MWKEY_PAGEUP,MWKEY_PAGEDOWN,MWKEY_F1=0xF81B,MWKEY_F10=0xF824,MWKEY_F11=0xF825,MWKEY_F12=0xF827, MWKEY_CAPSLOCK,MWKEY_NUMLOCK,MWKEY_SCROLLOCK,MWKEY_LSHIFT,MWKEY_RSHIFT,MWKEY_LCTRL,MWKEY_RCTRL,MWKEY_LALT,MWKEY_RALT};
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
@@ -65,7 +65,8 @@ modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(struct wnd*d,u16 key,u8 ch,u32 lp){struct{u16 msg,wp;u32 lp;u8 ch;}m={WM_SYSKEYDOWN,key,lp,ch};switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
 code+='static void event(GR_EVENT *ev){struct wnd*w;int isclient;switch(ev->type){'+keys+'}}\n'
 code+=r"""
-static void key(int type,int ch,unsigned mods){GR_EVENT e;memset(&e,0,sizeof(e));e.type=type;e.keystroke.wid=3;e.keystroke.ch=ch;e.keystroke.modifiers=mods;e.keystroke.scancode=17;event(&e);}
+static void scankey(int type,int ch,unsigned mods,unsigned scan){GR_EVENT e;memset(&e,0,sizeof(e));e.type=type;e.keystroke.wid=3;e.keystroke.ch=ch;e.keystroke.modifiers=mods;e.keystroke.scancode=scan;event(&e);}
+static void key(int type,int ch,unsigned mods){scankey(type,ch,mods,17);}
 static void ttykey(int type,int ch,unsigned mods){GR_EVENT e={type,{3,ch,mods,0}};event(&e);}
 static u16 state(u16 k){args[0]=k;return u_GetKeyState(0,0);}
 static void translate(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);wr16(1,78,m->x);wr16(1,80,m->y);args[0]=64;args[1]=1;assert(u_TranslateMessage(0,0));}
@@ -116,7 +117,31 @@ int main(void){struct qmsg m,c;
  modal_down(nodes+1,'F','f',0x20000001UL);assert(menus==3&&lastchar=='f');
  claimed=1;modal_down(nodes+1,'A','a',0x20000001UL);assert(menus==3);
  modal_down(nodes+1,0x73,0,0x20000001UL);assert(closes==2&&cancels==1);
- puts("USER system keys and keyboard state: context, real/synthetic releases, translation, MDI default routing, interception and normal characters passed");
+ /* Use the actual Nano-X noncontiguous F-key values and actual set-1
+  * scan codes. The legacy ELKS tty ESC-l emits F1+11 with no scan. */
+ {
+  int i;unsigned scan;
+  for(i=0;i<11;i++){
+   scan=i<10?0x3b+i:0x57;
+   scankey(GR_EVENT_TYPE_KEY_DOWN,MWKEY_F1+i,0,scan);dequeue(&m);
+   assert(m.msg==(i==9?WM_SYSKEYDOWN:WM_KEYDOWN)&&m.wp==0x70+i&&!m.ch&&state(m.wp)==0x8000);
+   scankey(GR_EVENT_TYPE_KEY_UP,MWKEY_F1+i,0,scan);dequeue(&m);
+   assert(m.msg==(i==9?WM_SYSKEYUP:WM_KEYUP)&&m.wp==0x70+i&&!m.ch&&!state(m.wp));
+  }
+  scankey(GR_EVENT_TYPE_KEY_DOWN,MWKEY_F12,0,0x58);dequeue(&m);
+  assert(m.msg==WM_KEYDOWN&&m.wp==0x7b&&!m.ch&&state(0x7b)==0x8000&&!state(0x7c));
+  scankey(GR_EVENT_TYPE_KEY_UP,MWKEY_F12,0,0x58);dequeue(&m);
+  assert(m.msg==WM_KEYUP&&m.wp==0x7b&&!m.ch&&!state(0x7b)&&!state(0x7c));
+  ttykey(GR_EVENT_TYPE_KEY_DOWN,MWKEY_F1+11,0);dequeue(&m);
+  assert(m.msg==WM_KEYDOWN&&m.wp==0x7b&&!m.ch&&state(0x7b)==0x8000&&!state(0x7c));
+  post_tty_keyup();dequeue(&m);
+  assert(m.msg==WM_KEYUP&&m.wp==0x7b&&!state(0x7b)&&!state(0x7c)&&!keyup_pending);
+  ttykey(GR_EVENT_TYPE_KEY_DOWN,MWKEY_F12,0);dequeue(&m);
+  assert(m.msg==WM_KEYDOWN&&m.wp==0x7b&&!m.ch&&state(0x7b)==0x8000&&!state(0x7c));
+  post_tty_keyup();dequeue(&m);
+  assert(m.msg==WM_KEYUP&&m.wp==0x7b&&!state(0x7b)&&!state(0x7c)&&!keyup_pending&&!qcount);
+ }
+ puts("USER system keys and keyboard state: actual F1-F12 encodings, real/synthetic releases, translation, MDI default routing, interception and normal characters passed");
 }
 """
 with tempfile.TemporaryDirectory() as d:

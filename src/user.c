@@ -774,8 +774,10 @@ static u16 vk_from_key(GR_KEY ch, u8 *ascii)
     case MWKEY_PAGEUP: return 0x21;
     case MWKEY_PAGEDOWN: return 0x22;
     }
+    /* Nano-X's named F12 skips one value; the ELKS tty ESC-l encoding
+     * still uses F1+11. Both are Win16 VK_F12, never VK_F13. */
     if (ch >= MWKEY_F1 && ch <= MWKEY_F12)
-        return (u16)(0x70 + (ch - MWKEY_F1));           /* VK_F1.. */
+        return ch == MWKEY_F12 ? 0x7b : (u16)(0x70 + (ch - MWKEY_F1));
     if (ch > ' ' && ch < 127) { u16 v=keyscan_us((u8)ch);if(v!=0xffffu){*ascii=(u8)ch;return (u8)v;} }
     return 0;
 }
