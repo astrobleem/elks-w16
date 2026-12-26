@@ -1809,12 +1809,13 @@ u32 g_GetBrushOrg(u16 ss,u16 ap)
  return d?(u16)d->brushx|((u32)(u16)d->brushy<<16):bitmap_get_brushorg(AW(0));
 }
 
-/* Display SetPixel uses the actual native palette; memory pixels
- * use their owned storage and palette, never the screen. */
+/* Display SetPixel maps logical coordinates before checking the existing
+ * device bounds/clip and using the actual native palette. Memory pixels
+ * retain their own mapping, storage and palette. */
 typedef char pixel_palette_fits_scratch[(sizeof(GR_PALETTE)<=W16_SCRATCH)?1:-1];
 u32 g_SetPixel(u16 ss,u16 ap)
 {
- struct dc*d=dc_get(AW(8));i16 x=(i16)AW(6),y=(i16)AW(4);u32 c=AL(0),best=0;
+ struct dc*d=dc_get(AW(8));int x=(i16)AW(6),y=(i16)AW(4);u32 c=AL(0),best=0;
  GR_PALETTE*p=(GR_PALETTE*)w16_scratch;GR_SCREEN_INFO si;
  GR_PALENTRY *entries;
  int count;
@@ -1823,7 +1824,10 @@ u32 g_SetPixel(u16 ss,u16 ap)
 #endif
  long dr,dg,db,dist,closest=0x7fffffffL;int i,w,h;
  if(!d)return bitmap_setpixel(AW(8),x,y,c);
- if(x<0||y<0||(c&0xff000000UL))return 0xffffffffUL;
+ if(c&0xff000000UL)return 0xffffffffUL;
+ if((d->mapmode!=1||d->wx||d->wy||d->vx||d->vy)&&
+    !gdi_map_point(d,&x,&y))return 0xffffffffUL;
+ if(x<0||y<0)return 0xffffffffUL;
  if(d->w){w=d->w->cw;h=d->w->ch;}else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);w=si.cols;h=si.rows;}
  if(x>=w||y>=h)return 0xffffffffUL;
 #if W16_RM_CLIP

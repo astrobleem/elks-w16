@@ -4,6 +4,55 @@
 #define BLACK RGB(0,0,0)
 #define WHITE RGB(255,255,255)
 static WORD rows[8]={0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055};
+/* SetPixel's coordinates are logical; inspect only the independently
+ * mapped physical pixels after restoring the identity display mapping. */
+static void pixel_identity(HDC dc)
+{
+    SetMapMode(dc,MM_TEXT);SetWindowOrg(dc,0,0);SetViewportOrg(dc,0,0);
+}
+static int mapped_pixels(HDC dc)
+{
+    POINT p;DWORD cp;int result=30;
+    if(!PatBlt(dc,0,0,40,30,BLACKNESS))goto done;
+    SetROP2(dc,R2_NOP);MoveTo(dc,17,19);cp=GetCurrentPosition(dc);
+    SetWindowOrg(dc,1,2);SetViewportOrg(dc,10,14);
+    p.x=2;p.y=3;LPtoDP(dc,&p,1);
+    if(p.x!=11||p.y!=15)goto done;
+    result=31;
+    if(SetPixel(dc,2,3,WHITE)!=WHITE)goto done;
+    pixel_identity(dc);
+    if(GetPixel(dc,11,15)!=WHITE||GetPixel(dc,2,3)!=BLACK||
+       GetPixel(dc,10,15)!=BLACK||GetPixel(dc,11,14)!=BLACK)goto done;
+    /* Negative logical coordinates are valid when their mapped point
+     * belongs to the display DC. */
+    result=32;SetViewportOrg(dc,10,10);
+    if(SetPixel(dc,-2,-3,WHITE)!=WHITE)goto done;
+    pixel_identity(dc);
+    if(GetPixel(dc,8,7)!=WHITE||GetPixel(dc,9,7)!=BLACK)goto done;
+    result=33;SetMapMode(dc,MM_ANISOTROPIC);SetWindowExt(dc,2,2);
+    SetViewportExt(dc,-4,6);SetViewportOrg(dc,30,3);
+    p.x=2;p.y=2;LPtoDP(dc,&p,1);
+    if(p.x!=26||p.y!=9||SetPixel(dc,2,2,WHITE)!=WHITE)goto done;
+    pixel_identity(dc);
+    if(GetPixel(dc,26,9)!=WHITE||GetPixel(dc,25,9)!=BLACK||GetPixel(dc,2,2)!=BLACK)goto done;
+    /* Device-negative, outside-screen and overflowing transformed points
+     * are refused rather than inadvertently painting the raw coordinates. */
+    result=34;SetViewportOrg(dc,-10,-10);
+    if(SetPixel(dc,1,1,WHITE)!=0xffffffffUL)goto done;
+    SetViewportOrg(dc,GetDeviceCaps(dc,HORZRES),0);
+    if(SetPixel(dc,1,1,WHITE)!=0xffffffffUL)goto done;
+    SetViewportOrg(dc,32760,0);
+    if(SetPixel(dc,20,1,WHITE)!=0xffffffffUL)goto done;
+    SetViewportOrg(dc,10,10);
+    if(SetPixel(dc,1,1,0x01000002UL)!=0xffffffffUL)goto done;
+    pixel_identity(dc);
+    if(GetPixel(dc,1,1)!=BLACK||GetPixel(dc,20,1)!=BLACK||
+       GetPixel(dc,11,11)!=BLACK||GetCurrentPosition(dc)!=cp||
+       SetROP2(dc,R2_NOP)!=R2_NOP)goto done;
+    result=0;
+done:
+    pixel_identity(dc);return result;
+}
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
 {
     HDC d=GetDC(NULL),mem=0;
@@ -14,6 +63,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
     if(!d)return rc;
     n=GetDeviceCaps(d,NUMCOLORS);
     if((n!=2&&n!=16)||(cmd[0]=='C'&&n!=2)||(cmd[0]=='V'&&n!=16))goto done;
+    if(cmd[0]=='M'){rc=mapped_pixels(d);goto done;}
     rc=11;
     prior=(HBRUSH)SelectObject(d,GetStockObject(BLACK_BRUSH));
     if(!prior||!PatBlt(d,2,2,18,14,BLACKNESS)||GetPixel(d,5,5)!=BLACK)goto done;

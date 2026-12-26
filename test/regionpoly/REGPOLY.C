@@ -9,6 +9,28 @@ static int check_box(HDC dc,int l,int t,int r,int b)
     RECT rc;
     return GetClipBox(dc,&rc)!=ERROR &&rc.left==l&&rc.top==t&&rc.right==r&&rc.bottom==b;
 }
+/* The existing immutable device clip must still protect the mapped
+ * point, rather than accepting or rejecting its unmapped coordinates. */
+static int mapped_pixel_region(HDC dc)
+{
+    HRGN r=0;int result=30;
+    if(!PatBlt(dc,0,0,32,32,BLACKNESS))goto done;
+    r=CreateRectRgn(10,10,20,20);
+    if(!r||SelectClipRgn(dc,r)==ERROR)goto done;
+    SetViewportOrg(dc,10,10);result=31;
+    if(SetPixel(dc,1,1,RGB(255,255,255))!=RGB(255,255,255))goto done;
+    result=32;
+    if(SetPixel(dc,15,15,RGB(255,255,255))!=0xffffffffUL)goto done;
+    SetViewportOrg(dc,0,0);if(SelectClipRgn(dc,NULL)==ERROR)goto done;
+    result=33;
+    if(GetPixel(dc,11,11)!=RGB(255,255,255)||GetPixel(dc,25,25)!=RGB(0,0,0)||
+       GetPixel(dc,1,1)!=RGB(0,0,0)||GetPixel(dc,15,15)!=RGB(0,0,0))goto done;
+    result=0;
+done:
+    SetViewportOrg(dc,0,0);SelectClipRgn(dc,NULL);
+    if(r)DeleteObject(r);
+    return result;
+}
 int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
 {
     HDC dc=GetDC(NULL);
@@ -17,6 +39,7 @@ int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
     int result=1;
     (void)instance;(void)previous;(void)cmd;(void)show;
     if(!dc)return result;
+    if(cmd[0]=='M'){result=mapped_pixel_region(dc);goto done;}
     r=CreatePolygonRgn(twice,8,ALTERNATE);
     if(!r||SelectClipRgn(dc,r)!=NULLREGION||PtVisible(dc,15,15))goto done;
     if(!DeleteObject(r))goto done;
