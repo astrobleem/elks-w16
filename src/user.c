@@ -3743,10 +3743,16 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixe
             if(m.ch)window_message(e->hwnd,WM_CHAR,m.ch,0);else window_message(e->hwnd,WM_KEYDOWN,m.wp,0);break;}}
 
         if (m.wp == 0x0D) {
-            struct wnd *button = pixels ? win_get(focus_hwnd) : 0;
+            struct wnd *button = win_get(focus_hwnd);
+            /* A resource dialog activates the focused ordinary pushbutton,
+             * not its default, on Return. Other controls keep default routing.
+             * The existing synthetic MessageBox path is unchanged. */
             dlg_command(d, button && button->parent == d->hwnd &&
                         button->ctl == CTL_BUTTON && button->visible &&
-                        !(button->style & WS_DISABLED) ? button->id : d->defid);
+                        !(button->style & WS_DISABLED) &&
+                        (pixels || (m.msg==WM_KEYDOWN && !button->procseg &&
+                         !button->procoff && BUTTON_TYPE(button)<=1))
+                        ? button->id : d->defid);
         } else if (m.wp == 0x1B)
             dlg_command(d, IDCANCEL);
         else if ((w = mnemonic_button(d, m.wp)) != 0) {  /* a button's underlined letter */

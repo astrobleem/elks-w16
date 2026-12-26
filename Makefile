@@ -96,6 +96,7 @@ test: test-input host samples
 	python3 tests/windowenumtest.py
 	python3 tests/desktoptest.py
 	python3 tests/editcontroltest.py
+	python3 tests/dlgentertest.py
 	python3 tests/singleeditviewtest.py
 	python3 tests/doscwdtest.py
 	python3 tests/doserrtest.py
