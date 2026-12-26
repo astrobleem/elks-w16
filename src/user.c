@@ -3844,7 +3844,7 @@ static void modal_edit_handoff(struct wnd *d,u16 old,u32 old_order,u16 target)
  * the first control's text. */
 static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless)
 {
-    u16 hfocus = 0, k, prev_modal, prev_owner, hwnd, leaving=0;
+    u16 hfocus = 0, htab = 0, k, prev_modal, prev_owner, hwnd, leaving=0;
     GR_WINDOW_ID frame;
     struct wnd *d, *w, *parent = 0;
     struct dlg_item item;
@@ -3912,8 +3912,11 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         w = ctl_create(d, it, k == 0 ? text0 : 0);
         if (!w)
             break;
-        if (!hfocus && (it->style & WS_TABSTOP))
-            hfocus = w->hwnd;
+        if (it->style & WS_TABSTOP) {
+            if (!hfocus) hfocus = w->hwnd;
+            if (!htab && (it->style & (WS_VISIBLE | WS_DISABLED)) == WS_VISIBLE)
+                htab = w->hwnd;
+        }
         if (w->ctl == CTL_BUTTON && (it->style & 0xF) == 1) {
             d->defid = it->id;
             if (pixels) hfocus = w->hwnd;
@@ -3929,6 +3932,9 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     if (stream) free(stream->data);
     free(tmpl);  /* no template is live when WM_INITDIALOG can open a nested dialog */
 
+    /* Prefer the first eligible resource tab stop. Preserve the historical
+       fallback when no eligible control exists and MessageBox's default. */
+    if (!pixels && htab) hfocus = htab;
     hwnd = d->hwnd; frame = d->frame; dialog_order=d->order;
     r = win_send(d, WM_INITDIALOG, hfocus, 0);
     if (win_get(hwnd)!=d || d->frame!=frame || d->order!=dialog_order) return 0xffff;
