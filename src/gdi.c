@@ -1197,17 +1197,26 @@ static struct dc *dc_text_measure(u16 hdc)
 /* GetTextExtent(hDC, lpString, nCount): width in low word, height high. */
 u32 g_GetTextExtent(u16 ss,u16 ap)
 {
-    char buf[128];int n;GR_SIZE w,h,b;long width;struct text_justify *j;
+    char buf[128];int n,k,i;GR_SIZE w,h,b;long width=0;
+    struct text_justify *state,j;
     struct dc *d;u16 hdc,seg,off;
     if(ap>0xfff8u)return 0;
     n=(i16)AW(0);hdc=AW(6);d=dc_text_measure(hdc);
     if((!d&&!bitmap_rop2(hdc,0))||n<=0)return 0;
-    if(n>(int)sizeof(buf))n=sizeof(buf);
     seg=AW(4);off=AW(2);
     if((!seg&&!off)||(u32)off+n>65536UL||((u32)seg<<4)+off+n>0x100000UL)return 0;
-    fcopy_in(buf,seg,off,(u16)n);gdi_text_size(buf,n,&w,&h,&b);
-    width=w;j=d?&d->justify:bitmap_justification(hdc);
-    if(j&&j->count)width+=justify_extra(buf,n,*j);
+    state=d?&d->justify:bitmap_justification(hdc);
+    j.count=0;if(state)j=*state;
+    /* The supported raster font is additive. Keep the bounded buffer but
+     * measure the complete validated string; rounding follows the entire
+     * line and querying its extent never consumes DC justification state. */
+    while(n){
+        k=n>(int)sizeof(buf)?(int)sizeof(buf):n;
+        fcopy_in(buf,seg,off,(u16)k);gdi_text_size(buf,k,&w,&h,&b);
+        width+=w;
+        if(j.count)for(i=0;i<k;i++)if(buf[i]==' ')width+=justify_step(&j);
+        n-=k;if(n)off+=k;
+    }
     if(width<0||width>32767L)return 0;
     return ((u32)(u16)h<<16)|(u16)width;
 }

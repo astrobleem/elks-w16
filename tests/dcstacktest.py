@@ -66,6 +66,10 @@ static u32 extent(u16 h){
  wr16(0x1000,0,3);wr16(0x1000,2,40);wr16(0x1000,4,0x1000);wr16(0x1000,6,h);
  memcpy(host_ptr(0x1000,40,3),"A A",3);return g_GetTextExtent(0x1000,0);
 }
+static u32 extent_n(u16 h,u16 n,u16 off){
+ wr16(0x1000,0,n);wr16(0x1000,2,off);wr16(0x1000,4,0x1000);wr16(0x1000,6,h);
+ return g_GetTextExtent(0x1000,0);
+}
 static u32 release_common(u16 h,u16 win){wr16(0x1000,0,h);wr16(0x1000,2,win);return u_ReleaseDC(0x1000,0);}
 static u32 save(u16 h){wr16(0x1000,0,h);return g_SaveDC(0x1000,0);}
 static u32 restore(u16 h,i16 l){wr16(0x1000,0,l);wr16(0x1000,2,h);return g_RestoreDC(0x1000,0);}
@@ -97,6 +101,17 @@ int main(void){
   dc=dc_create(0,0);assert(dc==HDC_BASE);dcs[0].justify.whole=2;dcs[0].justify.count=1;
   assert(extent(dc)==0x000d0014ul&&release_common(dc,0));assert(!dc_get(dc)&&!save(dc));
   assert(extent(dc)==0x000d0014ul&&extent(dc)==0x000d0014ul);
+  {int k;struct text_justify *j=&dcs[0].justify;
+   for(k=0;k<257;k++)wr8(0x1000,64+k,(k&3)==2?' ':'A');
+   j->whole=0;j->count=64;j->rem=37;j->error=32;
+   assert(extent_n(dc,257,64)==0x000d062bul&&extent_n(dc,257,64)==0x000d062bul&&j->error==32);
+   j->whole=-1;j->rem=27;
+   assert(extent_n(dc,257,64)==0x000d05e1ul&&j->error==32);
+   j->count=0;
+   assert(extent_n(dc,128,64)==0x000d0300ul&&extent_n(dc,129,64)==0x000d0306ul);
+   assert(!extent_n(dc,257,65500u)); /* full requested span, not the first chunk */
+   memset(host_ptr(0x1000,64,6000),'A',6000);assert(!extent_n(dc,6000,64));
+  }
   assert(!extent(dc+1)&&!extent(dc+2)&&!extent(0xc00)&&!release_common(dc,0));
   assert(dc_create(&win,0)==dc&&!dcs[0].screen_measure&&extent(dc)==0x000d0012ul);
   assert(release_common(dc,0x100)&&!dc_get(dc)&&!extent(dc));

@@ -780,6 +780,49 @@ static int muldiv_state(void)
 #undef MIN16
 }
 
+/* A line longer than the runtime's small internal text buffer must be
+ * measured in full; compare independent one-character font extents. */
+static char metric_line[257];
+static int metric_plain(HDC dc)
+{
+    static const char chars[]="Wi .";
+    static const int lengths[]={127,128,129,257};
+    DWORD e;WORD widths[4],height=0;
+    int i,j,n,expected;
+    for(i=0;i<4;i++){
+        e=GetTextExtent(dc,chars+i,1);
+        if(!LOWORD(e)||!HIWORD(e)||(height&&height!=HIWORD(e)))return 0;
+        widths[i]=LOWORD(e);height=HIWORD(e);
+    }
+    for(i=0;i<sizeof(metric_line);i++)metric_line[i]=chars[i&3];
+    for(j=0;j<sizeof(lengths)/sizeof(lengths[0]);j++){
+        n=lengths[j];expected=0;
+        for(i=0;i<n;i++)expected+=widths[i&3];
+        e=GetTextExtent(dc,metric_line,n);
+        if(LOWORD(e)!=expected||HIWORD(e)!=height)return 0;
+    }
+    return 1;
+}
+static int metric_justify(HDC dc)
+{
+    DWORD plain,e;int result=0;
+    /* There are 64 spaces, 32 on each side of the first chunk boundary.
+     * 37 pixels over 64 breaks distinguishes carrying the rounding error
+     * from incorrectly restarting the justification on each chunk. */
+    plain=GetTextExtent(dc,metric_line,sizeof(metric_line));
+    if(!LOWORD(plain)||!SetTextJustification(dc,37,64))goto done;
+    e=GetTextExtent(dc,metric_line,sizeof(metric_line));
+    if(HIWORD(e)!=HIWORD(plain)||LOWORD(e)!=LOWORD(plain)+37||
+       GetTextExtent(dc,metric_line,sizeof(metric_line))!=e)goto done;
+    if(!SetTextJustification(dc,-37,64))goto done;
+    e=GetTextExtent(dc,metric_line,sizeof(metric_line));
+    if(HIWORD(e)!=HIWORD(plain)||LOWORD(e)!=LOWORD(plain)-37||
+       GetTextExtent(dc,metric_line,sizeof(metric_line))!=e)goto done;
+    result=1;
+ done:
+    SetTextJustification(dc,0,0);return result;
+}
+
 /* Pair the real text-align query with ordinary output on two owned DCs. */
 static int textalign_state(void)
 {
@@ -827,12 +870,21 @@ static int textalign_state(void)
     if(SetTextAlign(mem,center)!=move||!TextOut(mem,40,15,"ABC",3))goto done;
     if(GetTextAlign(mem)!=center||GetCurrentPosition(mem)!=position||
        GetTextAlign(screen)!=move)goto done;
+    result=189;
+    if(!metric_plain(screen)||!metric_justify(screen))goto done;
+    result=190;
+    if(!metric_plain(mem)||!metric_justify(mem)||GetCurrentPosition(mem)!=position||
+       GetTextAlign(mem)!=center||GetTextAlign(screen)!=move)goto done;
+    result=191;
+    /* Preserve Calendar's existing read-only use of a released common DC. */
+    if(!ReleaseDC(NULL,screen))goto done;
+    {HDC released=screen;screen=NULL;if(!metric_plain(released))goto done;}
     result=0;
 done:
     if(mem&&previous)SelectObject(mem,previous);
     if(mem)DeleteDC(mem);
     if(bitmap)DeleteObject(bitmap);
-    ReleaseDC(NULL,screen);return result;
+    if(screen)ReleaseDC(NULL,screen);return result;
 }
 
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
