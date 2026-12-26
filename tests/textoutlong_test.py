@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual long screen TextOut branch against an independent clipped raster model."""
+"""Actual short and long screen TextOut branches against an independent clipped raster model."""
 from pathlib import Path
 import os,subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
@@ -19,6 +19,7 @@ code=r'''
 #define TA_CENTER 6
 #define TA_BOTTOM 8
 #define TA_BASELINE 24
+#define ETO_OPAQUE 2
 #define GR_MODE_COPY 0
 #define GR_TFASCII 1
 #define GR_TFTOP 2
@@ -31,7 +32,7 @@ struct dc {int mapmode,wx,wy,vx,vy,wid,gc,curx,cury,bkmode,textalign;u32 textcol
 static int fm_h=5,fm_asc=4;
 #define GS(d) (d)
 static u8 hostmem[0x100000],raster[ROWS][COLS],want[ROWS][COLS];
-static int fg,bg,usebg,draws,reads,shortcalls,memcalls;
+static int fg,bg,usebg,draws,reads,memcalls;
 static unsigned long checks;
 static u16 ss=0x1000,seg=0x2000;
 u8 *host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536UL&&LIN(s,o)+n<=sizeof hostmem);return hostmem+LIN(s,o);}
@@ -41,8 +42,6 @@ static u16 gdi_char_width(u8 c){return glyph_width(c);}
 static void gdi_text_size(const char*s,int n,GR_SIZE*w,GR_SIZE*h,GR_SIZE*b){int i;*w=0;for(i=0;i<n;i++)*w+=glyph_width(s[i]);*h=5;*b=4;}
 static struct dc*dc_get(u16 h){return h==1?&dc:0;}
 static int bitmap_text(u16 h,int x,int y,u16 s,u16 o,int n){assert(h==2&&n==129);(void)x;(void)y;(void)s;(void)o;memcalls++;return 0;}
-static int text_out(struct dc*d,int x,int y,u16 s,u16 o,int n,u16 opts,const int*rc){
- assert(d==&dc&&n<=128&&!opts&&!rc);(void)x;(void)y;(void)s;(void)o;shortcalls++;return 1;}
 static int rgb_to_gr(u32 c){return c;}
 static void gs_mode(struct dc*d,int mode){assert(d==&dc&&mode==GR_MODE_COPY);}
 static void gs_fg(struct dc*d,int c){assert(d==&dc);fg=c;}
@@ -58,7 +57,7 @@ static void GrFillRect(int wid,int gc,int x,int y,int w,int h){int a,b;assert(wi
  for(b=0;b<h;b++)for(a=0;a<w;a++)set_pixel(raster,x+a,y+b,fg);}
 static void GrText(int wid,int gc,int x,int y,char*buf,int n,int flags){int i;assert(wid==1&&gc==2&&n>0&&n<=128&&flags==(GR_TFASCII|GR_TFTOP));draws++;
  for(i=0;i<n;i++){glyph(raster,x,y,buf[i],fg,bg,usebg);x+=glyph_width(buf[i]);}}
-'''+j[j.index('int justify_step('):j.index('long justify_extra(')]+extract('static int text_out_long(')+extract('u32 g_TextOut(')+r'''
+'''+j[j.index('int justify_step('):j.index('u32 g_SetTextJustification(')]+extract('static int dc_guest_span(')+''.join(extract(name) for name in ('static void text_colors(','static long text_justified(') if name in s)+extract('static int text_out(')+extract('static int text_out_long(')+extract('u32 g_TextOut(')+r'''
 static int invoke(int h,int x,int y,u16 s,u16 o,int n){
  wr16(ss,0,n);wr16(ss,2,o);wr16(ss,4,s);wr16(ss,6,y);wr16(ss,8,x);wr16(ss,10,h);
  return g_TextOut(ss,0);
@@ -68,7 +67,7 @@ static int extra_for(struct text_justify j,int spaces){
  return spaces*j.whole+(int)(((long)j.error+spaces*(long)j.rem)/j.count);
 }
 static void init(int align,int opaque){int a,b;memset(&dc,0,sizeof dc);dc.mapmode=1;dc.wid=1;dc.gc=2;dc.textcolor=1;dc.bkcolor=0;
- dc.textalign=align;dc.bkmode=opaque?OPAQUE:1;draws=reads=memcalls=shortcalls=0;
+ dc.textalign=align;dc.bkmode=opaque?OPAQUE:1;draws=reads=memcalls=0;
  for(b=0;b<ROWS;b++)for(a=0;a<COLS;a++)raster[b][a]=want[b][a]=(a^b)&1;}
 static void reference(const char*p,int n,int x,int y,int align,struct text_justify j,int cpx,int cpy,int opaque){
  int i,spaces=0,width=0,one=0,pad,k;
@@ -87,15 +86,16 @@ static void reference(const char*p,int n,int x,int y,int align,struct text_justi
  assert(dc.justify.count==j.count&&dc.justify.whole==j.whole&&dc.justify.rem==j.rem&&dc.textalign==align);
  assert(!memcmp(want,raster,sizeof raster));checks+=COLS*ROWS;
 }
-int main(void){char text[257];int a,o,k,t;struct text_justify j;
+int main(void){char text[257];int a,o,k,t,z;struct text_justify j;
+ int lengths[]={1,63,128,129,257};
  int aligns[]={0,TA_UPDATECP,TA_RIGHT,TA_CENTER,TA_RIGHT|TA_BOTTOM,TA_CENTER|TA_BASELINE,TA_RIGHT|TA_UPDATECP};
  for(k=0;k<257;k++)text[k]="Wi ."[k&3];
- for(a=0;a<7;a++)for(o=0;o<2;o++)for(t=0;t<3;t++){
-  int x=-110,y=10,cpx=-120;
+ for(z=0;z<5;z++)for(a=0;a<7;a++)for(o=0;o<2;o++)for(t=0;t<3;t++){
+  int n=lengths[z],x=z==0?10:-110,y=10,cpx=z==0?20:-120;
   init(aligns[a],o);dc.curx=cpx;dc.cury=y;
   if(t){dc.justify.count=64;dc.justify.error=32;dc.justify.whole=t==1?0:-1;dc.justify.rem=t==1?37:27;}
   j=dc.justify;memcpy(host_ptr(seg,0,257),text,257);
-  assert(invoke(1,x,y,seg,0,257));reference(text,257,x,y,aligns[a],j,cpx,y,o);
+  assert(invoke(1,x,y,seg,0,n));reference(text,n,x,y,aligns[a],j,cpx,y,o);
  }
  /* Valid negative intermediate chunk width, but a positive complete line.
   * It must render correctly rather than inherit a per-chunk width refusal. */
@@ -112,9 +112,26 @@ int main(void){char text[257];int a,o,k,t;struct text_justify j;
  dc.mapmode=8;assert(!invoke(1,0,0,seg,0,129)&&!reads&&!draws);dc.mapmode=1;
  dc.textalign=TA_UPDATECP;dc.curx=32767;assert(!invoke(1,0,0,seg,0,129)&&!draws&&dc.curx==32767);
  assert(!invoke(2,0,0,seg,0,129)&&memcalls==1&&!draws);
- assert(invoke(1,0,0,seg,0,128)&&shortcalls==1&&!draws);
+ /* The shared guard must preserve exact segment and linear boundaries,
+  * including equality at either end; the zero far pointer stays refused. */
+ assert(!dc_guest_span(0,0,1));
+ assert(dc_guest_span(seg,65407u,129)&&!dc_guest_span(seg,65408u,129));
+ assert(dc_guest_span(0xffff,0,16)&&!dc_guest_span(0xffff,0,17));
+ assert(dc_guest_span(0xf000,65407u,129)&&!dc_guest_span(0xf000,65408u,129));
+ init(0,1);
+ {int rect[4]={2,3,9,8};int x,y;
+  /* Empty ExtTextOut still fills its opaque rectangle before returning,
+   * and short justified text still follows the same shared run path. */
+  assert(text_out(&dc,0,0,seg,0,0,ETO_OPAQUE,rect)&&draws==1);
+  for(y=3;y<8;y++)for(x=2;x<9;x++)want[y][x]=0;
+  assert(!memcmp(want,raster,sizeof raster));checks+=COLS*ROWS;
+  dc.justify.count=2;dc.justify.rem=1;dc.justify.error=1;j=dc.justify;
+  memcpy(host_ptr(seg,0,3),"W i",3);
+  assert(text_out(&dc,10,12,seg,0,3,ETO_OPAQUE,rect));
+  reference("W i",3,10,12,0,j,0,0,1);
+ }
  assert(!g_TextOut(ss,0xfff5));
- printf("Long TextOut: %lu independent clipped raster pixels, full span/geometry refusals, alignment and rounding passed\n",checks);return 0;
+ printf("Short/long/opaque TextOut: %lu independent clipped raster pixels, full span/geometry refusals, alignment and rounding passed\n",checks);return 0;
 }
 '''
 with tempfile.TemporaryDirectory() as td:

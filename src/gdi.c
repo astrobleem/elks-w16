@@ -1181,6 +1181,12 @@ u32 g_PatBlt(u16 ss, u16 ap)
     return 1;
 }
 
+static int dc_guest_span(u16 seg,u16 off,u16 n)
+{
+    return (seg||off) && (u32)off+n<=0x10000UL &&
+           ((u32)seg<<4)+off+n<=0x100000UL;
+}
+
 /* Win3 Calendar queries the system-font extent after ReleaseDC(NULL,...).
  * Retain only this read-only measurement of a once-valid common screen DC,
  * never revive its drawable/selection. dc_create clears the slot on reuse. */
@@ -1204,7 +1210,7 @@ u32 g_GetTextExtent(u16 ss,u16 ap)
     n=(i16)AW(0);hdc=AW(6);d=dc_text_measure(hdc);
     if((!d&&!bitmap_rop2(hdc,0))||n<=0)return 0;
     seg=AW(4);off=AW(2);
-    if((!seg&&!off)||(u32)off+n>65536UL||((u32)seg<<4)+off+n>0x100000UL)return 0;
+    if(!dc_guest_span(seg,off,(u16)n))return 0;
     state=d?&d->justify:bitmap_justification(hdc);
     j.count=0;if(state)j=*state;
     /* The supported raster font is additive. Keep the bounded buffer but
@@ -1232,11 +1238,44 @@ u32 g_UnrealizeObject(u16 ss, u16 ap) { (void)ss; (void)ap; return 1; }   /* pat
 #define ETO_OPAQUE    2
 #define ETO_CLIPPED   4
 
+/* Shared screen text drawing after the caller's own preflight. The
+ * caller carries justification rounding across bounded long-text chunks. */
+static void text_colors(struct dc *d)
+{
+    gs_fg(GS(d),rgb_to_gr(d->textcolor));
+    gs_bg(GS(d),rgb_to_gr(d->bkcolor));
+    gs_usebg(GS(d),d->bkmode==OPAQUE);
+}
+static long text_justified(struct dc *d,long px,int y,char *buf,int n,
+                           struct text_justify *j)
+{
+    long cell;
+    int k,i;
+    GR_SIZE w,h,b;
+    for(k=0;k<n;){
+        if(buf[k]==' '){
+            cell=(long)gdi_char_width(' ')+justify_step(j);
+            if(cell>0&&d->bkmode==OPAQUE&&cell<=32767L){
+                gs_fg(GS(d),rgb_to_gr(d->bkcolor));
+                GrFillRect(d->wid,d->gc,(int)px,y,(int)cell,fm_h);
+                gs_fg(GS(d),rgb_to_gr(d->textcolor));
+            }
+            px+=cell;++k;
+        }else{
+            i=k;while(k<n&&buf[k]!=' ')++k;
+            gdi_text_size(buf+i,k-i,&w,&h,&b);
+            GrText(d->wid,d->gc,(int)px,y,buf+i,k-i,GR_TFASCII|GR_TFTOP);
+            px+=w;
+        }
+    }
+    return px;
+}
+
 static int text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opts, const int *rc)
 {
     char buf[128];
     GR_SIZE tw = 0, th = fm_h, tb = fm_asc;
-    struct text_justify j=d->justify;long width,px,cell;int k,i;
+    struct text_justify j=d->justify;long width,px,cell;int k;
     if (n < 0)
         n = 0;
     if (n > (int)sizeof(buf))
@@ -1273,27 +1312,10 @@ static int text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opt
     }
     if (!n)
         return 1;
-    gs_fg(GS(d), rgb_to_gr(d->textcolor));
-    gs_bg(GS(d), rgb_to_gr(d->bkcolor));
-    gs_usebg(GS(d), d->bkmode == OPAQUE);
+    text_colors(d);
     if(!j.count)GrText(d->wid,d->gc,x,y,buf,n,GR_TFASCII|GR_TFTOP);
     else {
-        px=x;
-        for(k=0;k<n;){
-            if(buf[k]==' '){
-                cell=(long)gdi_char_width(' ')+justify_step(&j);
-                if(cell>0&&d->bkmode==OPAQUE&&cell<=32767L){
-                    gs_fg(GS(d),rgb_to_gr(d->bkcolor));GrFillRect(d->wid,d->gc,(int)px,y,(int)cell,fm_h);
-                    gs_fg(GS(d),rgb_to_gr(d->textcolor));
-                }
-                px+=cell;++k;
-            }else{
-                GR_SIZE rw,rh,rb;
-                i=k;while(k<n&&buf[k]!=' ')++k;
-                gdi_text_size(buf+i,k-i,&rw,&rh,&rb);
-                GrText(d->wid,d->gc,(int)px,y,buf+i,k-i,GR_TFASCII|GR_TFTOP);px+=rw;
-            }
-        }
+        text_justified(d,x,y,buf,n,&j);
         d->justify=j;
     }
     if (d->textalign & TA_UPDATECP)
@@ -1309,10 +1331,9 @@ static int text_out_long(struct dc *d,int x,int y,u16 seg,u16 off,int n)
     char buf[128];
     struct text_justify j=d->justify;
     long width=0,lo=0,hi=0,px,py,next,cell;
-    u16 at=off;int left=n,k,i,t;
+    u16 at=off;int left=n,k,i;
     GR_SIZE w,h,b;
-    if(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy||(!seg&&!off)||
-       (u32)off+n>65536UL||((u32)seg<<4)+off+n>0x100000UL)return 0;
+    if(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy||!dc_guest_span(seg,off,(u16)n))return 0;
     while(left){
         k=left>(int)sizeof(buf)?(int)sizeof(buf):left;
         fcopy_in(buf,seg,at,k);
@@ -1334,8 +1355,7 @@ static int text_out_long(struct dc *d,int x,int y,u16 seg,u16 off,int n)
     if(d->textalign&TA_UPDATECP)next+=(d->textalign&TA_RIGHT)?-width:width;
     if(px+lo< -32768L||px+hi>32767L||py< -32768L||py+fm_h-1>32767L||
        next< -32768L||next>32767L)return 0;
-    gs_mode(GS(d),GR_MODE_COPY);gs_fg(GS(d),rgb_to_gr(d->textcolor));
-    gs_bg(GS(d),rgb_to_gr(d->bkcolor));gs_usebg(GS(d),d->bkmode==OPAQUE);
+    gs_mode(GS(d),GR_MODE_COPY);text_colors(d);
     j=d->justify;left=n;at=off;
     while(left){
         k=left>(int)sizeof(buf)?(int)sizeof(buf):left;
@@ -1343,20 +1363,7 @@ static int text_out_long(struct dc *d,int x,int y,u16 seg,u16 off,int n)
         if(!j.count){
             GrText(d->wid,d->gc,(int)px,(int)py,buf,k,GR_TFASCII|GR_TFTOP);
             gdi_text_size(buf,k,&w,&h,&b);px+=w;
-        }else for(i=0;i<k;){
-            if(buf[i]==' '){
-                cell=(long)gdi_char_width(' ')+justify_step(&j);
-                if(cell>0&&d->bkmode==OPAQUE&&cell<=32767L){
-                    gs_fg(GS(d),rgb_to_gr(d->bkcolor));GrFillRect(d->wid,d->gc,(int)px,(int)py,(int)cell,fm_h);
-                    gs_fg(GS(d),rgb_to_gr(d->textcolor));
-                }
-                px+=cell;++i;
-            }else{
-                t=i;while(i<k&&buf[i]!=' ')++i;
-                gdi_text_size(buf+t,i-t,&w,&h,&b);
-                GrText(d->wid,d->gc,(int)px,(int)py,buf+t,i-t,GR_TFASCII|GR_TFTOP);px+=w;
-            }
-        }
+        }else px=text_justified(d,px,(int)py,buf,k,&j);
         left-=k;if(left)at+=k;
     }
     if(j.count)d->justify=j;
@@ -1540,12 +1547,6 @@ u32 g_GetNearestColor(u16 ss, u16 ap)
 }
 
 /* ---------------------------------------------------------------- device contexts for the display */
-static int dc_guest_span(u16 seg,u16 off,u16 n)
-{
-    return (seg||off) && (u32)off+n<=0x10000UL &&
-           ((u32)seg<<4)+off+n<=0x100000UL;
-}
-
 /* Win3 loads a named driver, not any device as if it were the screen.
  * This runtime has one DISPLAY driver and no printer driver or spooler. */
 u32 g_CreateDC(u16 ss,u16 ap)

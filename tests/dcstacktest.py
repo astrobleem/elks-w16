@@ -58,7 +58,7 @@ int palette_delete(u16 h){return h==0xe00;}
 '''
 j=(root/'src/justify.c').read_text()
 code+=j[j.index('int justify_step('):j.index('u32 g_SetTextJustification(')]
-code+=''.join(func(n) for n in ('dc_get','dc_create','dc_text_measure','g_GetTextExtent','saved_object','g_SaveDC','g_RestoreDC','g_GetROP2','dc_release','g_DeleteObject','u_SelectPalette','u_RealizePalette'))
+code+=''.join(func(n) for n in ('dc_get','dc_create','dc_guest_span','dc_text_measure','g_GetTextExtent','saved_object','g_SaveDC','g_RestoreDC','g_GetROP2','dc_release','g_DeleteObject','u_SelectPalette','u_RealizePalette'))
 u=(root/'src/user.c').read_text()
 code+=u[u.index('u32 u_ReleaseDC('):u.index('/* GetSysColor(',u.index('u32 u_ReleaseDC('))]
 code+='''
