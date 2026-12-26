@@ -996,29 +996,10 @@ u32 u_DrawFocusRect(u16 ss,u16 ap)
     return 0;
 }
 
-/* FillRect(hdc, lpRect, hbr): the brush's colour, regardless of the raster op */
-u32 u_FillRect(u16 ss, u16 ap)
-{
-    u16 hbr = AW(0), off = AW(2), seg = AW(4);
-    struct dc *d = dc_get(AW(6));
-    int l, t, r, b, isnull;
-    u32 c;
-    if (!d)
-        return 0;
-    l = (i16)rd16(seg, off); t = (i16)rd16(seg, off + 2); r = (i16)rd16(seg, off + 4); b = (i16)rd16(seg, off + 6);
-    if(!gdi_map_rect(d,&l,&t,&r,&b))return 0;
-    c = brush_color(hbr, &isnull);
-    if (isnull || r <= l || b <= t)
-        return 1;
-    gs_mode(GS(d), GR_MODE_COPY);
-    gs_fg(GS(d), rgb_to_gr(c));
-    GrFillRect(d->wid, d->gc, l, t, r - l, b - t);
-    return 1;
-}
-
-/* FrameRect uses the supplied brush, independently of the selected brush and
- * ROP2. Map each one-logical-unit band before clipping: clipping the RECT first
- * would invent borders along the clip boundary. Nano-X applies the DC region. */
+/* FillRect(hdc, lpRect, hbr) and FrameRect use the supplied brush,
+ * independently of the selected brush and ROP2. Share the established
+ * mapped/clipped band painter, including its selected memory DDB path.
+ * A frame maps its one-logical-unit bands before clipping. */
 static int frame_band(struct dc*d,u16 h,struct gobj*brush,int bi,
                       int l,int t,int r,int b)
 {
@@ -1038,26 +1019,33 @@ static int frame_band(struct dc*d,u16 h,struct gobj*brush,int bi,
  gs_mode(GS(d),GR_MODE_COPY);gs_fg(GS(d),rgb_to_gr(brush->color));
  GrFillRect(d->wid,d->gc,l,t,r-l,b-t);return 1;
 }
-u32 u_FrameRect(u16 ss,u16 ap)
+static u32 brush_rect(u16 ss,u16 ap,int frame)
 {
- u16 h,off,seg;int l,t,r,b,bi=-1;struct dc*d;struct gobj*brush;
+ u16 h,hbr,off,seg;int l,t,r,b,bi=-1;struct dc*d;struct gobj*brush,sys;
  if(ap>0xfff8u)return 0;
- h=AW(6);off=AW(2);seg=AW(4);d=dc_get(h);brush=obj_get(AW(0));
+ h=AW(6);hbr=AW(0);off=AW(2);seg=AW(4);d=dc_get(h);brush=obj_get(hbr);
+ if(!brush&&!frame&&hbr>=1&&hbr<=21){
+  /* FillRect accepts COLOR_* + 1, as its previous display path did. */
+  sys.type=OBJ_BRUSH;sys.null=sys.style=0;sys.color=sys_color(hbr-1);brush=&sys;
+ }
  if((!d&&!bitmap_rop2(h,0))||!brush||brush->type!=OBJ_BRUSH||
     (!seg&&!off)||off>0xfff8u||((u32)seg<<4)+off>0xffff8UL)return 0;
  l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);
  r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
- if(r<=l||b<=t)return 0;
+ if(r<=l||b<=t)return !frame;
  if(brush->null)return 1;
  if(brush->style){
   if(!d||brush->style!=BS_PATTERN||brush->width>=MAXBMP||!bmps[brush->width].used)return 0;
   bi=brush->width;
  }
+ if(!frame)return frame_band(d,h,brush,bi,l,t,r,b);
  return frame_band(d,h,brush,bi,l,t,r,t+1)&&
         ((long)b-t==1||frame_band(d,h,brush,bi,l,b-1,r,b))&&
         frame_band(d,h,brush,bi,l,t+1,l+1,b-1)&&
         ((long)r-l==1||frame_band(d,h,brush,bi,r-1,t+1,r,b-1));
 }
+u32 u_FillRect(u16 ss,u16 ap){return brush_rect(ss,ap,0);}
+u32 u_FrameRect(u16 ss,u16 ap){return brush_rect(ss,ap,1);}
 
 /* ---------------------------------------------------------------- bitmaps, pattern brushes, PatBlt */
 /* All DDBs, including small monochrome masks, are selectable memory objects. */

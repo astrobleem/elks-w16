@@ -22,6 +22,7 @@ static struct wnd {int cw,ch;} win={8,6};
 static struct dc {struct wnd*w;int wid,gc,brush;} dc={&win,1,2,999};
 static struct dc*dc_get(u16 h){return h==7?&dc:0;}
 static struct gobj*obj_get(u16 h){return h>=20&&h<25?&brushes[h-20]:0;}
+static u32 sys_color(u16 n){assert(n==5);return 3;}
 static int bitmap_rop2(u16 h,int mode){assert(!mode);return h==8;}
 static int dx,dy,scale=1,fg,mode,pixels[6][8],writes[6][8],memory_calls,clip=0;
 static u8 mem[128];
@@ -48,9 +49,10 @@ static void setup(int l,int t,int r,int b,int brush,int h){
  memset(pixels,0,sizeof pixels);memset(writes,0,sizeof writes);memory_calls=0;
  wr16(seg,0,brush);wr16(seg,2,32);wr16(seg,4,seg);wr16(seg,6,h);
  wr16(seg,32,l);wr16(seg,34,t);wr16(seg,36,r);wr16(seg,38,b);}
+static int filling;
 static void expect(int l,int t,int r,int b,int pat){int x,y;
  for(y=0;y<6;y++)for(x=0;x<8;x++){
-  int edge=x>=l&&x<r&&y>=t&&y<b&&(x==l||x==r-1||y==t||y==b-1);
+  int edge=x>=l&&x<r&&y>=t&&y<b&&(filling||x==l||x==r-1||y==t||y==b-1);
   if(clip&&(x<2||x>=6||y<1||y>=5))edge=0;
   assert(pixels[y][x]==(edge?(pat?1+((x+y)&1):3):0));assert(writes[y][x]==edge);
  }}
@@ -75,7 +77,20 @@ int main(void){int w,h;
  setup(1,1,7,5,20,7);wr16(seg,2,0);wr16(seg,4,0);assert(!u_FrameRect(seg,0));
  assert(!u_FrameRect(seg,0xfffa));dc.w=0;
  setup(1,1,7,5,20,7);assert(u_FrameRect(seg,0));expect(1,1,7,5,0);
- puts("FrameRect: clipped exclusive edges, thin/empty/invalid RECTs, brush/DC state and memory dispatch passed");return 0;}
+ filling=1;dc.w=&win;
+ setup(1,1,7,5,20,7);assert(u_FillRect(seg,0));expect(1,1,7,5,0);assert(dc.brush==999);
+ dx=2;dy=1;setup(-1,0,4,4,20,7);assert(u_FillRect(seg,0));expect(1,1,6,5,0);dx=dy=0;
+ clip=1;setup(0,0,8,6,21,7);assert(u_FillRect(seg,0));expect(0,0,8,6,1);clip=0;
+ setup(1,1,7,5,20,8);assert(u_FillRect(seg,0)&&memory_calls==1);
+ setup(1,1,7,5,6,7);assert(u_FillRect(seg,0));expect(1,1,7,5,0);
+ setup(1,1,7,5,6,8);assert(u_FillRect(seg,0)&&memory_calls==1);
+ setup(1,1,7,5,22,7);assert(u_FillRect(seg,0));expect(0,0,0,0,0);
+ setup(1,1,1,5,20,7);assert(u_FillRect(seg,0));expect(0,0,0,0,0);
+ setup(1,1,7,5,23,7);assert(!u_FillRect(seg,0));
+ setup(1,1,7,5,20,99);assert(!u_FillRect(seg,0));
+ setup(1,1,7,5,20,7);wr16(seg,2,0xfffa);assert(!u_FillRect(seg,0));
+ assert(!u_FillRect(seg,0xfffa));
+ puts("FrameRect and FillRect: clipped exclusive bands/interiors, thin/empty/invalid RECTs, system brush/DC state and memory dispatch passed");return 0;}
 '''
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
