@@ -114,6 +114,63 @@ done:
     if(d){if(old)SelectObject(d,old);DeleteDC(d);}if(bm)DeleteObject(bm);
     return rc;
 }
+/* PatBlt's rectangle is logical; use independently located device
+ * pixels with identity restored and preserve the existing brush phase. */
+static int mapped_patblt(HDC d)
+{
+    HBRUSH old=0,pat=0;HBITMAP bm=0;int rc=70,x,y;DWORD cp;
+    if(!PatBlt(d,0,0,40,30,BLACKNESS))goto done;
+    old=(HBRUSH)SelectObject(d,GetStockObject(WHITE_BRUSH));
+    if(!old)goto done;
+    SetROP2(d,R2_NOP);MoveTo(d,17,19);cp=GetCurrentPosition(d);
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);rc=71;
+    if(!PatBlt(d,2,3,4,3,PATCOPY))goto done;
+    pixel_identity(d);
+    if(GetPixel(d,11,15)!=WHITE||GetPixel(d,14,17)!=WHITE||GetPixel(d,10,15)!=BLACK||
+       GetPixel(d,15,17)!=BLACK||GetPixel(d,2,3)!=BLACK)goto done;
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);rc=72;
+    if(!PatBlt(d,2,3,4,3,DSTINVERT))goto done;
+    pixel_identity(d);if(GetPixel(d,11,15)!=BLACK||GetPixel(d,2,3)!=BLACK)goto done;
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);rc=73;
+    if(!PatBlt(d,2,3,4,3,PATINVERT))goto done;
+    pixel_identity(d);if(GetPixel(d,14,17)!=WHITE||GetPixel(d,2,3)!=BLACK)goto done;
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);rc=74;
+    if(!PatBlt(d,2,3,4,3,BLACKNESS))goto done;
+    pixel_identity(d);if(GetPixel(d,14,17)!=BLACK||GetPixel(d,2,3)!=BLACK)goto done;
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);rc=75;
+    if(!PatBlt(d,2,3,4,3,WHITENESS))goto done;
+    pixel_identity(d);if(GetPixel(d,14,17)!=WHITE||GetPixel(d,2,3)!=BLACK)goto done;
+    rc=76;if(!PatBlt(d,0,0,40,30,BLACKNESS))goto done;
+    SetMapMode(d,MM_ANISOTROPIC);SetWindowExt(d,2,2);SetViewportExt(d,-4,6);SetViewportOrg(d,30,3);
+    if(!PatBlt(d,2,2,3,4,PATCOPY))goto done;
+    pixel_identity(d);
+    if(GetPixel(d,20,9)!=WHITE||GetPixel(d,25,20)!=WHITE||GetPixel(d,19,9)!=BLACK||
+       GetPixel(d,26,20)!=BLACK||GetPixel(d,25,21)!=BLACK||GetPixel(d,2,2)!=BLACK)goto done;
+    rc=77;SetViewportOrg(d,1,-2);
+    if(!PatBlt(d,11,12,-3,-4,WHITENESS))goto done;
+    pixel_identity(d);
+    if(GetPixel(d,9,6)!=WHITE||GetPixel(d,11,9)!=WHITE||GetPixel(d,8,6)!=BLACK||GetPixel(d,12,9)!=BLACK)goto done;
+    rc=78;SetViewportOrg(d,32760,0);
+    if(PatBlt(d,20,1,4,4,PATCOPY))goto done;
+    pixel_identity(d);if(GetPixel(d,20,1)!=BLACK)goto done;
+    rc=79;SetMapMode(d,MM_ANISOTROPIC);SetWindowExt(d,4,4);SetViewportExt(d,1,1);
+    if(!PatBlt(d,0,0,1,1,WHITENESS))goto done;
+    pixel_identity(d);if(GetPixel(d,0,0)!=BLACK)goto done;
+    rc=80;bm=CreateBitmap(8,8,1,1,rows);
+    if(!bm||!(pat=CreatePatternBrush(bm))||!SelectObject(d,pat)||!PatBlt(d,0,0,10,10,BLACKNESS))goto done;
+    SetTextColor(d,BLACK);SetBkColor(d,WHITE);SetBrushOrg(d,1,2);SetViewportOrg(d,-2,-3);
+    if(!PatBlt(d,0,0,7,9,PATCOPY))goto done;
+    pixel_identity(d);
+    for(y=0;y<7;y++)for(x=0;x<6;x++){
+        COLORREF want=(x<5&&y<6&&((((x-1)^(y-2))&1)==0))?WHITE:BLACK;
+        if(GetPixel(d,x,y)!=want)goto done;
+    }
+    rc=81;
+    if(GetCurrentPosition(d)!=cp||SetROP2(d,R2_NOP)!=R2_NOP)goto done;
+    rc=0;
+done:
+    pixel_identity(d);if(old)SelectObject(d,old);if(pat)DeleteObject(pat);if(bm)DeleteObject(bm);return rc;
+}
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
 {
     HDC d=GetDC(NULL),mem=0;
@@ -124,6 +181,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
     if(!d)return rc;
     n=GetDeviceCaps(d,NUMCOLORS);
     if((n!=2&&n!=16)||(cmd[0]=='C'&&n!=2)||(cmd[0]=='V'&&n!=16))goto done;
+    if(cmd[0]=='P'){rc=mapped_patblt(d);goto done;}
     if(cmd[0]=='M'){rc=mapped_pixels(d);goto done;}
     if(cmd[0]=='G'){rc=mapped_readback(d);goto done;}
     if(cmd[0]=='B'||cmd[0]=='R'){rc=mapped_memory(d,cmd[0]=='R');goto done;}

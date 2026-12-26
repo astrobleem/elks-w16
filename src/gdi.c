@@ -1110,30 +1110,38 @@ u32 g_CreateBrushIndirect(u16 ss,u16 ap)
     return h;
 }
 
-/* PDxn on an indexed screen only. Clip mapped exclusive edges before
- * narrowing dimensions or drawing either XOR pass. Memory DDBs keep their
- * existing supported raster operations; no silent PATCOPY approximation. */
+/* Map the two logical corners before clipping the exclusive rectangle.
+ * Clipping before narrowing dimensions keeps device brush phase unchanged. */
+static int pat_mapped_rect(struct dc*d,int*x,int*y,int*w,int*h)
+{
+    long right=(long)*x+*w,bottom=(long)*y+*h;
+    int r,b,width,height;
+    GR_SCREEN_INFO si;
+    if(right < -32768L||right>32767L||bottom < -32768L||bottom>32767L)return 0;
+    r=(int)right;b=(int)bottom;
+    if(!gdi_map_rect(d,x,y,&r,&b))return 0;
+    if(d->w){width=d->w->cw;height=d->w->ch;}
+    else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
+    if(*x<0)*x=0;if(*y<0)*y=0;if(r>width)r=width;if(b>height)b=height;
+    *w=r>*x?r-*x:0;*h=b>*y?b-*y:0;
+    return 1;
+}
+
+/* PDxn on an indexed screen only; its existing clipping, palette and
+ * brush rules apply unchanged. Memory DDBs do not approximate this ROP. */
 static int pat_xnor(struct dc *d,int x,int y,int w,int h)
 {
-    long right=(long)x+w,bottom=(long)y+h;
-    int r,b,width,height,bi;
-    GR_SCREEN_INFO si;
+    int bi;
     GR_PIXELVAL pixel=255;
     GR_COLOR c;
-    if(!invert_mask||invert_mask>15||right < -32768L||right>32767L||
-       bottom < -32768L||bottom>32767L)return 0;
-    r=(int)right;b=(int)bottom;
-    if(!gdi_map_rect(d,&x,&y,&r,&b))return 0;
-    if(d->w){width=d->w->cw;height=d->w->ch;}
-    else{GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
-    if(x<0)x=0;if(y<0)y=0;if(r>width)r=width;if(b>height)b=height;
-    if(r<=x||b<=y)return 1;
-    if((bi=brush_pat(d))>=0)return pat_fill(d,x,y,r-x,b-y,bi,1);
+    if(!invert_mask||invert_mask>15||!pat_mapped_rect(d,&x,&y,&w,&h))return 0;
+    if(!w||!h)return 1;
+    if((bi=brush_pat(d))>=0)return pat_fill(d,x,y,w,h,bi,1);
     if(!brush_of(d,&c))return 1;
     GrFindColor(c,&pixel);
     if(pixel>invert_mask)return 0;
     pixel^=invert_mask;
-    if(pixel){gs_xor_pixel(GS(d),pixel);GrFillRect(d->wid,d->gc,x,y,r-x,b-y);}
+    if(pixel){gs_xor_pixel(GS(d),pixel);GrFillRect(d->wid,d->gc,x,y,w,h);}
     return 1;
 }
 
@@ -1151,10 +1159,14 @@ u32 g_PatBlt(u16 ss, u16 ap)
         return bitmap_patblt(AW(12),x,y,w,h,rop,o->color,o->style,o->null);
     }
     if(rop==0x00a50065UL)return pat_xnor(d,x,y,w,h);
-    if (w < 0) { x += w; w = -w; }
-    if (h < 0) { y += h; h = -h; }
-    if (!w || !h)
-        return 1;
+    if(!w||!h)return 1;
+    if(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy){
+        if(!pat_mapped_rect(d,&x,&y,&w,&h))return 0;
+    }else{
+        if(w<0){x+=w;w=-w;}
+        if(h<0){y+=h;h=-h;}
+    }
+    if(!w||!h)return 1;
     switch (rop) {
     case 0x00F00021ul:                                      /* PATCOPY */
         if ((bi = brush_pat(d)) >= 0) {
