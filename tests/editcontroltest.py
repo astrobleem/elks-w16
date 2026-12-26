@@ -84,7 +84,18 @@ code+='''int main(void){struct wnd*w=&wins[1];unsigned i;
  /* Filling storage and replacing a selection must remain bounded. */
  control_message(w,0x415,0,0);control_message(w,WM_CHAR,'A',0);
  for(i=0;i<200;i++)control_message(w,WM_CHAR,'B',0);
- assert(strlen(w->title)==99);control_message(w,0x401,0,0xffff0000UL);control_message(w,WM_CHAR,'X',0);
+ assert(strlen(w->title)==99);
+ /* Every directional selection reports sorted endpoints without changing
+  * the stored anchor/caret, text or paint/notification state. */
+ {unsigned a,b;char prior[100];strcpy(prior,w->title);
+  for(a=0;a<=99;a++)for(b=0;b<=99;b++){
+   unsigned p=paints,n=notifications;u32 want=(a<b?a:b)|((u32)(a<b?b:a)<<16);
+   control_message(w,0x401,0,(u32)a|((u32)b<<16));
+   assert(control_message(w,0x400,0,0)==want&&w->edit_anchor==a&&w->edit_cursor==b);
+   assert(paints==p&&notifications==n&&!strcmp(prior,w->title));
+  }
+ }
+ control_message(w,0x401,0,0xffff0000UL);control_message(w,WM_CHAR,'X',0);
  assert(!strcmp(w->title,"X"));assert(paints>0);
  {unsigned p=paints;w->style=0x80;w->edit_left=5;
   strcpy((char*)host_ptr(0x2000,0,20),"long text");

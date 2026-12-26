@@ -3502,7 +3502,10 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     /* A standard single-line EDIT must not consume parent system keys.
      * Custom control procedures still decide whether to call this default. */
     if((u16)(msg-WM_SYSKEYDOWN)<=WM_SYSCHAR-WM_SYSKEYDOWN)return default_system_key(w,msg,wp,lp);
-    if(msg==0x0400)return (u16)w->edit_anchor|((u32)w->edit_cursor<<16); /* EM_GETSEL */
+    if(msg==0x0400){ /* EM_GETSEL returns selection bounds, not anchor/caret direction. */
+        a=w->edit_anchor;b=w->edit_cursor;if(a>b){n=a;a=b;b=n;}
+        return a|((u32)b<<16);
+    }
     if(msg==0x0401){a=(u16)lp;b=(u16)(lp>>16); /* EM_SETSEL */
         if(a==0xffff)a=b=w->edit_cursor;
         w->edit_anchor=a>len?len:a;w->edit_cursor=b>len?len:b;if((w->style&0x80UL)&&w->visible&&w->w>0&&w->h>0)paint_control(w);return 0;}
