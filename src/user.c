@@ -3224,10 +3224,20 @@ static u8 single_edit_hit(struct wnd*w,int x)
     while(i<n){int cw=gdi_char_width((u8)w->title[i]);if(x<px+(cw+1)/2)break;px+=cw;++i;}
     return (u8)i;
 }
+/* The ordinary edit, list, pushbutton and fallback control backgrounds
+ * all paint the same filled, outlined rectangle. Keep the shared scratch
+ * GC operation order identical. */
+static void control_box(struct wnd *w,GR_COLOR fill,GR_COLOR edge)
+{
+    GR_WINDOW_ID f=w->frame;
+    gdi_fill(f,fill,0,0,w->w,w->h);
+    gdi_fg(edge);
+    GrRect(f,gdi_gc,0,0,w->w,w->h);
+}
 static void single_edit_paint(struct wnd*w,GR_COLOR black,GR_COLOR white,int focused)
 {
     GR_SIZE caret;GR_WINDOW_ID f=w->frame;int l=single_edit_view(w,focused,&caret);
-    gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gdi_gc,0,0,w->w,w->h);
+    control_box(w,white,black);
     if(w->title[l])GrText(f,gdi_gc,2,1,w->title+l,strlen(w->title+l),GR_TFASCII|GR_TFTOP);
     if(focused&&caret+2<w->w-1&&w->h>4)GrLine(f,gdi_gc,caret+2,2,caret+2,w->h-3);
 }
@@ -3265,7 +3275,7 @@ static void paint_control(struct wnd *w)
     gdi_usebg(0);
     switch (w->ctl) {
     case CTL_LIST:
-        gdi_fill(f,white,0,0,w->w,w->h);gdi_fg(black);GrRect(f,gc,0,0,w->w,w->h);
+        control_box(w,white,black);
         if(w->list)for(k=w->list->top,y=2;k<w->list->count&&y+12<w->h;k++,y+=12){
             if(k==w->list->selected)gdi_fill(f,black,1,y,w->w-2,12);
             gdi_fg(k==w->list->selected?white:black);
@@ -3319,9 +3329,7 @@ static void paint_control(struct wnd *w)
                 GrText(f, gc, 13, (w->h - th) / 2, txt, n, GR_TFASCII | GR_TFTOP);
             break;
         }
-        gdi_fill(f, gray, 0, 0, w->w, w->h);
-        gdi_fg(black);
-        GrRect(f, gc, 0, 0, w->w, w->h);
+        control_box(w,gray,black);
         k = 1;
         if (kind == 1) {                        /* BS_DEFPUSHBUTTON: heavier border */
             GrRect(f, gc, 1, 1, w->w - 2, w->h - 2);
@@ -3342,9 +3350,7 @@ static void paint_control(struct wnd *w)
             GrText(f, gc, x < 0 ? 0 : x, y < 0 ? 0 : y, txt, n, GR_TFASCII | GR_TFTOP);
         break;
     default:                                    /* control class not provided */
-        gdi_fill(f, white, 0, 0, w->w, w->h);
-        gdi_fg(dark);
-        GrRect(f, gc, 0, 0, w->w, w->h);
+        control_box(w,white,dark);
         break;
     }
 }
