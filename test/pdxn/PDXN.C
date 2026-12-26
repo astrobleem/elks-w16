@@ -53,6 +53,34 @@ static int mapped_pixels(HDC dc)
 done:
     pixel_identity(dc);return result;
 }
+/* Read the logical point before restoring mapping, then independently
+ * read the expected physical location; neighboring pixels stay unchanged. */
+static int mapped_readback(HDC d)
+{
+    int rc=40;
+    if(!PatBlt(d,0,0,40,30,BLACKNESS))goto done;
+    SetWindowOrg(d,1,2);SetViewportOrg(d,10,14);
+    if(SetPixel(d,2,3,WHITE)!=WHITE)goto done;
+    rc=41;
+    if(GetPixel(d,2,3)!=WHITE||!PtVisible(d,2,3))goto done;
+    pixel_identity(d);rc=42;
+    if(GetPixel(d,11,15)!=WHITE||GetPixel(d,2,3)!=BLACK)goto done;
+    SetViewportOrg(d,10,10);rc=43;
+    if(SetPixel(d,-2,-3,WHITE)!=WHITE||GetPixel(d,-2,-3)!=WHITE||!PtVisible(d,-2,-3))goto done;
+    pixel_identity(d);rc=44;
+    if(GetPixel(d,8,7)!=WHITE||GetPixel(d,9,7)!=BLACK)goto done;
+    SetMapMode(d,MM_ANISOTROPIC);SetWindowExt(d,2,2);SetViewportExt(d,-4,6);SetViewportOrg(d,30,3);rc=45;
+    if(SetPixel(d,2,2,WHITE)!=WHITE||GetPixel(d,2,2)!=WHITE||!PtVisible(d,2,2))goto done;
+    pixel_identity(d);rc=46;
+    if(GetPixel(d,26,9)!=WHITE||GetPixel(d,25,9)!=BLACK)goto done;
+    rc=47;SetViewportOrg(d,-10,-10);
+    if(GetPixel(d,1,1)!=0xffffffffUL||PtVisible(d,1,1))goto done;
+    SetViewportOrg(d,32760,0);
+    if(GetPixel(d,20,1)!=0xffffffffUL||PtVisible(d,20,1))goto done;
+    rc=0;
+done:
+    pixel_identity(d);return rc;
+}
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
 {
     HDC d=GetDC(NULL),mem=0;
@@ -64,6 +92,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
     n=GetDeviceCaps(d,NUMCOLORS);
     if((n!=2&&n!=16)||(cmd[0]=='C'&&n!=2)||(cmd[0]=='V'&&n!=16))goto done;
     if(cmd[0]=='M'){rc=mapped_pixels(d);goto done;}
+    if(cmd[0]=='G'){rc=mapped_readback(d);goto done;}
     rc=11;
     prior=(HBRUSH)SelectObject(d,GetStockObject(BLACK_BRUSH));
     if(!prior||!PatBlt(d,2,2,18,14,BLACKNESS)||GetPixel(d,5,5)!=BLACK)goto done;

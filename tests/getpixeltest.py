@@ -11,6 +11,7 @@ start=extra.index('{');level=1;end=start+1
 while level:
     level+=(extra[end]=='{')-(extra[end]=='}');end+=1
 g+=extra[:end]+'\n'
+mapping=(root/'src/mapping.c').read_text();mapper=mapping[mapping.index('static int axis('):mapping.index('int gdi_map_rect(')]
 clip=(root/'src/clip.c').read_text()
 definition=clip[clip.index('struct dcclip {'):clip.index('void dc_clip_retain')]
 functions=clip[clip.index('int dc_clip_paint_box('):clip.index('static int own_box(')]
@@ -26,8 +27,10 @@ typedef struct {unsigned char r,g,b;} RGB;
 typedef struct {int count;RGB palette[256];} GR_PALETTE;
 struct wnd{int cw,ch;};
 struct dcclip;
-struct dc{struct wnd*w;unsigned gc,wid;unsigned char paint;struct dcclip*clip;};
-static struct wnd w={100,80};static struct dc d={&w,4,5,0,0};
+struct dc{struct wnd*w;unsigned gc,wid;unsigned char paint;struct dcclip*clip;
+ int mapmode; i16 wx,wy,vx,vy,wex,wey,vex,vey;};
+static struct wnd w={100,80};static struct dc d={&w,4,5,0,0,1,0,0,0,0,1,1,1,1};
+static int expect_x=17, expect_y=5, memcalls;
 static int cap=0x1000,region,gccalls,readcalls,palcalls,pixel=12,palcount=16;
 #if W16_RM_CLIP
 #define MWREGION_NULL 1
@@ -40,14 +43,14 @@ static GR_RECT server_box;
 static int GrGetRegionBox(GR_REGION_ID id,GR_RECT *r)
 { assert(id>0); boxcalls++; *r=server_box; return kind; }
 static int GrPointInRegion(GR_REGION_ID id,int x,int y)
-{ assert(id>0&&x==17&&y==5); pointcalls++; return inexact; }
+{ assert(id>0&&x==expect_x&&y==expect_y); pointcalls++; return inexact; }
 #endif
 u8 w16_scratch[W16_SCRATCH],host_mem[0x110000];
 u8*host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536);return host_mem+LIN(s,o);}
-static u32 bitmap_getpixel(u16 h,i16 x,i16 y){(void)h;(void)x;(void)y;return 0xffffffffUL;}
+static u32 bitmap_getpixel(u16 h,i16 x,i16 y){if(h==0x201){assert(x==-2&&y==3);memcalls++;return 0x010203;}return 0xffffffffUL;}
 struct dc*dc_get(u16 h){return h==0x200?&d:0;}
 void GrGetGCInfo(unsigned gc,GR_GC_INFO*i){gccalls++;i->gcid=gc;i->mode=cap;i->region=region;}
-void GrReadArea(unsigned wid,int x,int y,int width,int height,GR_PIXELVAL*p){assert(wid==5&&x==17&&y==5&&width==1&&height==1);readcalls++;*p=pixel;}
+void GrReadArea(unsigned wid,int x,int y,int width,int height,GR_PIXELVAL*p){assert(wid==5&&x==expect_x&&y==expect_y&&width==1&&height==1);readcalls++;*p=pixel;}
 void GrGetSystemPalette(GR_PALETTE*p){int i;palcalls++;p->count=palcount;for(i=0;i<16;i++){p->palette[i].r=i;p->palette[i].g=2*i;p->palette[i].b=3*i;}}
 #ifdef GR_MODE_HAVE_PALETTE16
 typedef struct{int count;RGB palette[16];} GR_PALETTE16;
@@ -68,6 +71,28 @@ wr16(0x1000,2,100);assert(g_GetPixel(0x1000,0)==0xffffffffUL);assert(readcalls==
 wr16(0x1000,2,0xffff);assert(g_GetPixel(0x1000,0)==0xffffffffUL);assert(readcalls==before);wr16(0x1000,2,17);
 pixel=255;assert(g_GetPixel(0x1000,0)==0xffffffffUL);assert(!g_PtVisible(0x1000,0));pixel=12;palcount=0;assert(g_GetPixel(0x1000,0)==0xffffffffUL);
 assert(g_GetPixel(0x1000,0xfffb)==0xffffffffUL);
+/* Exact mapped device coordinate, no change to owned-memory dispatch. */
+{
+ int calls,reads;
+ palcount=16;pixel=12;
+ d.wx=1;d.wy=2;d.vx=10;d.vy=14;
+ wr16(0x1000,2,2);wr16(0x1000,0,3);expect_x=11;expect_y=15;
+ assert(g_GetPixel(0x1000,0)==0x24180c&&g_PtVisible(0x1000,0));
+ d.wx=d.wy=0;d.vx=d.vy=10;wr16(0x1000,2,(u16)-2);wr16(0x1000,0,(u16)-3);expect_x=8;expect_y=7;
+ assert(g_GetPixel(0x1000,0)==0x24180c&&g_PtVisible(0x1000,0));
+ d.mapmode=8;d.wex=d.wey=2;d.vex=-4;d.vey=6;d.vx=30;d.vy=3;
+ wr16(0x1000,2,2);wr16(0x1000,0,2);expect_x=26;expect_y=9;
+ assert(g_GetPixel(0x1000,0)==0x24180c&&g_PtVisible(0x1000,0));
+ d.mapmode=1;d.wex=d.wey=d.vex=d.vey=1;d.vx=32760;d.vy=0;wr16(0x1000,2,20);
+ calls=gccalls;reads=readcalls;assert(g_GetPixel(0x1000,0)==0xffffffffUL&&!g_PtVisible(0x1000,0));assert(calls==gccalls&&reads==readcalls);
+ d.vx=-10;wr16(0x1000,2,1);assert(g_GetPixel(0x1000,0)==0xffffffffUL&&!g_PtVisible(0x1000,0));assert(calls==gccalls&&reads==readcalls);
+ d.vx=99;assert(g_GetPixel(0x1000,0)==0xffffffffUL&&!g_PtVisible(0x1000,0));assert(calls==gccalls&&reads==readcalls);
+ wr16(0x1000,4,0x201);wr16(0x1000,2,(u16)-2);wr16(0x1000,0,3);
+ assert(g_GetPixel(0x1000,0)==0x010203&&memcalls==1&&calls==gccalls&&reads==readcalls);
+ wr16(0x1000,4,0x200);d.vx=d.vy=d.wx=d.wy=0;expect_x=17;expect_y=5;
+ wr16(0x1000,2,17);wr16(0x1000,0,5);
+}
+
 #if W16_RM_CLIP
 {
  struct dcclip damaged={1,1,0,{0}}, next={2,1,0,{0}}, empty={3,1,0,{0}};
@@ -80,6 +105,9 @@ assert(g_GetPixel(0x1000,0xfffb)==0xffffffffUL);
  /* A different snapshot uses a fresh box. Its complex hole still goes
   * through the ordinary exact region query. */
  d.clip=&next; server_box.width=16; kind=MWREGION_COMPLEX;
+ /* Logical (7,-5) maps to (17,5); both cached bounds and exact complex
+  * region must receive the device point, not the raw logical point. */
+ d.vx=d.vy=10;wr16(0x1000,2,7);wr16(0x1000,0,(u16)-5);
  assert(g_GetPixel(0x1000,0)==0xffffffffUL);
  assert(boxcalls==2&&gccalls==rpc+1&&pointcalls==1&&readcalls==reads);
  inexact=1;
@@ -94,6 +122,7 @@ assert(g_GetPixel(0x1000,0xfffb)==0xffffffffUL);
  assert(boxcalls>2&&readcalls==reads+2);
  kind=MWREGION_NULL; rpc=gccalls; reads=readcalls;
  assert(g_GetPixel(0x1000,0)==0xffffffffUL&&gccalls==rpc&&readcalls==reads);
+ d.vx=d.vy=0;wr16(0x1000,2,17);wr16(0x1000,0,5);
 }
 #endif
 #ifdef GR_MODE_HAVE_PALETTE16
@@ -108,10 +137,10 @@ assert(g_GetPixel(0x1000,0xfffb)==0xffffffffUL);
  assert(g_GetPixel(0x1000,0)==0x24180c&&compactcalls==3&&palcalls==old+1);
 }
 #endif
-puts("GetPixel palette RGB, oldserver refusal, clipping and bounds checks passed");return 0;}
+puts("GetPixel mapped readback and PtVisible, palette RGB, oldserver refusal, clipping and bounds checks passed");return 0;}
 '''
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+'\n#if W16_RM_CLIP\n'+definition+functions+'\n#endif\n'+g+test)
-    for mode,defs in ((0,[]),(1,[]),(1,['-DGR_MODE_HAVE_PALETTE16=0x0800'])):
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+'\n#if W16_RM_CLIP\n'+definition+functions+'\n#endif\n'+mapper+g+test)
+    for mode,defs in ((0,[]),(0,['-DGR_MODE_HAVE_PALETTE16=0x0800']),(1,[]),(1,['-DGR_MODE_HAVE_PALETTE16=0x0800'])):
         subprocess.run(['cc','-DW16_HOST',f'-DW16_RM_CLIP={mode}',*defs,'-std=c99','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
         subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

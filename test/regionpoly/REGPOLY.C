@@ -31,6 +31,26 @@ done:
     if(r)DeleteObject(r);
     return result;
 }
+static int mapped_read_region(HDC dc)
+{
+    HRGN r=0;int rc=40;COLORREF white=RGB(255,255,255);
+    if(!PatBlt(dc,0,0,32,32,BLACKNESS))goto done;
+    r=CreateRectRgn(10,10,20,20);
+    if(!r||SelectClipRgn(dc,r)==ERROR)goto done;
+    SetViewportOrg(dc,10,10);
+    if(SetPixel(dc,1,1,white)!=white)goto done;
+    rc=41;
+    if(GetPixel(dc,1,1)!=white||!PtVisible(dc,1,1))goto done;
+    rc=42;
+    if(GetPixel(dc,15,15)!=0xffffffffUL||PtVisible(dc,15,15))goto done;
+    SetViewportOrg(dc,0,0);rc=43;
+    if(GetPixel(dc,11,11)!=white||!PtVisible(dc,11,11))goto done;
+    rc=0;
+done:
+    SetViewportOrg(dc,0,0);SelectClipRgn(dc,NULL);
+    if(r)DeleteObject(r);
+    return rc;
+}
 int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
 {
     HDC dc=GetDC(NULL);
@@ -40,6 +60,7 @@ int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
     (void)instance;(void)previous;(void)cmd;(void)show;
     if(!dc)return result;
     if(cmd[0]=='M'){result=mapped_pixel_region(dc);goto done;}
+    if(cmd[0]=='G'){result=mapped_read_region(dc);goto done;}
     r=CreatePolygonRgn(twice,8,ALTERNATE);
     if(!r||SelectClipRgn(dc,r)!=NULLREGION||PtVisible(dc,15,15))goto done;
     if(!DeleteObject(r))goto done;

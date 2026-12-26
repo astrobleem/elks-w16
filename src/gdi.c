@@ -1875,7 +1875,7 @@ u32 g_GetPixel(u16 ss, u16 ap)
     struct dc *d = 0;
     static u16 failures;
     u16 why = 1;
-    i16 x=0,y=0;
+    int x=0,y=0;
     GR_GC_INFO gi;
     GR_PIXELVAL pixel = 255;
     GR_PALETTE *p = (GR_PALETTE *)w16_scratch;
@@ -1884,6 +1884,10 @@ u32 g_GetPixel(u16 ss, u16 ap)
     x=(i16)AW(2);y=(i16)AW(0);d=dc_get(AW(4));
     if(!d)return bitmap_getpixel(AW(4),x,y);
     why=2;
+    /* Like drawing, display readback uses logical coordinates. Apply the
+     * existing checked mapping before device bounds and immutable clip. */
+    if((d->mapmode!=1||d->wx||d->wy||d->vx||d->vy)&&
+       !gdi_map_point(d,&x,&y))goto failed;
     if (x<0 || y<0 || (d->w && (x>=d->w->cw || y>=d->w->ch)))
         goto failed;
 #if W16_RM_CLIP
