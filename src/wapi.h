@@ -260,6 +260,7 @@ int user_window_focused(u16 hwnd);
 void user_menu_restore_focus(struct wnd *owner);
 void owner_button_paint(struct wnd *w, u16 focused);
 struct dc *dc_get(u16 hdc);
+u16 gdi_logobject(u16 h,i16 count,u16 seg,u16 off);
 void gdi_map_init(struct dc *d);
 void gdi_tab_background(struct dc *d,int x,int y,int width,int height);
 int gdi_map_point(struct dc *d,int *x,int *y);

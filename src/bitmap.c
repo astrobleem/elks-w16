@@ -946,7 +946,10 @@ u32 g_BitBlt(u16 ss,u16 ap)
 u32 g_GetObject(u16 ss,u16 ap)
 {
  int i=bi(AW(6));u16 off=AW(0),seg=AW(2),bpp;u8 out[14];
- if(i<0)return palette_object(AW(6),(i16)AW(4),seg,off);
+ if(i<0) {
+  u16 h=AW(6);i16 n=(i16)AW(4);int size=palette_object(h,n,seg,off);
+  return size?size:gdi_logobject(h,n,seg,off);
+ }
  if((i16)AW(4)<14||!seg||(u32)off+14>65536UL)return 0;
  memset(out,0,sizeof(out));bpp=BITMAP(i).bpp;
  out[2]=BITMAP(i).w;out[3]=BITMAP(i).w>>8;

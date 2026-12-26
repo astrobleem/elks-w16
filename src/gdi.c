@@ -1195,6 +1195,29 @@ static int dc_guest_span(u16 seg,u16 off,u16 n)
            ((u32)seg<<4)+off+n<=0x100000UL;
 }
 
+/* Win16 GetObject for the logical solid/null pens and brushes we own.
+ * Pattern snapshots are internal storage, not a returned bitmap handle.
+ * Return only complete packed descriptors, preserving the selected object. */
+u16 gdi_logobject(u16 h,i16 count,u16 seg,u16 off)
+{
+    struct gobj *o=obj_get(h);
+    u16 words[5];int pen,size;
+    if(!o)return 0;
+    pen=o->type==OBJ_PEN;
+    if(pen?(o->style!=0&&o->style!=PS_NULL):(o->type!=OBJ_BRUSH||o->style>1))return 0;
+    size=pen?10:8;
+    if(count<size||!seg||!dc_guest_span(seg,off,size))return 0;
+    words[0]=o->null?(pen?PS_NULL:1):o->style;
+    if(pen) {
+        words[1]=o->width;words[2]=0;
+        words[3]=(u16)o->color;words[4]=(u16)(o->color>>16);
+    } else {
+        words[1]=(u16)o->color;words[2]=(u16)(o->color>>16);words[3]=0;
+    }
+    fcopy_out(seg,off,words,size);
+    return size;
+}
+
 /* Win3 Calendar queries the system-font extent after ReleaseDC(NULL,...).
  * Retain only this read-only measurement of a once-valid common screen DC,
  * never revive its drawable/selection. dc_create clears the slot on reuse. */

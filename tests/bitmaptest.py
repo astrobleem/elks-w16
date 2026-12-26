@@ -141,8 +141,13 @@ code+=r"""
 struct gobj {int type,null,style,width;u32 color;};
 static struct gobj testbrush={OBJ_BRUSH,0,0,0,0};
 static struct {u8 used,w,h,mono;u16 rows[16];u32 colors[2];} bmps[MAXBMP];
-static struct gobj*obj_get(u16 h){return h==1?&testbrush:0;}
+#define OBJ_PEN 1
+#define PS_NULL 5
+static struct gobj testpen={OBJ_PEN,0,0,1,0x115599};
+static struct gobj*obj_get(u16 h){return h==1?&testbrush:h==2?&testpen:0;}
+
 """
+code+=gdi[gdi.index('static int dc_guest_span('):gdi.index('/* Win3 Calendar queries')]
 code+=gdi[gdi.index('int gdi_pattern_color('):gdi.index('/* Monochrome pattern phase')]
 code+=r"""
 typedef int GR_SIZE;
@@ -1816,6 +1821,27 @@ int main(int argc,char**argv){
 
  args[2]=0xffff;assert(!g_SetBitmapDimension(0,0));
  args[3]=0x031e;args[2]=2;args[1]=9;args[0]=7;assert(g_GetObject(0,0)==2);
+ /* Full logical descriptors, exact little endian fields and no adjacent writes.
+  * Palette and DDB queries above still use their established paths. */
+ memset(output,0xa5,sizeof output);args[0]=32;args[1]=99;args[2]=16;args[3]=1;
+ testbrush=(struct gobj){OBJ_BRUSH,0,0,0,0x995511};
+ assert(g_GetObject(0,0)==8);
+ assert(!memcmp(output+32,(u8[]){0,0,0x11,0x55,0x99,0,0,0},8));
+ assert(output[31]==0xa5&&output[40]==0xa5);
+ testbrush.null=1;assert(g_GetObject(0,0)==8&&output[32]==1);
+ testbrush.null=0;testbrush.style=BS_PATTERN;memset(output,0xa5,sizeof output);
+ assert(!g_GetObject(0,0)&&output[32]==0xa5);
+ args[3]=2;assert(g_GetObject(0,0)==10);
+ assert(!memcmp(output+32,(u8[]){0,0,1,0,0,0,0x99,0x55,0x11,0},10));
+ assert(output[31]==0xa5&&output[42]==0xa5);
+ testpen.null=1;testpen.style=PS_NULL;assert(g_GetObject(0,0)==10&&output[32]==PS_NULL);
+ testpen.null=0;testpen.style=0;
+ memset(output,0xa5,sizeof output);args[2]=9;assert(!g_GetObject(0,0)&&output[32]==0xa5);
+ args[2]=16;args[0]=0xfff7;assert(!g_GetObject(0,0));
+ args[0]=12;args[1]=0xffff;assert(!g_GetObject(0,0));
+ args[0]=32;args[1]=0;assert(!g_GetObject(0,0));
+ args[1]=99;args[3]=0xbeee;assert(!g_GetObject(0,0)&&output[32]==0xa5);
+ testbrush=(struct gobj){OBJ_BRUSH,0,0,0,0};
  bitmap_shutdown();clean();printf("bitmap glue: %d mono bits/padding plus color, cleanup, selection, clipping and GetObject far-write checks passed\n",checks);
  return 0;
 }
