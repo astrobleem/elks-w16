@@ -3487,6 +3487,9 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
         return 1;
     }
     if(w->ctl!=CTL_EDIT)return 0;
+    /* A standard single-line EDIT must not consume parent system keys.
+     * Custom control procedures still decide whether to call this default. */
+    if((u16)(msg-WM_SYSKEYDOWN)<=WM_SYSCHAR-WM_SYSKEYDOWN)return default_system_key(w,msg,wp,lp);
     if(msg==0x0400)return (u16)w->edit_anchor|((u32)w->edit_cursor<<16); /* EM_GETSEL */
     if(msg==0x0401){a=(u16)lp;b=(u16)(lp>>16); /* EM_SETSEL */
         if(a==0xffff)a=b=w->edit_cursor;

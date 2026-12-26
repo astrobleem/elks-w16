@@ -1,0 +1,7 @@
+101 MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "E&xit", 1001
+    END
+END
