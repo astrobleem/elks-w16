@@ -482,17 +482,26 @@ int bitmap_rect_visible(u16 h,int l,int t,int r,int b)
  }
  return r>0&&b>0&&l<w&&t<height;
 }
-u32 bitmap_getpixel(u16 h,i16 x,i16 y)
+/* Both native memory pixel operations use the same checked logical
+ * origin translation and selected bitmap/device bounds. */
+static struct bitmap *mapped_pixel(u16 h,int *x,int *y)
 {
- int m=di(h),i;if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=BITMAP(i).w||y>=BITMAP(i).h)return 0xffffffffUL;
- return bitmap_rgb(&BITMAP(i),bitmap_index(&BITMAP(i),x,y));
+ int m=di(h),i;struct bitmap *b;
+ if(m<0||(i=bi(memory[m].bitmap))<0||!memory_point(m,x,y))return 0;
+ b=&BITMAP(i);
+ return *x>=0&&*y>=0&&*x<b->w&&*y<b->h?b:0;
 }
-u32 bitmap_setpixel(u16 h,i16 x,i16 y,u32 rgb)
+u32 bitmap_getpixel(u16 h,int x,int y)
 {
- int m=di(h),i;u8 index;
- if(m<0||(i=bi(memory[m].bitmap))<0||x<0||y<0||x>=BITMAP(i).w||y>=BITMAP(i).h||(rgb&0xff000000UL))return 0xffffffffUL;
- if(!bitmap_writable(&BITMAP(i)))return 0xffffffffUL;
- index=bitmap_nearest(&BITMAP(i),rgb);bitmap_put(&BITMAP(i),x,y,index);return bitmap_rgb(&BITMAP(i),index);
+ struct bitmap *b=mapped_pixel(h,&x,&y);
+ if(!b)return 0xffffffffUL;
+ return bitmap_rgb(b,bitmap_index(b,x,y));
+}
+u32 bitmap_setpixel(u16 h,int x,int y,u32 rgb)
+{
+ struct bitmap *b;u8 index;
+ if((rgb&0xff000000UL)||!(b=mapped_pixel(h,&x,&y))||!bitmap_writable(b))return 0xffffffffUL;
+ index=bitmap_nearest(b,rgb);bitmap_put(b,x,y,index);return bitmap_rgb(b,index);
 }
 u32 bitmap_getcolor(u16 h,int bk)
 {

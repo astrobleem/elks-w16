@@ -81,6 +81,39 @@ static int mapped_readback(HDC d)
 done:
     pixel_identity(d);return rc;
 }
+/* Independent memory pixel witnesses: a round-trip alone would hide
+ * the same mistaken raw coordinates in both read and write. */
+static int mapped_memory(HDC source,int read_only)
+{
+    HDC d=CreateCompatibleDC(source);HBITMAP bm=0,old=0;
+    int rc=read_only?60:50;
+    if(!d||!(bm=CreateBitmap(16,16,1,1,NULL))||!(old=(HBITMAP)SelectObject(d,bm)))goto done;
+    if(!PatBlt(d,0,0,16,16,BLACKNESS))goto done;
+    if(read_only){
+        if(SetPixel(d,11,12,WHITE)!=WHITE||SetPixel(d,8,7,WHITE)!=WHITE)goto done;
+        SetWindowOrg(d,1,2);SetViewportOrg(d,10,11);rc=61;
+        if(GetPixel(d,2,3)!=WHITE||!PtVisible(d,2,3))goto done;
+        pixel_identity(d);SetViewportOrg(d,10,10);rc=62;
+        if(GetPixel(d,-2,-3)!=WHITE||!PtVisible(d,-2,-3)||GetPixel(d,6,0)!=0xffffffffUL||PtVisible(d,6,0))goto done;
+        SetViewportOrg(d,32760,0);rc=63;
+        if(GetPixel(d,20,0)!=0xffffffffUL||PtVisible(d,20,0))goto done;
+    }else{
+        SetWindowOrg(d,1,2);SetViewportOrg(d,10,11);
+        if(SetPixel(d,2,3,WHITE)!=WHITE)goto done;
+        pixel_identity(d);rc=51;
+        if(GetPixel(d,11,12)!=WHITE||GetPixel(d,2,3)!=BLACK)goto done;
+        SetViewportOrg(d,10,10);rc=52;
+        if(SetPixel(d,-2,-3,WHITE)!=WHITE||SetPixel(d,6,0,WHITE)!=0xffffffffUL)goto done;
+        SetViewportOrg(d,32760,0);rc=53;
+        if(SetPixel(d,20,0,WHITE)!=0xffffffffUL)goto done;
+        pixel_identity(d);rc=54;
+        if(GetPixel(d,8,7)!=WHITE||GetPixel(d,6,0)!=BLACK||GetPixel(d,9,7)!=BLACK)goto done;
+    }
+    rc=0;
+done:
+    if(d){if(old)SelectObject(d,old);DeleteDC(d);}if(bm)DeleteObject(bm);
+    return rc;
+}
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
 {
     HDC d=GetDC(NULL),mem=0;
@@ -93,6 +126,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
     if((n!=2&&n!=16)||(cmd[0]=='C'&&n!=2)||(cmd[0]=='V'&&n!=16))goto done;
     if(cmd[0]=='M'){rc=mapped_pixels(d);goto done;}
     if(cmd[0]=='G'){rc=mapped_readback(d);goto done;}
+    if(cmd[0]=='B'||cmd[0]=='R'){rc=mapped_memory(d,cmd[0]=='R');goto done;}
     rc=11;
     prior=(HBRUSH)SelectObject(d,GetStockObject(BLACK_BRUSH));
     if(!prior||!PatBlt(d,2,2,18,14,BLACKNESS)||GetPixel(d,5,5)!=BLACK)goto done;

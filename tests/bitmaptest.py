@@ -1431,6 +1431,30 @@ int main(int argc,char**argv){
  for(k=0;k<4;k++){int xx=k==0?-1:k==1?16:0,yy=k==2?-1:k==3?4:0;
  assert(bitmap_getpixel(e,xx,yy)==0xffffffffUL&&bitmap_setpixel(e,xx,yy,0)==0xffffffffUL);}
  assert(bitmap_setpixel(e,0,0,0x01000000)==0xffffffffUL&&bitmap_getpixel(e,0,0)==text);
+ /* Independent origin reads/writes on owned 1bpp and 4bpp surfaces.
+  * Reset to identity and inspect physical bitmap indices after mapped
+  * writes; seed actual independent pixels before mapped reads. */
+ {int z;u16 h;u32 ink;struct bitmap*px;
+  for(z=0;z<2;z++){
+   h=z?e:d;px=&BITMAP(bi(memory[di(h)].bitmap));ink=bitmap_rgb(px,px->bpp==1?1:3);
+   bitmap_put(px,2,0,0);bitmap_put(px,6,2,0);
+   bitmap_origin(h,1,0,1,1);bitmap_origin(h,1,1,5,3);
+   assert(bitmap_setpixel(h,2,0,ink)==ink);
+   assert(bitmap_index(px,6,2)==(px->bpp==1?1:3)&&bitmap_index(px,2,0)==0);
+   bitmap_put(px,7,2,px->bpp==1?1:3);bitmap_put(px,3,0,0);
+   assert(bitmap_getpixel(h,3,0)==ink);
+   bitmap_origin(h,1,0,0,0);bitmap_origin(h,1,1,5,2);
+   assert(bitmap_setpixel(h,-2,-1,ink)==ink&&bitmap_getpixel(h,-2,-1)==ink);
+   assert(bitmap_index(px,3,1)==(px->bpp==1?1:3));
+   /* Mapped out-of-bounds/overflow never writes the raw logical pixel. */
+   bitmap_put(px,11,0,0);assert(bitmap_setpixel(h,11,0,ink)==0xffffffffUL&&bitmap_getpixel(h,11,0)==0xffffffffUL);
+   assert(bitmap_index(px,11,0)==0);
+   bitmap_origin(h,1,1,32760,0);assert(bitmap_setpixel(h,20,1,ink)==0xffffffffUL&&bitmap_getpixel(h,20,1)==0xffffffffUL);
+   bitmap_origin(h,1,1,-10,0);assert(bitmap_setpixel(h,1,1,ink)==0xffffffffUL&&bitmap_getpixel(h,1,1)==0xffffffffUL);
+   bitmap_origin(h,1,1,0,0);
+  }
+ }
+
  {u8 saved[32];memcpy(saved,rams[BITMAP(bi(target)).bank[0]-1],32);
  assert(!memblit(e,d,0,0,0,0,16,4,0x008800c6));assert(!memblit(e,d,0,0,0,0,16,4,0x001100a6));
  assert(!memcmp(saved,rams[BITMAP(bi(target)).bank[0]-1],32));}
