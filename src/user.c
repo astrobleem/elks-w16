@@ -3703,6 +3703,8 @@ static int dialog_slots_available(u16 controls)
     return controls<MAXWIN && free_slots>(int)controls;
 }
 
+static struct wnd *dialog_tab_item(u16 parent,struct wnd *ctl,u16 prev);
+
 /* DialogBox and modeless MSG loops share navigation and painting. */
 static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixels)
 {
@@ -3727,14 +3729,21 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixe
         /* fall through */
     case WM_KEYDOWN:                    /* the dialog manager's keyboard interface */
         if(m.wp==9){
-            struct wnd *old = pixels ? win_get(focus_hwnd) : 0;
-            u16 start=focus_hwnd?((focus_hwnd-HWND_BASE)/4):0,j;
-            for(j=1;j<=MAXWIN;j++){struct wnd *c=&wins[(start+((key_mods&MWKMOD_SHIFT)?MAXWIN-j:j))%MAXWIN];
-                if(c->used&&c->parent==d->hwnd&&c->visible&&(c->style&WS_TABSTOP)&&!(c->style&WS_DISABLED)){
-                    focus_hwnd=c->hwnd;GrSetFocus(c->frame);
-                    if (old && old != c && old->parent == d->hwnd)
-                        paint_control(old);
-                    paint_control(c);break;}}
+            struct wnd *old=win_get(focus_hwnd),*c=0;
+            if(!pixels&&old&&old->parent==d->hwnd)
+                c=dialog_tab_item(d->hwnd,old,key_mods&MWKMOD_SHIFT);
+            else {
+                u16 start=focus_hwnd?((focus_hwnd-HWND_BASE)/4):0,j;
+                for(j=1;j<=MAXWIN;j++){
+                    struct wnd *p=&wins[(start+((key_mods&MWKMOD_SHIFT)?MAXWIN-j:j))%MAXWIN];
+                    if(p->used&&p->parent==d->hwnd&&p->visible&&(p->style&WS_TABSTOP)&&!(p->style&WS_DISABLED)){c=p;break;}
+                }
+            }
+            if(c){
+                focus_hwnd=c->hwnd;GrSetFocus(c->frame);
+                if(pixels&&old&&old!=c&&old->parent==d->hwnd)paint_control(old);
+                paint_control(c);
+            }
             break;
         }
         {struct wnd *e=win_get(focus_hwnd);
@@ -4166,14 +4175,12 @@ u32 u_GetDlgItemInt(u16 ss, u16 ap)
     return ok ? (u16)(neg ? 0u - (u16)value : (u16)value) : 0;
 }
 
-/* Use sibling creation order, not the recycled HWND table slot. */
-u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
+/* Use sibling creation order, not the recycled HWND table slot, for
+ * resource-dialog keyboard traversal and the public query. */
+static struct wnd *dialog_tab_item(u16 parent,struct wnd *ctl,u16 prev)
 {
-    struct wnd *ctl,*next=0,*wrap=0,*w;
-    u16 parent,curr,i,prev;
-    if(ap>0xfffau)return 0;
-    parent=AW(4);curr=AW(2);prev=AW(0);ctl=win_get(curr);
-    if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
+    struct wnd *next=0,*wrap=0,*w;
+    u16 i;
     for(i=0;i<MAXWIN;i++){
         w=&wins[i];
         if(!w->used||w->parent!=parent||!w->visible||
@@ -4182,7 +4189,17 @@ u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
         if((!ctl||(prev?w->order<ctl->order:w->order>ctl->order))&&
            (!next||(prev?w->order>next->order:w->order<next->order)))next=w;
     }
-    return next?next->hwnd:wrap?wrap->hwnd:curr;
+    return next?next:wrap;
+}
+u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
+{
+    struct wnd *ctl,*next;
+    u16 parent,curr,prev;
+    if(ap>0xfffau)return 0;
+    parent=AW(4);curr=AW(2);prev=AW(0);ctl=win_get(curr);
+    if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
+    next=dialog_tab_item(parent,ctl,prev);
+    return next?next->hwnd:curr;
 }
 u32 u_GetDlgCtrlID(u16 ss,u16 ap)
 {
