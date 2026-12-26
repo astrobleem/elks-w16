@@ -41,7 +41,7 @@ static int glyph_width(int c){return c==' '?3:c=='W'?7:c=='i'?2:5;}
 static u16 gdi_char_width(u8 c){return glyph_width(c);}
 static void gdi_text_size(const char*s,int n,GR_SIZE*w,GR_SIZE*h,GR_SIZE*b){int i;*w=0;for(i=0;i<n;i++)*w+=glyph_width(s[i]);*h=5;*b=4;}
 static struct dc*dc_get(u16 h){return h==1?&dc:0;}
-static int bitmap_text(u16 h,int x,int y,u16 s,u16 o,int n){assert(h==2&&n==129);(void)x;(void)y;(void)s;(void)o;memcalls++;return 0;}
+static int bitmap_text(u16 h,int x,int y,u16 s,u16 o,int n,u16 opts,const int*rc){assert(h==2&&n==129&&!opts&&!rc);(void)x;(void)y;(void)s;(void)o;memcalls++;return 0;}
 static int rgb_to_gr(u32 c){return c;}
 static void gs_mode(struct dc*d,int mode){assert(d==&dc&&mode==GR_MODE_COPY);}
 static void gs_fg(struct dc*d,int c){assert(d==&dc);fg=c;}

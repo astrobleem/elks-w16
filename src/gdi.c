@@ -1408,13 +1408,14 @@ u32 g_TextOut(u16 ss, u16 ap)
     struct dc *d;
     if(ap>0xfff4u)return 0;
     d=dc_get(AW(10));
-    if (!d) return bitmap_text(AW(10),(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0));
+    if (!d) return bitmap_text(AW(10),(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0),0,0);
     if ((i16)AW(0) < 0) return 0;
     if ((i16)AW(0) > 128) return text_out_long(d,(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0));
     return text_out(d, (i16)AW(8), (i16)AW(6), AW(4), AW(2), (i16)AW(0), 0, 0);
 }
 
-/* ExtTextOut(hdc, x, y, wOptions, lpRect, lpString, nCount, lpDx): character spacing (lpDx) is ignored */
+/* ExtTextOut: the legacy display path ignores spacing (lpDx);
+ * the owned-memory path explicitly requires default advances. */
 u32 g_ExtTextOut(u16 ss, u16 ap)
 {
     u16 n = AW(4), so = AW(6), sg = AW(8), ro = AW(10), rs = AW(12), opts = AW(14);
@@ -1422,14 +1423,23 @@ u32 g_ExtTextOut(u16 ss, u16 ap)
     int rc[4];
     static u8 warned;
     if (!d) {
-        /* Only the measured empty-glyph memory-DC operation is supported.
-         * In particular, do not pretend to support clipped/positioned text. */
-        if(ap>0xffeau||n||(opts!=0&&opts!=ETO_OPAQUE&&
-           opts!=(ETO_OPAQUE|ETO_CLIPPED))||!bitmap_rop2(AW(20),0))return 0;
-        if(!(opts&ETO_OPAQUE)||!(rs||ro))return 1;
-        if(ro>0xfff8u||((u32)rs<<4)+ro>0xffff8UL)return 0;
-        return bitmap_opaque_rect(AW(20),(i16)rd16(rs,ro),(i16)rd16(rs,ro+2),
-                                  (i16)rd16(rs,ro+4),(i16)rd16(rs,ro+6));
+        const int *rect=0;
+        /* Ordinary owned-memory raster text only, with the existing
+         * system font, default advances and rectangular clipping.
+         * Validate every new argument before an opaque fill can write. */
+        if(ap>0xffeau||(opts&~(ETO_OPAQUE|ETO_CLIPPED))||!bitmap_rop2(AW(20),0))return 0;
+        if(n&&(n>128||AW(0)||AW(2)||!dc_guest_span(sg,so,n)))return 0;
+        if(!n&&opts==ETO_CLIPPED)return 0; /* existing empty-glyph scope */
+        if(opts&&(rs||ro)){
+            if(!dc_guest_span(rs,ro,8))return 0;
+            rc[0]=(i16)rd16(rs,ro);rc[1]=(i16)rd16(rs,ro+2);
+            rc[2]=(i16)rd16(rs,ro+4);rc[3]=(i16)rd16(rs,ro+6);rect=rc;
+        }
+        if(!n)return !rect||!(opts&ETO_OPAQUE)?1:
+            bitmap_opaque_rect(AW(20),rc[0],rc[1],rc[2],rc[3]);
+        if((opts&ETO_CLIPPED)&&!rect)return 0;
+        return bitmap_text(AW(20),(i16)AW(18),(i16)AW(16),
+                           sg,so,n,opts,rect);
     }
     if (rs || ro) {
         rc[0] = (i16)rd16(rs, ro); rc[1] = (i16)rd16(rs, ro + 2);

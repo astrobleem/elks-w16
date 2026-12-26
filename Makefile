@@ -18,6 +18,7 @@ samples:
 	sh test/mixedio/build.sh
 	sh test/dpicaps/build.sh
 	sh test/etoempty/build.sh
+	sh test/etotext/build.sh
 	sh test/exportcache/build.sh
 	sh test/assetremap/build.sh
 	sh test/settext/build.sh
@@ -43,6 +44,7 @@ test: test-input host samples
 	./src/w16host test/mixedio/MIXEDIO.EXE
 	./src/w16host test/dpicaps/DPICAPS.EXE
 	./src/w16host test/etoempty/ETOEMPTY.EXE
+	./src/w16host test/etotext/ETOTEXT.EXE
 	./src/w16host test/assetremap/ASREMAP.EXE
 	./src/w16host test/settext/SETTEXT.EXE
 	./src/w16host test/idstretch/IDSTR.EXE

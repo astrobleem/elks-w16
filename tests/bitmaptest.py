@@ -873,35 +873,110 @@ static void memory_text_test(void){
  native_palette.count=16;for(k=0;k<16;k++)native_palette.palette[k].r=native_palette.palette[k].g=native_palette.palette[k].b=k*17;
  d=dcnew();b=bitmap_create(32,32,1,4,0,0);assert(bitmap_select(d,b));
  output[0]='A';memory[di(d)].textcolor=0xffffff;memory[di(d)].bkcolor=0;
- assert(bitmap_text(d,2,3,99,0,1));
+ assert(bitmap_text(d,2,3,99,0,1,0,0));
  for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((y>=3&&y<16&&(x==2||x==4))?15:0));
  assert(bitmap_textmode(d,1,0)==2);assert(bitmap_textmode(d,0,0)==0);
- assert(bitmap_text(d,3,3,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),4,3)==15);
+ assert(bitmap_text(d,3,3,99,0,1,0,0));assert(bitmap_index(&BITMAP(bi(b)),4,3)==15);
  assert(!bitmap_get_textalign(d));
  assert(bitmap_savedc(d));assert(bitmap_textmode(d,25,1)==0);bitmap_moveto(d,6,20);
  assert(bitmap_get_textalign(d)==25&&bitmap_current_position(d)==0x00140006UL);
- assert(bitmap_text(d,123,123,99,0,1));assert(memory[di(d)].curx==9);assert(bitmap_index(&BITMAP(bi(b)),6,9)==15);
+ assert(bitmap_text(d,123,123,99,0,1,0,0));assert(memory[di(d)].curx==9);assert(bitmap_index(&BITMAP(bi(b)),6,9)==15);
  assert(bitmap_get_textalign(d)==25&&bitmap_current_position(d)==0x00140009UL);
  assert(bitmap_restoredc(d,-1));assert(!bitmap_get_textalign(d)&&memory[di(d)].textalign==0&&memory[di(d)].bkmode==1);
- bitmap_origin(d,1,1,4,5);assert(bitmap_text(d,-4,-5,99,0,1));assert(bitmap_index(&BITMAP(bi(b)),0,0)==15);
- assert(!bitmap_text(d,0,0,99,65535,2));assert(!bitmap_text(d,0,0,99,0,-1));
- bitmap_origin(d,1,1,0,0);assert(bitmap_text(d,32767,0,99,0,2));
+ bitmap_origin(d,1,1,4,5);assert(bitmap_text(d,-4,-5,99,0,1,0,0));assert(bitmap_index(&BITMAP(bi(b)),0,0)==15);
+ assert(!bitmap_text(d,0,0,99,65535,2,0,0));assert(!bitmap_text(d,0,0,99,0,-1,0,0));
+ bitmap_origin(d,1,1,0,0);assert(bitmap_text(d,32767,0,99,0,2,0,0));
  bitmap_moveto(d,17,18);bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);
- assert(bitmap_text(d,-1,-12,99,0,1));
+ assert(bitmap_text(d,-1,-12,99,0,1,0,0));
  for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((x==1&&y==0)?15:0));
  assert(memory[di(d)].curx==17&&memory[di(d)].cury==18);
- bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);assert(bitmap_text(d,31,31,99,0,1));
+ bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);assert(bitmap_text(d,31,31,99,0,1,0,0));
  for(y=0;y<32;y++)for(x=0;x<32;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==((x==31&&y==31)?15:0));
  bitmap_textmode(d,1,1);bitmap_moveto(d,10,20);bitmap_origin(d,1,1,4,5);
- assert(bitmap_text(d,99,99,99,0,1));assert(memory[di(d)].curx==13&&memory[di(d)].cury==20);
+ assert(bitmap_text(d,99,99,99,0,1,0,0));assert(memory[di(d)].curx==13&&memory[di(d)].cury==20);
  bitmap_origin(d,1,1,0,0);bitmap_patblt(d,0,0,32,32,0x00000042,0,0,0);bitmap_moveto(d,1,1);
  memory[di(d)].justify=(struct text_justify){4,0,1,0};memory[di(d)].bkmode=2;memory[di(d)].bkcolor=0x777777;
- memcpy(output,"A A",3);assert(bitmap_text(d,0,0,99,0,3));assert(memory[di(d)].curx==14);
+ memcpy(output,"A A",3);assert(bitmap_text(d,0,0,99,0,3,0,0));assert(memory[di(d)].curx==14);
  assert(bitmap_index(&BITMAP(bi(b)),1,1)==15&&bitmap_index(&BITMAP(bi(b)),11,1)==15);
  for(x=4;x<11;x++)assert(bitmap_index(&BITMAP(bi(b)),x,1)==7);
 
  bitmap_shutdown();clean();
  printf("memory text: opaque/transparent, origin, alignment, current position, save/restore and bounds passed\n");
+}
+
+static int glyph_eto(u16 dc,int x,int y,u16 opts,u16 n,u16 rseg,u16 roff,u16 sseg,u16 soff,u16 dx){
+ memset(args,0,sizeof args);args[10]=dc;args[9]=x;args[8]=y;args[7]=opts;
+ args[6]=rseg;args[5]=roff;args[4]=sseg;args[3]=soff;args[2]=n;args[0]=dx;
+ return g_ExtTextOut(0,0);
+}
+static void glyph_eto_test(void){
+ u16 dc,b;int depth,x,y,k,requests_before;struct bitmap *bm;u8 all;
+ for(k=0;k<224;k++){testfont_width[k]=3;for(y=0;y<13;y++)testfont_bits[k*13+y]=0xa000;}
+ for(depth=1;depth<=4;depth+=3){
+  bitmap_shutdown();clean();native_palette.count=16;
+  for(k=0;k<16;k++)native_palette.palette[k].r=native_palette.palette[k].g=native_palette.palette[k].b=k*17;
+  dc=dcnew();b=bitmap_create(31,24,1,depth,0,0);assert(bitmap_select(dc,b));bm=&BITMAP(bi(b));all=depth==1?1:15;
+  /* Two independent logical origins, plus a clip cutting both glyphs. */
+  bitmap_patblt(dc,0,0,31,24,0xff0062,0,0,0);
+  bitmap_origin(dc,1,0,1,2);bitmap_origin(dc,1,1,3,4);
+  bitmap_setcolor(dc,0,0);bitmap_setcolor(dc,0xffffff,1);bitmap_textmode(dc,1,0);
+  memcpy(output,"AA",2);eto_rect(2,3,5,8);requests_before=requests;
+  assert(glyph_eto(dc,1,1,4,2,99,80,99,0,0));
+  for(y=0;y<24;y++)for(x=0;x<31;x++){
+   int ink=x>=4&&x<7&&y>=5&&y<10&&(x-3)%3!=1;
+   assert(bitmap_index(bm,x,y)==(ink?0:all));
+  }
+  bitmap_origin(dc,1,0,0,0);bitmap_origin(dc,1,1,0,0);
+  bitmap_patblt(dc,0,0,31,24,0xff0062,0,0,0);
+  bitmap_origin(dc,1,0,1,2);bitmap_origin(dc,1,1,3,4);
+  bitmap_setcolor(dc,0xffffff,0);bitmap_setcolor(dc,0,1);
+  assert(glyph_eto(dc,1,1,6,2,99,80,99,0,0));
+  for(y=0;y<24;y++)for(x=0;x<31;x++){
+   int clip=x>=4&&x<7&&y>=5&&y<10;
+   assert(bitmap_index(bm,x,y)==(clip&&(x-3)%3==1?0:all));
+  }
+  /* Opaque text's clipped justified space must not escape the rect. */
+  bitmap_origin(dc,1,0,0,0);bitmap_origin(dc,1,1,0,0);
+  bitmap_patblt(dc,0,0,31,24,0xff0062,0,0,0);
+  bitmap_textmode(dc,2,0);memory[di(dc)].justify=(struct text_justify){2,0,1,0};
+  bitmap_textmode(dc,1,1);bitmap_moveto(dc,3,3);
+  memcpy(output,"A A",3);eto_rect(5,5,12,9);
+  assert(glyph_eto(dc,99,99,4,3,99,80,99,0,0));
+  assert(bitmap_current_position(dc)==0x0003000eUL);
+  for(y=0;y<24;y++)for(x=0;x<31;x++){
+   int clip=x>=5&&x<12&&y>=5&&y<9;
+   int ink=x==5||x==11;
+   assert(bitmap_index(bm,x,y)==(clip&&!ink?0:all));
+  }
+  /* Invalid arguments must not consume current point/justify or touch
+     the potentially opaque background. No valid pointer is fabricated. */
+  bitmap_origin(dc,1,0,0,0);bitmap_origin(dc,1,1,0,0);
+  bitmap_patblt(dc,0,0,31,24,0xff0062,0,0,0);bitmap_moveto(dc,7,8);
+  eto_rect(0,0,31,24);memory[di(dc)].justify=(struct text_justify){2,0,1,0};
+  assert(!glyph_eto(dc,99,99,2,3,99,80,99,0,1));
+  assert(!glyph_eto(dc,99,99,0x8002,3,99,80,99,0,0));
+  assert(!glyph_eto(dc,99,99,2,129,99,80,99,0,0));
+  assert(!glyph_eto(dc,99,99,2,3,99,80,0,0,0));
+  assert(!glyph_eto(dc,99,99,2,3,99,80,99,65534,0));
+  assert(!glyph_eto(dc,99,99,2,3,0xffff,0xfff0,99,0,0));
+  assert(!glyph_eto(dc,99,99,6,3,0,0,99,0,0));
+  eto_rect(6,8,1,2);assert(!glyph_eto(dc,99,99,6,3,99,80,99,0,0));
+  assert(bitmap_current_position(dc)==0x00080007UL&&memory[di(dc)].justify.count==1);
+  for(y=0;y<24;y++)for(x=0;x<31;x++)assert(bitmap_index(bm,x,y)==all);
+  assert(requests==requests_before); /* no new screen drawing */
+ }
+ bitmap_shutdown();clean();
+#if W16_RM_RESOURCE_BITMAPS
+ setup(8,8,1);b=load();dc=dcnew();assert(b&&bitmap_select(dc,b));
+ assert(bitmap_asset(&BITMAP(bi(b))));segfail=1;eto_rect(0,0,8,8);
+ memcpy(output,"A",1);
+ assert(!glyph_eto(dc,1,1,2,1,99,80,99,0,0));
+ for(y=0;y<8;y++)for(x=0;x<8;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==pattern(x,y));
+ segfail=0;assert(glyph_eto(dc,1,1,2,1,99,80,99,0,0));
+ assert(!bitmap_asset(&BITMAP(bi(b))));
+ bitmap_shutdown();clean();
+#endif
+ puts("memory glyph ETO: both depths, logical clips, opacity, justified advances and atomic refusals passed");
 }
 static void memory_rop_truth_test(void){
  u16 b,c,d,e;int si,di_,pi,op,bit;u32 ops[]={0x220326,0x660046,0xe20746,0xcc0020};
@@ -1166,7 +1241,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();asset_uniform_mask_test();empty_eto_test();memory_identity_stretch_test();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
@@ -1174,7 +1249,7 @@ int main(int argc,char**argv){
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();
  lowmemory_flood_test();
- memory_text_test();
+ memory_text_test();glyph_eto_test();
  empty_eto_test();
  masked_pattern_test();
  small_ddb_bits_test();

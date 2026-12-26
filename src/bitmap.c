@@ -1483,10 +1483,10 @@ u16 bitmap_get_textalign(u16 h)
 {
  int m=di(h);return m<0?0:memory[m].textalign;
 }
-int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
+int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n,u16 opts,const int *rc)
 {
  struct bitmap *b;struct memory_dc *d;int m=di(h),bb,k,row,col,cw;long width=0,cell;struct text_justify j;
- u16 a;u8 fg,bg,c;long px,py,drawx,tx,ty;static int checked,compatible;
+ u16 a;u8 fg,bg,c;long px,py,drawx,tx,ty,left=0,top=0,right,bottom;static int checked,compatible;
  if(m<0||(bb=bi(memory[m].bitmap))<0||n<0||n>128||(u32)off+n>65536UL)return 0;
  if(!checked){
   int i;GR_SIZE sw,sh,sb;char ch;
@@ -1508,25 +1508,37 @@ int bitmap_text(u16 h,int x,int y,u16 seg,u16 off,int n)
  if(tx< -32768L||tx>32767L||ty< -32768L||ty>32767L)return 0;
  x=tx;y=ty;
  if(!memory_point(m,&x,&y))return 0;
+ right=b->w;bottom=b->h;
+ /* Text and clip rectangle are in the same logical coordinate system.
+  * Keep wide endpoints until intersected with the selected owned DDB. */
+ if(rc&&(opts&4)){
+  if(rc[0]>rc[2]||rc[1]>rc[3])return 0;
+  tx=(long)d->vx-d->wx;ty=(long)d->vy-d->wy;
+  if(rc[0]+tx>left)left=rc[0]+tx;
+  if(rc[1]+ty>top)top=rc[1]+ty;
+  if(rc[2]+tx<right)right=rc[2]+tx;
+  if(rc[3]+ty<bottom)bottom=rc[3]+ty;
+ }
  if(n&&!bitmap_writable(b))return 0;
+ if(rc&&(opts&2)&&!bitmap_opaque_rect(h,rc[0],rc[1],rc[2],rc[3]))return 0;
  fg=bitmap_nearest(b,d->textcolor);bg=bitmap_nearest(b,d->bkcolor);drawx=x;
  for(k=0;k<n;k++){
   c=rd8(seg,off+k);
   if(c==32&&j.count){
     cell=(long)rasterfont_width(c)+justify_step(&j);
-    if(cell>0&&d->bkmode==2&&drawx<b->w&&drawx+cell>0){
-      int l=drawx<0?0:(int)drawx,r=drawx+cell>b->w?b->w:(int)(drawx+cell);
-      for(row=0;row<13;row++)bitmap_solid_span(b,l,r,y+row,bg);
+    if(cell>0&&d->bkmode==2&&left<right&&drawx<right&&drawx+cell>left){
+      int l=drawx<left?(int)left:(int)drawx,r=drawx+cell>right?(int)right:(int)(drawx+cell);
+      for(row=0;row<13;row++){py=(long)y+row;if(py>=top&&py<bottom)bitmap_solid_span(b,l,r,(int)py,bg);}
     }
     drawx+=cell;continue;
   }
   if(c<32)c=32;cw=rasterfont_width(c);
   for(row=0;row<13;row++){
    u16 bits=rasterfont_row(c,row);py=(long)y+row;
-   if(py<0||py>=b->h)continue;
+   if(py<top||py>=bottom)continue;
    for(col=0;col<cw;col++){
     int ink=(bits&(0x8000u>>col))!=0;px=drawx+col;
-    if(px>=0&&px<b->w&&(ink||d->bkmode==2))bitmap_put(b,(int)px,(int)py,ink?fg:bg);
+    if(px>=left&&px<right&&(ink||d->bkmode==2))bitmap_put(b,(int)px,(int)py,ink?fg:bg);
    }
   }
   drawx+=cw;
