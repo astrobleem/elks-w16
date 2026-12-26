@@ -21,10 +21,10 @@ static int text_span(u16 seg,u16 off,u16 n)
 }
 u32 u_DrawText(u16 ss,u16 ap)
 {
-    u16 flags,ro,rs,so,sg,n=0,i;
-    i16 count;
+    u16 flags,ro,rs,so,sg,n=0,i,j;
+    i16 count,mn=-1;
     i32 l,t,r,b,x,y;
-    GR_SIZE tw,th,base;
+    GR_SIZE tw,th,base,pw=0,mw=0,ph,pb;
     struct dc *d;
     char text[128];
     if(ap>0xfff2u) return 0; /* actual Pascal signature is 14 bytes */
@@ -47,9 +47,27 @@ u32 u_DrawText(u16 ss,u16 ap)
         if(!text_span(sg,so,n)) return 0;
         fcopy_in(text,sg,so,n);
     }
-    /* Prefix underlines, tab expansion and line breaks are not implemented. */
-    for(i=0;i<n;i++) if((unsigned char)text[i]<32 ||
-        (text[i]=='&' && !(flags & DT_NOPREFIX))) return 0;
+    /* The complete bounded input has been copied. Process one mnemonic
+     * and escaped ampersands in-place; keep ambiguous/trailing markers,
+     * controls, tabs and line breaks outside this single-line subset. */
+    for(i=j=0;i<n;i++){
+        if((unsigned char)text[i]<32)return 0;
+        if(text[i]=='&')j=1;
+    }
+    if(j&&!(flags&DT_NOPREFIX)){
+        for(i=j=0;i<n;i++){
+            if(text[i]=='&'){
+                if(++i==n)return 0;
+                if(text[i]!='&'){
+                    if(mn>=0)return 0;
+                    mn=j;
+                }
+            }
+            text[j++]=text[i];
+        }
+        if(j!=n&&(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy))return 0;
+        n=j;
+    }
     if(!n) return 0;
     l=(i16)rd16(rs,ro);t=(i16)rd16(rs,ro+2);
     r=(i16)rd16(rs,ro+4);b=(i16)rd16(rs,ro+6);
@@ -66,7 +84,16 @@ u32 u_DrawText(u16 ss,u16 ap)
     if(flags & DT_BOTTOM) y=b-th;
     else if(flags & DT_VCENTER) y=t+(b-t-th)/2;
     if(x < -32768L || x>32767 || y < -32768L || y>32767) return 0;
+    if(mn>=0){
+        if(mn)gdi_text_size(text,mn,&pw,&ph,&pb);
+        gdi_text_size(text+mn,1,&mw,&ph,&pb);
+        if(pw<0||mw<=0||(i32)pw+mw>tw||base<0||base>=th-1||
+           x+pw+mw-1>32767||y+base+1>32767)return 0;
+    }
     gdi_draw_text(d,(int)x,(int)y,text,n);
+    /* The text helper has selected the existing DC's COPY text colour
+     * and clip. A one-pixel band avoids endpoint-mode differences. */
+    if(mn>=0)GrFillRect(d->wid,d->gc,(int)(x+pw),(int)(y+base+1),mw,1);
     return th;
 }
 

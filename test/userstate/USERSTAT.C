@@ -965,6 +965,75 @@ done:
     if(screen)ReleaseDC(NULL,screen);return result;
 }
 
+/* DrawText's mnemonic prefix is not a printable glyph. Compare the
+ * formatted label to independent plain TextOut and a one-cell underline. */
+static int prefix_pixels(HDC dc,int x,int ref,int y,int w,int h,int pre,int mw,int row)
+{
+    int i,j,ink=0;COLORREF a,b;
+    for(j=0;j<h;j++)for(i=0;i<w;i++){
+        a=GetPixel(dc,x+i,ref+j);b=GetPixel(dc,x+i,y+j);
+        if(a==0xffffffffUL||b==0xffffffffUL)return 0;
+        if(j==row&&i>=pre&&i<pre+mw)a=RGB(255,255,255);
+        if(a!=b)return 0;
+        if(b==RGB(255,255,255))ink=1;
+    }
+    return ink;
+}
+static int drawprefix_state(void)
+{
+    static const char plain[]="AB&C",prefix[]="A&B&&C",escaped[]="AB&&C";
+    HDC dc=GetDC(NULL);RECT r;DWORD e,cp;TEXTMETRIC tm;
+    int w,h,pre,mw,rc=199;
+    if(!dc)return rc;
+    e=GetTextExtent(dc,plain,4);w=LOWORD(e);h=HIWORD(e);
+    pre=LOWORD(GetTextExtent(dc,"A",1));mw=LOWORD(GetTextExtent(dc,"B",1));
+    if(!w||!h||h>16||!pre||!mw||!GetTextMetrics(dc,&tm)||tm.tmAscent+1>=h)goto done;
+    rc=193;
+    SetRect(&r,4,4,100,20);
+    if(DrawText(dc,prefix,6,&r,DT_SINGLELINE|DT_CALCRECT)!=h||
+       r.left!=4||r.top!=4||r.right!=4+w||r.bottom!=4+h)goto done;
+    rc=194;
+    SetRect(&r,4,4,100,20);
+    if(DrawText(dc,escaped,-1,&r,DT_SINGLELINE|DT_CALCRECT)!=h||r.right!=4+w)goto done;
+    SetRect(&r,4,4,100,20);
+    if(DrawText(dc,prefix,6,&r,DT_SINGLELINE|DT_CALCRECT|DT_NOPREFIX)!=h||
+       r.right!=4+LOWORD(GetTextExtent(dc,prefix,6)))goto done;
+    rc=195;
+    if(!PatBlt(dc,0,0,120,152,BLACKNESS))goto done;
+    SetTextColor(dc,RGB(255,255,255));SetBkColor(dc,RGB(0,0,0));
+    SetBkMode(dc,OPAQUE);SetTextAlign(dc,TA_LEFT|TA_TOP|TA_NOUPDATECP);
+    if(!TextOut(dc,4,4,plain,4)||!TextOut(dc,4,104,prefix,6))goto done;
+    SetTextAlign(dc,TA_RIGHT|TA_UPDATECP);MoveTo(dc,17,19);cp=GetCurrentPosition(dc);
+    SetRect(&r,4,24,100,40);
+    if(DrawText(dc,prefix,6,&r,DT_SINGLELINE|DT_NOCLIP)!=h||
+       !prefix_pixels(dc,4,4,24,w,h,pre,mw,tm.tmAscent+1))goto done;
+    rc=196;
+    SetRect(&r,0,44,4+w,60);
+    if(DrawText(dc,prefix,-1,&r,DT_SINGLELINE|DT_RIGHT|DT_NOCLIP)!=h||
+       !prefix_pixels(dc,4,4,44,w,h,pre,mw,tm.tmAscent+1))goto done;
+    SetRect(&r,0,64,8+w,80);
+    if(DrawText(dc,prefix,6,&r,DT_SINGLELINE|DT_CENTER|DT_NOCLIP)!=h||
+       !prefix_pixels(dc,4,4,64,w,h,pre,mw,tm.tmAscent+1))goto done;
+    rc=197;
+    SetRect(&r,4,84,100,100);
+    if(DrawText(dc,escaped,5,&r,DT_SINGLELINE|DT_NOCLIP)!=h||
+       !prefix_pixels(dc,4,4,84,w,h,0,0,-1))goto done;
+    SetRect(&r,4,124,100,140);
+    if(DrawText(dc,prefix,6,&r,DT_SINGLELINE|DT_NOCLIP|DT_NOPREFIX)!=h||
+       !prefix_pixels(dc,4,104,124,LOWORD(GetTextExtent(dc,prefix,6)),h,0,0,-1)||
+       GetCurrentPosition(dc)!=cp||GetTextAlign(dc)!=(TA_RIGHT|TA_UPDATECP))goto done;
+    rc=198;
+    SetRect(&r,4,144,100,160);
+    if(DrawText(dc,"A&",2,&r,DT_SINGLELINE|DT_NOCLIP)||
+       DrawText(dc,"&A&B",4,&r,DT_SINGLELINE|DT_NOCLIP)||
+       DrawText(dc,"A&\t",3,&r,DT_SINGLELINE|DT_NOCLIP)||
+       DrawText(dc,prefix,6,&r,DT_SINGLELINE)||GetCurrentPosition(dc)!=cp||
+       GetPixel(dc,4,144)!=RGB(0,0,0))goto done;
+    rc=0;
+done:
+    ReleaseDC(NULL,dc);return rc;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -1003,6 +1072,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='N') return menu_mutation_state(instance);
     if (*line=='D') return muldiv_state();
     if (*line=='L') return textalign_state();
+    if (*line=='J') return drawprefix_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

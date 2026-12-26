@@ -7,8 +7,9 @@ pre='''#include "w16.h"
 #include <string.h>
 #include <stdio.h>
 typedef int GR_SIZE;
-struct dc {u16 textalign;int curx,cury;}; static struct dc dc;
-static int draws,xx,yy,nn,gaps,gapx,gapw;
+struct dc {u16 textalign;int curx,cury,mapmode,wx,wy,vx,vy,wid,gc;}; static struct dc dc={.mapmode=1,.wid=11,.gc=12};
+static int draws,xx,yy,nn,gaps,gapx,gapw,underlines,ux,uy,uw;
+static char last[128];
 struct dc *dc_get(u16 h){return h==0x200?&dc:0;}
 u8 host_mem[0x110000];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert((u32)o+n<=65536&&LIN(s,o)+n<=0x100000);return host_mem+LIN(s,o);}
@@ -19,7 +20,8 @@ void gdi_text_size(const char*s,int n,int*w,int*h,int*b){
  for(i=0;i<n;i++)*w+=use_win3_metrics?(s[i]=='B'?10:8):6;
 }
 void gdi_tab_background(struct dc*d,int x,int y,int w,int h){assert(d==&dc&&(h==13||h==8));(void)y;gaps++;gapx=x;gapw=w;}
-void gdi_draw_text(struct dc*d,int x,int y,const char*s,int n){assert(d==&dc);(void)s;draws++;xx=x;yy=y;nn=n;}
+void gdi_draw_text(struct dc*d,int x,int y,const char*s,int n){assert(d==&dc);draws++;xx=x;yy=y;nn=n;memcpy(last,s,n<128?n:128);}
+void GrFillRect(int wid,int gc,int x,int y,int w,int h){assert(wid==dc.wid&&gc==dc.gc&&h==1&&w>0);underlines++;ux=x;uy=y;uw=w;}
 '''
 test='''
 static void setup(u16 flags){
@@ -46,12 +48,37 @@ int main(void){int before;u8 rect[8];
  setup(0x122);wr16(0x1000,12,999);assert(!u_DrawText(0x1000,0));
  setup(0x122);wr16(0x1000,2,0xfff9);assert(!u_DrawText(0x1000,0));
  setup(0x122);wr16(0x1000,8,0xfffa);assert(!u_DrawText(0x1000,0));
- setup(0x122);wr8(0x3000,0,'&');assert(!u_DrawText(0x1000,0));
+ setup(0x122);wr8(0x3000,6,'&');assert(!u_DrawText(0x1000,0));
  setup(0x122);wr8(0x3000,0,9);assert(!u_DrawText(0x1000,0));
  setup(0x122);wr16(0x1000,6,0xffff);memset(host_ptr(0x3000,0,128),'x',128);assert(!u_DrawText(0x1000,0));
  setup(0x420);wr16(0x2000,0,32760);memcpy(rect,host_ptr(0x2000,0,8),8);assert(!u_DrawText(0x1000,0));assert(!memcmp(rect,host_ptr(0x2000,0,8),8));
  assert(!u_DrawText(0x1000,0xfff3));assert(draws==before);
  setup(0x922);wr8(0x3000,0,'&');assert(u_DrawText(0x1000,0)==13);
+ /* A single mnemonic and escaped ampersands affect both calculated
+  * extents and actual output. Prefix formatting must not edit the guest
+  * string, DC position, alignment or the unrelated opaque background. */
+ setup(0x420);wr16(0x1000,6,6);memcpy(host_ptr(0x3000,0,6),"A&B&&C",6);before=draws;
+ assert(u_DrawText(0x1000,0)==13&&rd16(0x2000,4)==34&&rd16(0x2000,6)==33&&draws==before&&!underlines);
+ assert(!memcmp(host_ptr(0x3000,0,6),"A&B&&C",6));
+ setup(0x122);wr16(0x1000,6,6);memcpy(host_ptr(0x3000,0,6),"A&B&&C",6);
+ dc.textalign=3;dc.curx=41;dc.cury=52;
+ assert(u_DrawText(0x1000,0)==13&&nn==4&&!memcmp(last,"AB&C",4)&&xx==86&&yy==20&&underlines==1&&ux==92&&uy==31&&uw==6);
+ assert(dc.textalign==3&&dc.curx==41&&dc.cury==52);
+ setup(0x125);wr16(0x1000,6,0xffff);memcpy(host_ptr(0x3000,0,7),"A&B&&C",7);
+ assert(u_DrawText(0x1000,0)==13&&xx==48&&yy==33&&underlines==2&&ux==54&&uy==44&&uw==6);
+ setup(0x120);wr16(0x1000,6,5);memcpy(host_ptr(0x3000,0,5),"AB&&C",5);
+ assert(u_DrawText(0x1000,0)==13&&nn==4&&!memcmp(last,"AB&C",4)&&underlines==2);
+ setup(0x920);wr16(0x1000,6,6);memcpy(host_ptr(0x3000,0,6),"A&B&&C",6);
+ assert(u_DrawText(0x1000,0)==13&&nn==6&&!memcmp(last,"A&B&&C",6)&&underlines==2);
+ before=draws;
+ setup(0x120);wr16(0x1000,6,4);memcpy(host_ptr(0x3000,0,4),"&A&B",4);
+ assert(!u_DrawText(0x1000,0)&&draws==before&&underlines==2);
+ setup(0x120);wr16(0x1000,6,6);memcpy(host_ptr(0x3000,0,6),"A&B&&C",6);dc.mapmode=8;
+ assert(!u_DrawText(0x1000,0)&&draws==before&&underlines==2);dc.mapmode=1;dc.vx=1;
+ assert(!u_DrawText(0x1000,0)&&draws==before&&underlines==2);dc.vx=0;
+ wr16(0x2000,0,32762);assert(!u_DrawText(0x1000,0)&&draws==before&&underlines==2);
+ wr16(0x2000,0,10);wr16(0x2000,2,32760);assert(!u_DrawText(0x1000,0)&&draws==before&&underlines==2);
+ dc.textalign=0;
  /* Pascal frames: extent uses the identical first 7 words at an offset of two. */
  tabargs("A\tB",3,10,10,0);
  wr16(0x1000,14,0x200);
