@@ -1034,6 +1034,70 @@ done:
     ReleaseDC(NULL,dc);return rc;
 }
 
+/* InvertRect takes logical coordinates; inspect physical pixels only
+ * after restoring the untransformed display DC. */
+static void invert_identity(HDC dc)
+{
+    SetMapMode(dc,MM_TEXT);SetWindowOrg(dc,0,0);SetViewportOrg(dc,0,0);
+}
+static int invert_pixel(HDC dc,int x,int y,int l,int t,int r,int b)
+{
+    COLORREF expected=x>=l&&x<r&&y>=t&&y<b?RGB(255,255,255):RGB(0,0,0);
+    return GetPixel(dc,x,y)==expected;
+}
+static int invert_area(HDC dc,int l,int t,int r,int b)
+{
+    int x,y;
+    for(y=0;y<30;y+=3)for(x=0;x<36;x+=3)
+        if(!invert_pixel(dc,x,y,l,t,r,b))return 0;
+    for(y=t-1;y<=b;y++)for(x=l-1;x<=r;x++)
+        if(x>=0&&y>=0&&!invert_pixel(dc,x,y,l,t,r,b))return 0;
+    return 1;
+}
+static int invert_mapping_state(void)
+{
+    HDC dc=GetDC(NULL);RECT r;POINT p[2];DWORD cp;int result=200;
+    if(!dc)return result;
+    if(!PatBlt(dc,0,0,40,32,BLACKNESS))goto done;
+    SetRect(&r,2,3,8,9);SetWindowOrg(dc,1,2);SetViewportOrg(dc,10,14);
+    p[0].x=r.left;p[0].y=r.top;p[1].x=r.right;p[1].y=r.bottom;
+    LPtoDP(dc,p,2);
+    if(p[0].x!=11||p[0].y!=15||p[1].x!=17||p[1].y!=21)goto done;
+    MoveTo(dc,7,8);cp=GetCurrentPosition(dc);
+    result=201;InvertRect(dc,&r);
+    if(r.left!=2||r.top!=3||r.right!=8||r.bottom!=9||GetCurrentPosition(dc)!=cp)goto done;
+    invert_identity(dc);
+    if(!invert_area(dc,11,15,17,21))goto done;
+    result=202;SetWindowOrg(dc,1,2);SetViewportOrg(dc,10,14);InvertRect(dc,&r);
+    invert_identity(dc);if(!invert_area(dc,0,0,0,0))goto done;
+    /* Mirrored X and positive Y scale: independently verify the mapped
+     * corners and the exclusive physical rectangle. */
+    result=203;SetRect(&r,2,2,6,4);SetMapMode(dc,MM_ANISOTROPIC);
+    SetWindowExt(dc,2,2);SetViewportExt(dc,-4,6);SetViewportOrg(dc,30,3);
+    p[0].x=2;p[0].y=2;p[1].x=6;p[1].y=4;LPtoDP(dc,p,2);
+    if(p[0].x!=26||p[0].y!=9||p[1].x!=18||p[1].y!=15)goto done;
+    InvertRect(dc,&r);invert_identity(dc);
+    if(!invert_area(dc,18,9,26,15))goto done;
+    result=204;SetMapMode(dc,MM_ANISOTROPIC);SetWindowExt(dc,2,2);
+    SetViewportExt(dc,-4,6);SetViewportOrg(dc,30,3);InvertRect(dc,&r);
+    SetRect(&r,6,4,2,2);InvertRect(dc,&r);invert_identity(dc);
+    if(!invert_area(dc,0,0,0,0))goto done;
+    /* Translate across the physical screen origin; clipping is applied
+     * after mapping and the second inversion restores the exact area. */
+    result=205;SetRect(&r,-3,-2,5,4);SetViewportOrg(dc,-2,-1);InvertRect(dc,&r);
+    invert_identity(dc);if(!invert_area(dc,0,0,3,3))goto done;
+    SetViewportOrg(dc,-2,-1);InvertRect(dc,&r);invert_identity(dc);
+    if(!invert_area(dc,0,0,0,0))goto done;
+    /* A transformed endpoint outside signed device coordinates must
+     * leave all visible pixels alone. Win3 InvertRect has a void ABI. */
+    result=206;SetRect(&r,5,5,30,8);SetViewportOrg(dc,32760,0);
+    InvertRect(dc,&r);invert_identity(dc);
+    if(!invert_area(dc,0,0,0,0)||GetCurrentPosition(dc)!=cp)goto done;
+    result=0;
+done:
+    invert_identity(dc);ReleaseDC(NULL,dc);return result;
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
 {
     WNDCLASS wc;
@@ -1073,6 +1137,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     if (*line=='D') return muldiv_state();
     if (*line=='L') return textalign_state();
     if (*line=='J') return drawprefix_state();
+    if (*line=='I') return invert_mapping_state();
     if (*line=='A') {
         int i;
         for(i=0;i<256;i++)if(IsTwoByteCharPrefix((BYTE)i))return 118;

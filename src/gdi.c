@@ -915,8 +915,9 @@ u32 g_LineTo(u16 ss, u16 ap)
     d->curx=x;d->cury=y;return 1;
 }
 
-/* Display InvertRect: clip signed, exclusive Win16 bounds before computing
- * dimensions so a far offscreen RECT cannot wrap in 16-bit arithmetic. */
+/* Display InvertRect: map logical corners, then clip signed exclusive
+ * device bounds before computing dimensions. Preserve the existing wide
+ * identity rectangle clipping rather than narrowing its full width. */
 u32 u_InvertRect(u16 ss,u16 ap)
 {
     struct dc *d; u16 off,seg; int l,t,r,b,width,height;
@@ -928,6 +929,13 @@ u32 u_InvertRect(u16 ss,u16 ap)
     else{memset(&si,0,sizeof(si));GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
     l=(i16)rd16(seg,off);t=(i16)rd16(seg,off+2);
     r=(i16)rd16(seg,off+4);b=(i16)rd16(seg,off+6);
+    if(r<=l||b<=t)return 1;
+    if(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy){
+        int k;
+        if(!gdi_map_point(d,&l,&t)||!gdi_map_point(d,&r,&b))return 0;
+        if(l>r){k=l;l=r;r=k;}
+        if(t>b){k=t;t=b;b=k;}
+    }
     if(l<0)l=0;
     if(t<0)t=0;
     if(r>width)r=width;
