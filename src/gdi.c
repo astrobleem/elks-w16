@@ -173,15 +173,19 @@ static void gs_fg(struct gcstate *g, GR_COLOR c)
 /* VGA planar drivers implement XOR but may treat INVERT as COPY.
  * On an indexed screen with a power-of-two palette, XOR every pixel bit
  * is exactly destination inversion, even if the palette has been changed. */
+static void gs_xor_pixel(struct gcstate *g,GR_PIXELVAL pixel)
+{
+    gs_mode(g,GR_MODE_XOR);
+    if (nocache || !(g->known & K_FG) || !(g->known & K_PIXEL) || g->fg != pixel) {
+        GrSetGCForegroundPixelVal(g->gc,pixel);
+        g->fg=pixel;
+        g->known|=K_FG|K_PIXEL;
+    }
+}
 static void gs_invert(struct gcstate *g)
 {
     if (invert_mask) {
-        gs_mode(g,GR_MODE_XOR);
-        if (nocache || !(g->known & K_FG) || !(g->known & K_PIXEL) || g->fg != invert_mask) {
-            GrSetGCForegroundPixelVal(g->gc,invert_mask);
-            g->fg=invert_mask;
-            g->known|=K_FG|K_PIXEL;
-        }
+        gs_xor_pixel(g,invert_mask);
     } else {
         gs_mode(g,GR_MODE_INVERT);
         gs_fg(g,GR_RGB(255,255,255));
@@ -623,7 +627,7 @@ int gdi_pattern_color(struct dc*d,int x,int y,u32*color)
 
 /* Monochrome pattern phase is relative to the DC brush origin. Scratch holds
  * bounded rows; each packet leaves room for the Nano-X request header. */
-static int pat_fill(struct dc *d, int x, int y, int w, int h, int bi)
+static int pat_fill(struct dc *d, int x, int y, int w, int h, int bi, int xnor)
 {
     GR_BITMAP *buf = (GR_BITMAP *)w16_scratch;      /* at most1280 bytes */
     int wpr, batch, r, k, y0, bw = bmps[bi].w, bh = bmps[bi].h, same = 16 % bw == 0;
@@ -635,10 +639,24 @@ static int pat_fill(struct dc *d, int x, int y, int w, int h, int bi)
      * spare here so neither exact-512 payloads nor full-width rows kill it. */
     batch = 480 / (2 * wpr);
     if (batch > 16) batch = 16;
-    gs_mode(GS(d), GR_MODE_COPY);
-    gs_fg(GS(d), rgb_to_gr(bmps[bi].mono?d->bkcolor:bmps[bi].colors[1]));
-    gs_bg(GS(d), rgb_to_gr(bmps[bi].mono?d->textcolor:bmps[bi].colors[0]));
-    gs_usebg(GS(d), 1);
+    if (xnor) {
+        GR_PIXELVAL one=255,zero=255,base;
+        /* For indexed pixels, PDxn = D XOR (~P & mask). XOR the zero-bit
+         * brush colour over the rectangle, then the difference at set bits.
+         * Transparent bitmap XOR avoids double-setting the background. */
+        GrFindColor(rgb_to_gr(bmps[bi].mono?d->bkcolor:bmps[bi].colors[1]),&one);
+        GrFindColor(rgb_to_gr(bmps[bi].mono?d->textcolor:bmps[bi].colors[0]),&zero);
+        if(!invert_mask||invert_mask>15||one>invert_mask||zero>invert_mask)return 0;
+        base=invert_mask^zero;
+        if(base){gs_xor_pixel(GS(d),base);GrFillRect(d->wid,d->gc,x,y,w,h);}
+        if(one==zero)return 1;
+        gs_xor_pixel(GS(d),one^zero);gs_usebg(GS(d),0);
+    } else {
+        gs_mode(GS(d), GR_MODE_COPY);
+        gs_fg(GS(d), rgb_to_gr(bmps[bi].mono?d->bkcolor:bmps[bi].colors[1]));
+        gs_bg(GS(d), rgb_to_gr(bmps[bi].mono?d->textcolor:bmps[bi].colors[0]));
+        gs_usebg(GS(d), 1);
+    }
     for (y0 = 0; y0 < h; y0 += batch) {
         int rows = h - y0 > batch ? batch : h - y0;
         for (r = 0; r < rows; r++) {
@@ -813,7 +831,7 @@ u32 g_Rectangle(u16 ss, u16 ap)
         return 0;
     pen = pen_of(d, &pc);
     if ((bi = brush_pat(d)) >= 0) {             /* pattern brush inside the outline */
-        if(!pat_fill(d, l + pen, t + pen, r - l - 2 * pen, b - t - 2 * pen, bi))return 0;
+        if(!pat_fill(d, l + pen, t + pen, r - l - 2 * pen, b - t - 2 * pen, bi, 0))return 0;
         if (pen && set_rop(d, pc))
             GrRect(d->wid, d->gc, l, t, r - l, b - t);
         return 1;
@@ -1008,7 +1026,7 @@ static int frame_band(struct dc*d,u16 h,struct gobj*brush,int bi,
  else{GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
  if(l<0)l=0;if(t<0)t=0;if(r>width)r=width;if(b>height)b=height;
  if(r<=l||b<=t)return 1;
- if(bi>=0)return pat_fill(d,l,t,r-l,b-t,bi);
+ if(bi>=0)return pat_fill(d,l,t,r-l,b-t,bi,0);
  gs_mode(GS(d),GR_MODE_COPY);gs_fg(GS(d),rgb_to_gr(brush->color));
  GrFillRect(d->wid,d->gc,l,t,r-l,b-t);return 1;
 }
@@ -1084,9 +1102,37 @@ u32 g_CreateBrushIndirect(u16 ss,u16 ap)
     return h;
 }
 
+/* PDxn on an indexed screen only. Clip mapped exclusive edges before
+ * narrowing dimensions or drawing either XOR pass. Memory DDBs keep their
+ * existing supported raster operations; no silent PATCOPY approximation. */
+static int pat_xnor(struct dc *d,int x,int y,int w,int h)
+{
+    long right=(long)x+w,bottom=(long)y+h;
+    int r,b,width,height,bi;
+    GR_SCREEN_INFO si;
+    GR_PIXELVAL pixel=255;
+    GR_COLOR c;
+    if(!invert_mask||invert_mask>15||right < -32768L||right>32767L||
+       bottom < -32768L||bottom>32767L)return 0;
+    r=(int)right;b=(int)bottom;
+    if(!gdi_map_rect(d,&x,&y,&r,&b))return 0;
+    if(d->w){width=d->w->cw;height=d->w->ch;}
+    else{GrGetScreenInfo(&si);width=si.cols;height=si.rows;}
+    if(x<0)x=0;if(y<0)y=0;if(r>width)r=width;if(b>height)b=height;
+    if(r<=x||b<=y)return 1;
+    if((bi=brush_pat(d))>=0)return pat_fill(d,x,y,r-x,b-y,bi,1);
+    if(!brush_of(d,&c))return 1;
+    GrFindColor(c,&pixel);
+    if(pixel>invert_mask)return 0;
+    pixel^=invert_mask;
+    if(pixel){gs_xor_pixel(GS(d),pixel);GrFillRect(d->wid,d->gc,x,y,r-x,b-y);}
+    return 1;
+}
+
 /* PatBlt(hDC, X, Y, nWidth, nHeight, dwRop): fill with the brush, invert, blacken or whiten */
 u32 g_PatBlt(u16 ss, u16 ap)
 {
+    if(ap>0xfff2u)return 0;
     u32 rop = AL(0);
     int h = (i16)AW(4), w = (i16)AW(6), y = (i16)AW(8), x = (i16)AW(10), bi;
     struct dc *d = dc_get(AW(12));
@@ -1096,6 +1142,7 @@ u32 g_PatBlt(u16 ss, u16 ap)
         if(!o)return 0;
         return bitmap_patblt(AW(12),x,y,w,h,rop,o->color,o->style,o->null);
     }
+    if(rop==0x00a50065UL)return pat_xnor(d,x,y,w,h);
     if (w < 0) { x += w; w = -w; }
     if (h < 0) { y += h; h = -h; }
     if (!w || !h)
@@ -1103,7 +1150,7 @@ u32 g_PatBlt(u16 ss, u16 ap)
     switch (rop) {
     case 0x00F00021ul:                                      /* PATCOPY */
         if ((bi = brush_pat(d)) >= 0) {
-            return pat_fill(d, x, y, w, h, bi);
+            return pat_fill(d, x, y, w, h, bi, 0);
         }
         if (!brush_of(d, &c))
             return 1;

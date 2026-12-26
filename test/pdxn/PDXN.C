@@ -1,0 +1,99 @@
+/* Original Win16 indexed-screen Pattern-XNOR witness. */
+#include <windows.h>
+#define PDXN 0x00a50065UL
+#define BLACK RGB(0,0,0)
+#define WHITE RGB(255,255,255)
+static WORD rows[8]={0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055,0x00aa,0x0055};
+int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show)
+{
+    HDC d=GetDC(NULL),mem=0;
+    HBRUSH prior=0,brush=0,solid=0;
+    HBITMAP bm=0,mb=0,oldbm=0;
+    int rc=10,x,y,n;
+    (void)inst;(void)prev;(void)show;
+    if(!d)return rc;
+    n=GetDeviceCaps(d,NUMCOLORS);
+    if((n!=2&&n!=16)||(cmd[0]=='C'&&n!=2)||(cmd[0]=='V'&&n!=16))goto done;
+    rc=11;
+    prior=(HBRUSH)SelectObject(d,GetStockObject(BLACK_BRUSH));
+    if(!prior||!PatBlt(d,2,2,18,14,BLACKNESS)||GetPixel(d,5,5)!=BLACK)goto done;
+    rc=12;
+    if(!PatBlt(d,4,4,5,3,PDXN)||GetPixel(d,4,4)!=WHITE||
+       GetPixel(d,8,6)!=WHITE||GetPixel(d,3,4)!=BLACK||GetPixel(d,9,6)!=BLACK)goto done;
+    rc=13;
+    if(!PatBlt(d,4,4,5,3,PDXN)||GetPixel(d,4,4)!=BLACK)goto done;
+    SelectObject(d,GetStockObject(WHITE_BRUSH));
+    if(!PatBlt(d,4,4,5,3,PDXN)||GetPixel(d,8,6)!=BLACK)goto done;
+    /* Nontrivial independent VGA palette indices 4 and 2: ~(4 ^ 2) = 9. */
+    if(n==16){
+        rc=14;
+        if(SetPixel(d,5,5,RGB(128,0,0))!=RGB(128,0,0))goto done;
+        solid=CreateSolidBrush(RGB(0,128,0));
+        if(!solid||!SelectObject(d,solid)||!PatBlt(d,5,5,1,1,PDXN)||
+           GetPixel(d,5,5)!=RGB(0,0,255))goto done;
+        if(!PatBlt(d,5,5,1,1,PDXN)||GetPixel(d,5,5)!=RGB(128,0,0))goto done;
+    }
+    rc=15;
+    bm=CreateBitmap(8,8,1,1,rows);
+    if(!bm||!(brush=CreatePatternBrush(bm))||!SelectObject(d,brush))goto done;
+    if(!DeleteObject(bm))goto done;bm=0;
+    SetTextColor(d,BLACK);SetBkColor(d,WHITE);SetBrushOrg(d,1,2);
+    if(!PatBlt(d,2,2,18,14,BLACKNESS))goto done;
+    /* Copy and XNOR must use the same nonzero device-coordinate brush phase. */
+    if(!PatBlt(d,3,3,9,7,PATCOPY))goto done;
+    rc=16;
+    for(y=3;y<10;y++)for(x=3;x<12;x++)
+        if(GetPixel(d,x,y)!=((((x-1)^(y-2))&1)?BLACK:WHITE))goto done;
+    if(!PatBlt(d,3,3,9,7,PDXN))goto done;
+    rc=17;
+    for(y=3;y<10;y++)for(x=3;x<12;x++)if(GetPixel(d,x,y)!=WHITE)goto done;
+    if(GetPixel(d,2,3)!=BLACK||GetPixel(d,12,3)!=BLACK)goto done;
+    rc=18;
+    if(!PatBlt(d,3,3,9,7,PDXN))goto done;
+    for(y=3;y<10;y++)for(x=3;x<12;x++)
+        if(GetPixel(d,x,y)!=((((x-1)^(y-2))&1)?BLACK:WHITE))goto done;
+    /* Text/background both black are a solid inverted pattern, not a copy. */
+    rc=19;
+    SetBkColor(d,BLACK);
+    if(!PatBlt(d,3,3,9,7,PDXN))goto done;
+    for(y=3;y<10;y++)for(x=3;x<12;x++)
+        if(GetPixel(d,x,y)!=((((x-1)^(y-2))&1)?WHITE:BLACK))goto done;
+    /* Then a normal PATCOPY must restore GC COPY and RGB state. */
+    rc=20;
+    SetBkColor(d,WHITE);
+    if(!PatBlt(d,3,3,9,7,PATCOPY))goto done;
+    for(y=3;y<10;y++)for(x=3;x<12;x++)
+        if(GetPixel(d,x,y)!=((((x-1)^(y-2))&1)?BLACK:WHITE))goto done;
+    /* Nontrivial two-colour pattern masks on the VGA palette. */
+    rc=22;
+    if(n==16){
+        SetTextColor(d,RGB(0,128,0));SetBkColor(d,RGB(128,0,0));
+        if(!PatBlt(d,3,3,9,7,BLACKNESS)||!PatBlt(d,3,3,9,7,PDXN))goto done;
+        for(y=3;y<10;y++)for(x=3;x<12;x++)
+            if(GetPixel(d,x,y)!=((((x-1)^(y-2))&1)?RGB(255,0,255):RGB(0,255,255)))goto done;
+        if(!PatBlt(d,3,3,9,7,PDXN))goto done;
+        for(y=3;y<10;y++)for(x=3;x<12;x++)if(GetPixel(d,x,y)!=BLACK)goto done;
+    }
+    /* Clip a mapped exclusive rectangle without relocating the brush phase. */
+    rc=23;
+    SetTextColor(d,BLACK);SetBkColor(d,WHITE);
+    if(!PatBlt(d,0,0,10,10,BLACKNESS))goto done;
+    SetViewportOrg(d,-2,-3);
+    if(!PatBlt(d,0,0,7,9,PDXN))goto done;
+    SetViewportOrg(d,0,0);
+    for(y=0;y<7;y++)for(x=0;x<6;x++){
+        COLORREF want=(x<5&&y<6&&(((x-1)^(y-2))&1))?WHITE:BLACK;
+        if(GetPixel(d,x,y)!=want)goto done;
+    }
+    if(PatBlt(d,32767,4,2,4,PDXN))goto done;
+    /* The memory-DDB operation remains unsupported and genuinely inert. */
+    rc=21;
+    mem=CreateCompatibleDC(d);mb=CreateBitmap(8,8,1,1,NULL);
+    if(!mem||!mb||!(oldbm=(HBITMAP)SelectObject(mem,mb))||
+       !PatBlt(mem,0,0,8,8,BLACKNESS)||PatBlt(mem,0,0,8,8,PDXN)||GetPixel(mem,2,2)!=BLACK)goto done;
+    rc=0;
+done:
+    if(oldbm)SelectObject(mem,oldbm);if(mb)DeleteObject(mb);if(mem)DeleteDC(mem);
+    if(prior)SelectObject(d,prior);if(brush)DeleteObject(brush);if(solid)DeleteObject(solid);if(bm)DeleteObject(bm);
+    ReleaseDC(NULL,d);return rc;
+}

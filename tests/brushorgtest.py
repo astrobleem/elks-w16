@@ -15,7 +15,8 @@ code=r"""
 #include <assert.h>
 #include <stdio.h>
 typedef uint16_t u16;typedef int16_t i16;typedef uint32_t u32;
-typedef u16 GR_BITMAP;
+typedef u16 GR_BITMAP;typedef unsigned int GR_PIXELVAL;
+static GR_PIXELVAL invert_mask;
 #define GR_MODE_COPY 0
 struct dc {int wid,gc;i16 brushx,brushy;u32 bkcolor,textcolor;} dcs[2];
 static struct {int w,h,mono;u16 rows[16];u32 colors[2];}bmps[1];
@@ -34,6 +35,9 @@ static void gs_fg(struct dc*d,int v){fg=v;}
 static void gs_bg(struct dc*d,int v){bg=v;}
 static void gs_usebg(struct dc*d,int v){usebg=v;}
 static int modulo(long v,int n){long r=v%n;return r<0?r+n:r;}
+static void GrFindColor(int c,GR_PIXELVAL*p){*p=c;}
+static void gs_xor_pixel(struct dc*d,GR_PIXELVAL p){(void)d;(void)p;assert(0);}
+static void GrFillRect(int wid,int gc,int x,int y,int w,int h){(void)wid;(void)gc;(void)x;(void)y;(void)w;(void)h;assert(0);}
 static void GrBitmap(int wid,int gc,int x,int y,int w,int h,GR_BITMAP*data){
  int row,col;struct dc*d=&dcs[wid-1];
  assert(gc==wid&&x==base_x&&w==width&&h>0&&h<=16);
@@ -54,7 +58,7 @@ static void GrBitmap(int wid,int gc,int x,int y,int w,int h,GR_BITMAP*data){
 """ + extract('static int pat_fill(')+'\n'+extract('u32 g_SetBrushOrg(')+r"""
 static void run(int x,int y,int w,int h){
  int i;base_x=x;base_y=y;width=w;height=h;calls=0;memset(seen,0,sizeof seen);
- assert(pat_fill(&dcs[0],x,y,w,h,0));
+ assert(pat_fill(&dcs[0],x,y,w,h,0,0));
  {int batch=480/(2*((w+15)/16));if(batch>16)batch=16;
  assert(calls==(h+batch-1)/batch);}
  for(i=0;i<w*h;i++)assert(seen[i]);
@@ -85,11 +89,11 @@ int main(void){
  bmps[0].w=7;bmps[0].h=13;run(-32768,32288,640,480);
  bmps[0].mono=0;bmps[0].colors[0]=0xff0000;bmps[0].colors[1]=0x00ff00;
  run(1,2,33,19);dcs[0].bkcolor=777;dcs[0].textcolor=888;run(-3,-4,31,17);
- calls=0;assert(!pat_fill(&dcs[0],0,0,641,1,0)&&!calls);
- assert(!pat_fill(&dcs[0],0,0,1,481,0)&&!calls);
- assert(!pat_fill(&dcs[0],32767,0,2,1,0)&&!calls);
- assert(!pat_fill(&dcs[0],0,32767,1,2,0)&&!calls);
- assert(pat_fill(&dcs[0],0,0,0,1,0)&&!calls);
+ calls=0;assert(!pat_fill(&dcs[0],0,0,641,1,0,0)&&!calls);
+ assert(!pat_fill(&dcs[0],0,0,1,481,0,0)&&!calls);
+ assert(!pat_fill(&dcs[0],32767,0,2,1,0,0)&&!calls);
+ assert(!pat_fill(&dcs[0],0,32767,1,2,0,0)&&!calls);
+ assert(pat_fill(&dcs[0],0,0,0,1,0,0)&&!calls);
  printf("brush origin: %lu actual decoded pattern pixels passed\n",checks);
  return 0;
 }

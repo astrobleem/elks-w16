@@ -80,6 +80,6 @@ int main(void){
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);(p/'t.c').write_text(pre+state+poststate+
      function('static void gs_mode(')+function('static void gs_fg(')+
-     function('static void gs_invert(')+function('u32 u_InvertRect(')+post)
+     function('static void gs_xor_pixel(')+function('static void gs_invert(')+function('u32 u_InvertRect(')+post)
  subprocess.run(['cc','-DW16_HOST','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'t.c'),'-o',str(p/'t')],check=True)
  subprocess.run([str(p/'t')],check=True,env={'ASAN_OPTIONS':'detect_leaks=0'})

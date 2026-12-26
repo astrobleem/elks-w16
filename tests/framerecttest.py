@@ -39,7 +39,7 @@ static void paint(int l,int t,int w,int h,int pat){int x,y;
   pixels[y][x]=pat?1+((x+y)&1):fg;writes[y][x]++;
  }}
 static void GrFillRect(int wid,int gc,int l,int t,int w,int h){assert(wid==1&&gc==2);paint(l,t,w,h,0);}
-static int pat_fill(struct dc*d,int l,int t,int w,int h,int bi){assert(bi==0);mode=0;paint(l,t,w,h,1);return 1;}
+static int pat_fill(struct dc*d,int l,int t,int w,int h,int bi,int xn){assert(bi==0&&!xn);mode=0;paint(l,t,w,h,1);return 1;}
 static int bitmap_patblt(u16 h,int l,int t,int w,int ht,u32 rop,u32 c,int style,int null){
  assert(h==8&&rop==0xf00021&&c==3&&!style&&!null);memory_calls++;return 1;}
 ''' +s[a:b]+r'''
