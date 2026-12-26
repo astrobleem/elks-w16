@@ -25,16 +25,21 @@ static void checked_free(void*p) {if(p){assert(live>0);live--;free(p);}}
 #define calloc checked_calloc
 #define free checked_free
 #define wlog(...) ((void)0)
-'''+''.join(func(n) for n in ('window_text_prepare','window_text_shutdown','win_alloc','win_get'))+'''
+'''+''.join(func(n) for n in ('window_text_prepare','window_text_shutdown','win_free_slot','win_init_slot','win_alloc','win_get'))+'''
 int main(void){
  struct wnd *w,*first;struct wnd other={0};char *text;unsigned i;
- left=0;assert(!win_alloc());assert(!wins[0].used&&!wins[0].title&&!live);
- left=-1;first=win_alloc();assert(first==wins);text=first->title;strcpy(text,"parent");
+ left=0;assert(!win_alloc());assert(!wins[0].used&&!wins[0].title&&!live&&!window_order);
+ left=-1;first=win_alloc();assert(first==wins&&first->cls==-1&&first->order==1&&window_order==1);text=first->title;strcpy(text,"parent");
  assert(window_text_prepare(&other));strcpy(other.title,"child");assert(strcmp(text,other.title));checked_free(other.title);
- left=0;assert(!win_alloc());assert(!wins[1].used&&!wins[1].title&&live==1);
- first->used=0;assert(win_alloc()==first&&first->title==text&&!first->title[0]&&live==1);
+ left=0;assert(!win_alloc());assert(!wins[1].used&&!wins[1].title&&live==1&&window_order==1);
+ /* Exactly the registered-window initializer selects the same slot and
+  * preserves its stable title storage and class; no order on failure. */
+ first->used=0;assert(win_free_slot()==0);
+ assert(win_init_slot(0,7)==first&&first->title==text&&!first->title[0]&&live==1&&first->cls==7&&first->order==2);
+ assert(win_free_slot()==1&&!win_init_slot(1,4)&&window_order==2&&!wins[1].used&&!wins[1].title);
+ first->used=0;assert(win_alloc()==first&&first->title==text&&!first->title[0]&&live==1&&first->cls==-1&&first->order==3);
  left=-1;for(i=1;i<MAXWIN;i++){w=win_alloc();assert(w==&wins[i]);assert(w->hwnd==HWND_BASE+4*i);assert(win_get(w->hwnd)==w);memset(w->title,'a',99);w->title[99]=0;}
- assert(!win_alloc()&&live==MAXWIN);assert(!win_get(HWND_BASE-1)&&!win_get(HWND_BASE+1)&&!win_get(HWND_BASE+4*MAXWIN));
+ assert(win_free_slot()==MAXWIN&&!win_alloc()&&live==MAXWIN);assert(!win_get(HWND_BASE-1)&&!win_get(HWND_BASE+1)&&!win_get(HWND_BASE+4*MAXWIN));
  for(i=0;i<MAXWIN;i++)wins[i].used=0;
  left=0;for(i=0;i<MAXWIN;i++){w=win_alloc();assert(w==&wins[i]&&!w->title[0]);}assert(live==MAXWIN);
  window_text_shutdown();assert(!live);window_text_shutdown();assert(!live);

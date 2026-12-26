@@ -156,6 +156,31 @@ struct wnd *win_get(u16 hwnd)
     return &wins[i];
 }
 
+/* Registered windows and built-in controls use the same fixed table.
+ * Keep the first-free choice separate from committing text/identity so
+ * callers retain their own validation and failure reporting. */
+static int win_free_slot(void)
+{
+    int i;
+    for (i = 0; i < MAXWIN && wins[i].used; i++)
+        ;
+    return i;
+}
+static struct wnd *win_init_slot(int i,int cls)
+{
+    struct wnd *w=&wins[i];
+#ifdef W16_LAZY_UI
+    if (!window_text_prepare(w)) return 0;
+#else
+    memset(w, 0, sizeof(*w));
+#endif
+    w->used = 1;
+    w->order = ++window_order;
+    w->hwnd = HWND_BASE + 4 * i;
+    w->cls = cls;
+    return w;
+}
+
 u32 u_GetDesktopHwnd(u16 ss,u16 ap) { (void)ss;(void)ap;return DESKTOP_HWND; }
 u32 u_IsWindow(u16 ss,u16 ap) { return AW(0)==DESKTOP_HWND || win_get(AW(0)) != 0; }
 
@@ -1483,8 +1508,7 @@ u32 u_CreateWindow(u16 ss, u16 ap)
             return 0;
         }
     }
-    for (i = 0; i < MAXWIN && wins[i].used; i++)
-        ;
+    i = win_free_slot();
     if (i == MAXWIN) {
         wlog("w16: CreateWindow: window table full (%d)\n", MAXWIN);
         return 0;
@@ -1492,16 +1516,8 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     if(!pw && parent==DESKTOP_HWND)parent=0;
     if(!pw && parent && !win_get(parent))return 0;
     c = ci==CLASS_MDICLIENT ? &builtin : &classes[ci];
-    w = &wins[i];
-#ifdef W16_LAZY_UI
-    if (!window_text_prepare(w)) return 0;
-#else
-    memset(w, 0, sizeof(*w));
-#endif
-    w->used = 1;
-    w->order = ++window_order;
-    w->hwnd = HWND_BASE + 4 * i;
-    w->cls = ci;
+    w = win_init_slot(i,ci);
+    if (!w) return 0;
     w->style = style;
     if(ci==CLASS_MDICLIENT) {
         u16 po=(u16)AL(0),ps=(u16)(AL(0)>>16);
@@ -3144,22 +3160,12 @@ static u8 *load_icon(const char *name,u16 id,u16 *len,u16 *image_id)
 struct wnd *win_alloc(void)
 {
     int i;
-    for (i = 0; i < MAXWIN && wins[i].used; i++)
-        ;
+    i = win_free_slot();
     if (i == MAXWIN) {
         wlog("w16: window table full (%d)\n", MAXWIN);
         return 0;
     }
-#ifdef W16_LAZY_UI
-    if (!window_text_prepare(&wins[i])) return 0;
-#else
-    memset(&wins[i], 0, sizeof(wins[i]));
-#endif
-    wins[i].used = 1;
-    wins[i].order = ++window_order;
-    wins[i].hwnd = HWND_BASE + 4 * i;
-    wins[i].cls = -1;
-    return &wins[i];
+    return win_init_slot(i,-1);
 }
 
 static struct wnd *find_ctl(u16 hdlg, u16 id)
