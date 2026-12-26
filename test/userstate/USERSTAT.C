@@ -823,6 +823,82 @@ static int metric_justify(HDC dc)
     SetTextJustification(dc,0,0);return result;
 }
 
+/* Compare an actual visible trailing glyph against its short-call raster,
+ * beyond the former 128-character screen TextOut boundary. */
+static int same_text_pixels(HDC dc,int x,int y,int z,int width,int height)
+{
+    int i,j,ink=0;COLORREF a,b;
+    for(j=0;j<height;j++)for(i=0;i<width;i++){
+        a=GetPixel(dc,x+i,y+j);b=GetPixel(dc,x+i,z+j);
+        if(a==0xffffffffUL||a!=b)return 0;
+        if(a==RGB(255,255,255))ink=1;
+    }
+    return ink;
+}
+static int long_screen_text(HDC dc,HDC mem)
+{
+    DWORD e,cp,refcp,refnext,memcp;TEXTMETRIC tm;
+    int sw,gw,gh,full,start,i,total;
+    e=GetTextExtent(dc," ",1);sw=LOWORD(e);
+    e=GetTextExtent(dc,"W",1);gw=LOWORD(e);gh=HIWORD(e);
+    if(!sw||!gw||!gh||gh>16||!GetTextMetrics(dc,&tm))return 0;
+    if(!PatBlt(dc,0,0,48,150,BLACKNESS))return 0;
+    SetTextColor(dc,RGB(255,255,255));SetBkColor(dc,RGB(0,0,0));
+    SetBkMode(dc,TRANSPARENT);SetTextJustification(dc,0,0);
+    for(i=0;i<257;i++)metric_line[i]=' ';
+    metric_line[128]='W';full=128*sw+gw;
+    SetTextAlign(dc,TA_LEFT|TA_TOP|TA_NOUPDATECP);
+    if(!TextOut(dc,4,2,"W",1))return 0;
+    SetTextAlign(dc,TA_LEFT|TA_TOP|TA_UPDATECP);MoveTo(dc,4-128*sw,20);
+    if(!TextOut(dc,90,90,metric_line,129)||
+       !same_text_pixels(dc,4,2,20,gw,gh)||GetCurrentPosition(dc)!=MAKELONG(4+gw,20))return 0;
+    if(!PatBlt(dc,0,20,48,gh,BLACKNESS))return 0;
+    SetTextAlign(dc,TA_RIGHT|TA_TOP|TA_UPDATECP);MoveTo(dc,4+gw,20);
+    if(!TextOut(dc,90,90,metric_line,129)||!same_text_pixels(dc,4,2,20,gw,gh)||
+       GetCurrentPosition(dc)!=MAKELONG(4-128*sw,20))return 0;
+    cp=GetCurrentPosition(dc);
+    SetTextAlign(dc,TA_RIGHT|TA_TOP|TA_NOUPDATECP);
+    if(!TextOut(dc,4+gw,38,metric_line,129)||!same_text_pixels(dc,4,2,38,gw,gh))return 0;
+    SetTextAlign(dc,TA_CENTER|TA_BASELINE|TA_NOUPDATECP);
+    if(!TextOut(dc,4-128*sw+full/2,56+tm.tmAscent,metric_line,129)||
+       !same_text_pixels(dc,4,2,56,gw,gh)||GetCurrentPosition(dc)!=cp)return 0;
+    /* A space at the end of one chunk and the glyph in the next must both
+     * participate in opaque drawing, with bottom alignment preserved. */
+    if(!PatBlt(dc,0,73,48,36,WHITENESS))return 0;
+    SetBkMode(dc,OPAQUE);SetTextAlign(dc,TA_LEFT|TA_TOP|TA_NOUPDATECP);
+    if(!TextOut(dc,4,74," W",2))return 0;
+    SetTextAlign(dc,TA_LEFT|TA_BOTTOM|TA_NOUPDATECP);
+    if(!TextOut(dc,4-127*sw,92+gh,metric_line,129)||
+       !same_text_pixels(dc,4,74,92,sw+gw,gh)||GetCurrentPosition(dc)!=cp)return 0;
+    /* Independent short calls establish exact justified rendering, full
+     * current position and the rounding state used by a following space. */
+    metric_line[128]=' ';metric_line[256]='W';
+    SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_LEFT|TA_TOP|TA_UPDATECP);
+    for(total=37;total>=-37;total-=74){
+        if(!PatBlt(dc,0,110,48,40,BLACKNESS)||!SetTextJustification(dc,total,257))return 0;
+        e=GetTextExtent(dc,metric_line,257);start=4-(LOWORD(e)-gw);
+        MoveTo(dc,start,112);
+        if(!TextOut(dc,0,0,metric_line,128)||!TextOut(dc,0,0,metric_line+128,128)||
+           !TextOut(dc,0,0,metric_line+256,1))return 0;
+        refcp=GetCurrentPosition(dc);
+        if(refcp!=MAKELONG(4+gw,112)||!TextOut(dc,0,0," ",1))return 0;
+        refnext=GetCurrentPosition(dc);
+        if(!SetTextJustification(dc,total,257))return 0;
+        MoveTo(dc,start,130);
+        if(!TextOut(dc,0,0,metric_line,257)||!same_text_pixels(dc,4,112,130,gw,gh)||
+           GetCurrentPosition(dc)!=MAKELONG(LOWORD(refcp),130)||!TextOut(dc,0,0," ",1)||
+           GetCurrentPosition(dc)!=MAKELONG(LOWORD(refnext),130))return 0;
+    }
+    SetTextJustification(dc,0,0);
+    /* Existing memory-DDB long output remains explicitly unsupported. */
+    memcp=GetCurrentPosition(mem);
+    if(TextOut(mem,0,0,metric_line,257)||GetCurrentPosition(mem)!=memcp)return 0;
+    /* No claims of long output under an unsupported non-default transform. */
+    cp=GetCurrentPosition(dc);SetViewportOrg(dc,1,0);
+    if(TextOut(dc,0,0,metric_line,257)||GetCurrentPosition(dc)!=cp){SetViewportOrg(dc,0,0);return 0;}
+    SetViewportOrg(dc,0,0);return 1;
+}
+
 /* Pair the real text-align query with ordinary output on two owned DCs. */
 static int textalign_state(void)
 {
@@ -875,6 +951,8 @@ static int textalign_state(void)
     result=190;
     if(!metric_plain(mem)||!metric_justify(mem)||GetCurrentPosition(mem)!=position||
        GetTextAlign(mem)!=center||GetTextAlign(screen)!=move)goto done;
+    result=192;
+    if(!long_screen_text(screen,mem))goto done;
     result=191;
     /* Preserve Calendar's existing read-only use of a released common DC. */
     if(!ReleaseDC(NULL,screen))goto done;

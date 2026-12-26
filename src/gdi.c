@@ -1301,12 +1301,78 @@ static int text_out(struct dc *d, int x, int y, u16 seg, u16 off, int n, u16 opt
     return 1;
 }
 
+/* Long screen TextOut in the existing normal MM_TEXT coordinate space.
+ * Validate the complete line and coordinate extrema before any drawing.
+ * Keep all raster requests bounded and preserve line-wide justification. */
+static int text_out_long(struct dc *d,int x,int y,u16 seg,u16 off,int n)
+{
+    char buf[128];
+    struct text_justify j=d->justify;
+    long width=0,lo=0,hi=0,px,py,next,cell;
+    u16 at=off;int left=n,k,i,t;
+    GR_SIZE w,h,b;
+    if(d->mapmode!=1||d->wx||d->wy||d->vx||d->vy||(!seg&&!off)||
+       (u32)off+n>65536UL||((u32)seg<<4)+off+n>0x100000UL)return 0;
+    while(left){
+        k=left>(int)sizeof(buf)?(int)sizeof(buf):left;
+        fcopy_in(buf,seg,at,k);
+        if(j.count){
+            for(i=0;i<k;i++){
+                cell=gdi_char_width((u8)buf[i]);if(buf[i]==' ')cell+=justify_step(&j);
+                width+=cell;if(width<lo)lo=width;if(width>hi)hi=width;
+            }
+        }else{gdi_text_size(buf,k,&w,&h,&b);if(w<0)return 0;width+=w;hi=width;}
+        left-=k;if(left)at+=k;
+    }
+    if(width<0||width>32767L)return 0;
+    if(d->textalign&TA_UPDATECP){x=d->curx;y=d->cury;}
+    px=x;py=y;next=d->curx;
+    if((d->textalign&TA_CENTER)==TA_CENTER)px-=width/2;
+    else if(d->textalign&TA_RIGHT)px-=width;
+    if((d->textalign&TA_BASELINE)==TA_BASELINE)py-=fm_asc;
+    else if(d->textalign&TA_BOTTOM)py-=fm_h;
+    if(d->textalign&TA_UPDATECP)next+=(d->textalign&TA_RIGHT)?-width:width;
+    if(px+lo< -32768L||px+hi>32767L||py< -32768L||py+fm_h-1>32767L||
+       next< -32768L||next>32767L)return 0;
+    gs_mode(GS(d),GR_MODE_COPY);gs_fg(GS(d),rgb_to_gr(d->textcolor));
+    gs_bg(GS(d),rgb_to_gr(d->bkcolor));gs_usebg(GS(d),d->bkmode==OPAQUE);
+    j=d->justify;left=n;at=off;
+    while(left){
+        k=left>(int)sizeof(buf)?(int)sizeof(buf):left;
+        fcopy_in(buf,seg,at,k);
+        if(!j.count){
+            GrText(d->wid,d->gc,(int)px,(int)py,buf,k,GR_TFASCII|GR_TFTOP);
+            gdi_text_size(buf,k,&w,&h,&b);px+=w;
+        }else for(i=0;i<k;){
+            if(buf[i]==' '){
+                cell=(long)gdi_char_width(' ')+justify_step(&j);
+                if(cell>0&&d->bkmode==OPAQUE&&cell<=32767L){
+                    gs_fg(GS(d),rgb_to_gr(d->bkcolor));GrFillRect(d->wid,d->gc,(int)px,(int)py,(int)cell,fm_h);
+                    gs_fg(GS(d),rgb_to_gr(d->textcolor));
+                }
+                px+=cell;++i;
+            }else{
+                t=i;while(i<k&&buf[i]!=' ')++i;
+                gdi_text_size(buf+t,i-t,&w,&h,&b);
+                GrText(d->wid,d->gc,(int)px,(int)py,buf+t,i-t,GR_TFASCII|GR_TFTOP);px+=w;
+            }
+        }
+        left-=k;if(left)at+=k;
+    }
+    if(j.count)d->justify=j;
+    if(d->textalign&TA_UPDATECP)d->curx=(int)next;
+    return 1;
+}
+
 /* TextOut(hdc, x, y, lpString, nCount) */
 u32 g_TextOut(u16 ss, u16 ap)
 {
-    struct dc *d = dc_get(AW(10));
+    struct dc *d;
+    if(ap>0xfff4u)return 0;
+    d=dc_get(AW(10));
     if (!d) return bitmap_text(AW(10),(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0));
     if ((i16)AW(0) < 0) return 0;
+    if ((i16)AW(0) > 128) return text_out_long(d,(i16)AW(8),(i16)AW(6),AW(4),AW(2),(i16)AW(0));
     return text_out(d, (i16)AW(8), (i16)AW(6), AW(4), AW(2), (i16)AW(0), 0, 0);
 }
 
