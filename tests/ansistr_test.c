@@ -7,7 +7,7 @@ u32 u_wsprintf(u16,u16);
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==0x2000 && (u32)o+n<=65536);return mem+o;}
 u32 k_AnsiToOem(u16,u16),k_OemToAnsi(u16,u16);
 u32 u_lstrcmp(u16,u16),u_lstrcmpi(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
-u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
+u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_AnsiLowerBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 int main(void){
  wr16(0x2000,0,80);wr16(0x2000,2,0x2000);wr16(0x2000,4,96);wr16(0x2000,6,0x2000);
  strcpy((char*)mem+80,"color");strcpy((char*)mem+96,"COLOR");
@@ -64,6 +64,22 @@ int main(void){
  assert(!memcmp(mem+256,"A\xc4\xf7\xff\0",5));
  wr16(0x2000,2,0xfffe);mem[0xfffe]='a';assert(!u_AnsiUpperBuff(0x2000,0)&&mem[0xfffe]=='a');
  assert(!u_AnsiLower(0x2000,0xfffd)&&!u_AnsiUpperBuff(0x2000,0xfffb));
+ /* Counted lowercase processes embedded NUL and all 256 English Win3.0 bytes,
+  * and retains exact existing complete-span refusal behavior. */
+ wr16(0x2000,0,256);wr16(0x2000,2,1024);wr16(0x2000,4,0x2000);
+ {unsigned i;mem[1023]=mem[1280]=0xa5;
+  for(i=0;i<256;i++)mem[1024+i]=(u8)i;
+  assert(u_AnsiLowerBuff(0x2000,0)==256);
+  for(i=0;i<256;i++)assert(mem[1024+i]==(u8)(i+(((i>=65&&i<=90)||(i>=192&&i<=222&&i!=215))?32:0)));
+  assert(mem[1023]==0xa5&&mem[1280]==0xa5);}
+ wr16(0x2000,0,2);wr16(0x2000,2,256);mem[255]=0x5a;mem[256]='A';mem[257]='F';mem[258]='Z';
+ assert(u_AnsiLowerBuff(0x2000,0)==2&&!memcmp(mem+255,"ZafZ",4));
+ wr16(0x2000,0,5);wr16(0x2000,2,0xfffe);mem[0xfffe]='A';mem[0xffff]='B';
+ assert(!u_AnsiLowerBuff(0x2000,0)&&mem[0xfffe]=='A'&&mem[0xffff]=='B');
+ wr16(0x2000,0,2);wr16(0x2000,2,0xffff);wr16(0x2000,4,0xffff);
+ assert(!u_AnsiLowerBuff(0x2000,0));
+ wr16(0x2000,2,0);wr16(0x2000,4,0);assert(!u_AnsiLowerBuff(0x2000,0));
+ assert(!u_AnsiLowerBuff(0x2000,0xfffb));
  /* The formatter uses CDECL order and a far pointer for %s. */
  strcpy((char*)mem+32,"%u %s");strcpy((char*)mem+48,"A");
  wr16(0x2000,0,112);wr16(0x2000,2,0x2000);wr16(0x2000,4,32);wr16(0x2000,6,0x2000);
@@ -93,5 +109,6 @@ int main(void){
  /* Count zero is a complete 64K traversal, including embedded NUL bytes. */
  memset(mem,'b',sizeof(mem));wr16(0x2000,0,0);wr16(0x2000,2,0);wr16(0x2000,4,0x2000);
  assert(!u_AnsiUpperBuff(0x2000,0));assert(mem[6]=='B'&&mem[65535]=='B'&&mem[0]==0);
+ assert(!u_AnsiLowerBuff(0x2000,0));assert(mem[6]=='b'&&mem[65535]=='b'&&mem[0]==0);
  return 0;
 }

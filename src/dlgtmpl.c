@@ -58,14 +58,18 @@ struct dlg_tmpl *dlg_alloc(u16 count)
 
 int dlg_header(const u8 *d, u16 len, struct dlg_tmpl *t, u16 *pos)
 {
-    u16 p = 13;
+    u16 p = 13, clsstart;
     if (len < 13 || d[4] > DLG_MAXITEMS)
         return -1;
     memset(t, 0, sizeof(*t));
     t->nitems = d[4];
     t->style = (u32)g16(d) | ((u32)g16(d + 2) << 16);
     t->x = (i16)g16(d + 5); t->y = (i16)g16(d + 7); t->cx = (i16)g16(d + 9); t->cy = (i16)g16(d + 11);
-    if (get_str(d, len, &p, t->menu, sizeof(t->menu)) || get_str(d, len, &p, t->clsname, sizeof(t->clsname)) ||
+    if (get_str(d, len, &p, t->menu, sizeof(t->menu))) return -1;
+    clsstart=p;
+    /* Class identity must be exact, never a truncated registered name. */
+    if (get_str(d, len, &p, t->clsname, sizeof(t->clsname)) ||
+        (d[clsstart]!=0xff && (u16)(p-clsstart)>sizeof(t->clsname)) ||
         get_str(d, len, &p, t->caption, sizeof(t->caption)))
         return -1;
     if (t->style & DS_SETFONT) {
@@ -115,19 +119,22 @@ invalid:
     return 0;
 }
 
-/* MENUITEMTEMPLATEHEADER {WORD version, WORD offset}, then items {WORD flags, [WORD id unless MF_POPUP], text\0};
- * a popup's items follow it; MF_END marks the last item at each level. Popups nest at most two deep. */
-static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16 capacity, u8 *count, u8 parent, int depth)
+/* 3.x: MENUITEMTEMPLATEHEADER and WORD flags. 1.x/2.x: no header,
+ * BYTE flags. Both have WORD command ids and ANSI NUL-terminated labels;
+ * MF_END terminates each level. Popups nest at most two deep. */
+static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16 capacity, u8 *count, u8 parent, int depth, u16 flagbytes)
 {
     for (;;) {
         struct menu_item dummy, *it;
         u16 fl, id = 0, k = 0;
-        if (*p + 2 > len || *count >= capacity)
+        if ((u32)*p + flagbytes > len || *count >= capacity)
             return -1;
-        fl = g16(d + *p);
-        *p += 2;
+        fl = d[*p];
+        if (flagbytes == 2)
+            fl |= (u16)d[*p + 1] << 8;
+        *p += flagbytes;
         if (!(fl & MF_POPUP)) {
-            if (*p + 2 > len)
+            if ((u32)*p + 2 > len)
                 return -1;
             id = g16(d + *p);
             *p += 2;
@@ -149,7 +156,7 @@ static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16
         if (!k && !id && !(fl & MF_POPUP))
             it->flags |= MF_SEPARATOR;
         if (fl & MF_POPUP) {
-            if (depth >= 2 || menu_items(d, len, p, items, capacity, count, (u8)(*count - 1), depth + 1))
+            if (depth >= 2 || menu_items(d, len, p, items, capacity, count, (u8)(*count - 1), depth + 1, flagbytes))
                 return -1;
         }
         if (fl & MF_END)
@@ -159,22 +166,26 @@ static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16
 
 /* With items == NULL, validate and count without allocating a maximum-sized
  * template. The second pass writes into exactly capacity items. */
-int menu_parse_into(const u8 *d,u16 len,struct menu_item *items,u16 capacity,u8 *count)
+int menu_parse_into(const u8 *d,u16 len,struct menu_item *items,u16 capacity,u8 *count,u16 expver)
 {
-    u16 p;
+    u16 p=0,flagbytes=2;
     *count=0;
     if(!capacity||capacity>MENU_MAXITEMS)return -1;
     if(items)memset(items,0,capacity*sizeof(*items));
-    if (len < 6 || g16(d) != 0)
-        return -1;
-    if (g16(d + 2) > len - 4u)
-        return -1;
-    p = (u16)(4 + g16(d + 2));
-    if (p >= len)
-        return -1;
-    return menu_items(d,len,&p,items,capacity,count,0xFF,0);
+    /* The NE expected Windows version is already available from the
+     * owning module. Never retry a malformed 3.x resource as old format. */
+    if (expver >= 0x0100 && expver < 0x0300)
+        flagbytes=1;
+    else {
+        if (len < 6 || g16(d) != 0 || g16(d + 2) > len - 4u)
+            return -1;
+        p = (u16)(4 + g16(d + 2));
+        if (p >= len)
+            return -1;
+    }
+    return menu_items(d,len,&p,items,capacity,count,0xFF,0,flagbytes);
 }
-int menu_parse(const u8 *d,u16 len,struct menu_tmpl *t)
+int menu_parse(const u8 *d,u16 len,struct menu_tmpl *t,u16 expver)
 {
-    return menu_parse_into(d,len,t->it,MENU_MAXITEMS,&t->n);
+    return menu_parse_into(d,len,t->it,MENU_MAXITEMS,&t->n,expver);
 }

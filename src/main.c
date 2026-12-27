@@ -85,7 +85,7 @@ static int dump_menu(struct ne_module *m, const char *arg)
     }
     if (len > sizeof(buf))
         len = sizeof(buf);
-    if (ne_read(m, off, buf, len) || menu_parse(buf, len, &t)) {
+    if (ne_read(m, off, buf, len) || menu_parse(buf, len, &t, m->expver)) {
         printf("menu %s malformed\n", arg);
         return 1;
     }

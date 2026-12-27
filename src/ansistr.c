@@ -11,6 +11,7 @@
 #define u_AnsiLower w16_doc_u_AnsiLower
 #define u_AnsiUpper w16_doc_u_AnsiUpper
 #define u_AnsiUpperBuff w16_doc_u_AnsiUpperBuff
+#define u_AnsiLowerBuff w16_doc_u_AnsiLowerBuff
 #define k_AnsiToOem w16_doc_k_AnsiToOem
 #define k_OemToAnsi w16_doc_k_OemToAnsi
 #endif
@@ -98,7 +99,7 @@ static u32 case_string30(u16 ss,u16 ap,int upper)
 }
 u32 u_AnsiLower(u16 ss,u16 ap){return case_string30(ss,ap,0);}
 u32 u_AnsiUpper(u16 ss,u16 ap){return case_string30(ss,ap,1);}
-u32 u_AnsiUpperBuff(u16 ss,u16 ap)
+static u32 case_buffer30(u16 ss,u16 ap,int upper)
 {
  u16 off,seg;u32 n,i;
  if(ap>0xfffau)return 0;
@@ -107,9 +108,11 @@ u32 u_AnsiUpperBuff(u16 ss,u16 ap)
   * Preserve that case only when the full span does not wrap either address. */
  if(!n)n=65536UL;
  if(!readable(seg,off) || (u32)off+n>65536UL || ((u32)seg<<4)+off+n>0x100000UL)return 0;
- for(i=0;i<n;i++)wr8(seg,(u16)(off+i),case30(rd8(seg,(u16)(off+i)),1));
+ for(i=0;i<n;i++)wr8(seg,(u16)(off+i),case30(rd8(seg,(u16)(off+i)),upper));
  return (u16)n;
 }
+u32 u_AnsiUpperBuff(u16 ss,u16 ap){return case_buffer30(ss,ap,1);}
+u32 u_AnsiLowerBuff(u16 ss,u16 ap){return case_buffer30(ss,ap,0);}
 
 /* Fixed Western ANSI (1252) / US OEM (437), matching this runtime's
  * single-byte English task model. Unrepresentable characters become '?'.

@@ -12,6 +12,7 @@ source = r'''
 int main(void)
 {
     u8 raw[16+34*17]={0};
+    u8 named[40]={0};
     u16 i,p=16;
     struct dlg_tmpl *t;
     raw[4]=34;
@@ -27,6 +28,11 @@ int main(void)
 #else
     assert(!t);
 #endif
+    /* Exact class identity: a full 15-byte class fits, a 16-byte
+       class cannot alias the same 15-byte registered prefix. */
+    for(i=0;i<15;i++)named[14+i]='A';
+    t=dlg_parse(named,31);assert(t&&t->clsname[14]=='A'&&!t->clsname[15]);free(t);
+    named[29]='B';assert(!dlg_parse(named,32));
     return 0;
 }
 '''

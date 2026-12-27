@@ -26,7 +26,7 @@ u32 k_AnsiToOem(u16,u16),k_OemToAnsi(u16,u16);
 u32 u_GetWindowText(u16,u16),u_GetWindowTextLength(u16,u16);
 u32 u_GetCaretBlinkTime(u16,u16),u_SetCaretBlinkTime(u16,u16);
 u32 u_CreateCaret(u16,u16),u_DestroyCaret(u16,u16),u_SetCaretPos(u16,u16),u_HideCaret(u16,u16),u_ShowCaret(u16,u16);
-u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
+u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_AnsiLowerBuff(u16,u16),u_IsCharAlpha(u16,u16),u_IsCharAlphaNumeric(u16,u16);
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16), u_DrawFocusRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
@@ -571,6 +571,10 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 433, W16_RO_STRING("IsCharAlpha"), 2, 0, H(u_IsCharAlpha) },
     { U, 434, W16_RO_STRING("IsCharAlphaNumeric"), 2, 0, H(u_IsCharAlphaNumeric) },
     { U, 437, W16_RO_STRING("AnsiUpperBuff"), 6, 0, H(u_AnsiUpperBuff) },
+#if !W16_RM_CLIP
+    /* The region profile already uses all existing API slots. */
+    { U, 438, W16_RO_STRING("AnsiLowerBuff"), 6, 0, H(u_AnsiLowerBuff) },
+#endif
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },

@@ -298,12 +298,12 @@ u16 menu_load(struct wnd *w, const char *name, u16 id)
         wlog("w16: menu resource too large (%u bytes)\n", len);
         return 0;
     }
-    if (ne_read(w16_mod, off, buf, len) || menu_parse_into(buf,len,0,MENU_MAXITEMS,&count)) {
+    if (ne_read(w16_mod, off, buf, len) || menu_parse_into(buf,len,0,MENU_MAXITEMS,&count,w16_mod->expver)) {
         wlog("w16: menu %s is malformed or has more than %d items\n", name ? name : "(ordinal)", MENU_MAXITEMS);
         return 0;
     }
     if(!(mn=slot(i,count)))return 0;
-    if(menu_parse_into(buf,len,mn->t.it,count,&mn->t.n))return 0;
+    if(menu_parse_into(buf,len,mn->t.it,count,&mn->t.n,w16_mod->expver))return 0;
     for(k=0;k<mn->t.n;k++)if(mn->t.it[k].flags&MF_POPUP)mn->t.it[k].id=k+1;
     mn->mdi_count=0;
     GrGetScreenInfo(&si);

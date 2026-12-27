@@ -63,6 +63,14 @@
 #include "filelist.h"
 #include "dib.h"
 
+/* Registered private modeless dialogs fit the current compact normal profile.
+ * Other profiles still refuse named private dialog classes as before. */
+#if W16_NATIVE_OVL == 4 && !W16_RM_CLIP
+#define PRIVATE_MODELESS_CLASS 1
+#else
+#define PRIVATE_MODELESS_CLASS 0
+#endif
+
 #define WM_MDICREATE 0x0220
 #define WM_MDIDESTROY 0x0221
 #define WM_MDIACTIVATE 0x0222
@@ -1386,7 +1394,11 @@ u32 u_GetClassName(u16 ss,u16 ap)
     sz=AW(0);off=AW(2);seg=AW(4);hwnd=AW(6);
     if(hwnd==DESKTOP_HWND)name="#32769";
     else if((w=win_get(hwnd))!=0){
-        if(w->isdialog)name="#32770";
+        if(w->isdialog
+#if PRIVATE_MODELESS_CLASS
+           &&w->cls<0
+#endif
+          )name="#32770";
         else if(w->ctl==CTL_BUTTON)name="Button";
         else if(w->ctl==CTL_EDIT)name="Edit";
         else if(w->ctl==CTL_STATIC)name="Static";
@@ -1414,7 +1426,11 @@ u32 u_FindWindow(u16 ss,u16 ap)
         struct wnd*w=&wins[i];
         if(!w->used||w->parent||w->ctl)continue;
         if(cs||co){
-            if(w->isdialog||w->cls<0||w->cls>=MAXCLASS)continue;
+            if(
+#if !PRIVATE_MODELESS_CLASS
+                w->isdialog||
+#endif
+                w->cls<0||w->cls>=MAXCLASS)continue;
             if(cs){if(!window_name_matches(classes[w->cls].name,cs,co))continue;}
             else if(ci<0||ci!=w->cls)continue;
         }
@@ -3532,7 +3548,35 @@ static u32 control_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 
 struct dlg_stream { u8 *data; u16 len, pos; };
 
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless);
+/* Win3.0 private CLASS with DLGWINDOWEXTRA. Support a registered own
+ * modeless class that supplies its own WndProc and no separate dialog proc.
+ * Other private/modal/combined callbacks remain explicitly unsupported. */
+#if PRIVATE_MODELESS_CLASS
+static int private_dialog_class(const struct dlg_tmpl *t,u16 procoff,u16 procseg,u16 hinst,int modeless)
+{
+    int i,k;
+    if(!modeless||procseg||procoff||!hinst||(t->style&WS_CHILD)||t->menu[0]||
+       !t->clsname[0]||t->clsname[0]=='#')return -1;
+    for(i=0;i<MAXCLASS;i++) {
+        struct wclass *c=&classes[i];
+        if(!c->used||c->hinst!=hinst||c->cbwndextra!=30||c->menu[0])continue;
+        for(k=0;t->clsname[k]&&c->name[k];k++) {
+            char a=t->clsname[k],b=c->name[k];
+            if(a>='a'&&a<='z')a-=32;
+            if(b>='a'&&b<='z')b-=32;
+            if(a!=b)break;
+        }
+        if(!t->clsname[k]&&!c->name[k]&&task_callback_instance(c->procseg,c->procoff)==hinst)return i;
+    }
+    return -1;
+}
+#endif
+
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless
+#if PRIVATE_MODELESS_CLASS
+    , int cls
+#endif
+    );
 
 /* Both resource and movable templates pass one checked stream to the dialog manager. */
 static u16 __attribute__((noinline,noclone))
@@ -3543,6 +3587,9 @@ dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
     struct dlg_tmpl *tmpl;
     struct dlg_stream stream;
     struct dlg_item item;
+#if PRIVATE_MODELESS_CLASS
+    int cls=-1;
+#endif
 
     tmpl = dlg_alloc(0);
     if (!tmpl || dlg_header(res, len, tmpl, &stream.pos))
@@ -3552,7 +3599,11 @@ dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
     for (k = 0; k < tmpl->nitems; k++)
         if (dlg_next(res, len, &pos, &item))
             goto bad;
-    if (tmpl->clsname[0]) {
+    if (tmpl->clsname[0]
+#if PRIVATE_MODELESS_CLASS
+        && (cls=private_dialog_class(tmpl,procoff,procseg,hinst,modeless))<0
+#endif
+       ) {
         wlog("w16: DialogBox: private dialog class %s is not supported\n", tmpl->clsname);
         free(res); free(tmpl);
         return 0xFFFF;
@@ -3560,7 +3611,11 @@ dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
     if (tmpl->menu[0] && !allow_menu) goto bad;
     if (tmpl->menu[0])
         wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", tmpl->menu);
-    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, owner, modeless);
+    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, owner, modeless
+#if PRIVATE_MODELESS_CLASS
+        , cls
+#endif
+        );
 bad:
     wlog("w16: cannot parse or allocate dialog template %s (limit %d controls)\n", name, DLG_MAXITEMS);
     free(res); free(tmpl);
@@ -3681,7 +3736,11 @@ u16 message_box(const char *text, const char *caption, u16 type)
         it->id = 0xFFF0 + icon;
         vlog("w16: MessageBox icon %u\n", icon);
     }
-    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd, 0);
+    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd, 0
+#if PRIVATE_MODELESS_CLASS
+        , -1
+#endif
+        );
     vlog("w16: MessageBox \"%s\" -> %u\n", text, r);
     return r;
 }
@@ -3726,7 +3785,14 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixe
                 default_system_key(d,WM_SYSCHAR,m.ch,m.lp);break;
             }
         }
-        if(m.wp==0x73&&(m.lp&0x20000000UL)){dlg_command(d,IDCANCEL);break;}
+        if(m.wp==0x73&&(m.lp&0x20000000UL)){
+#if PRIVATE_MODELESS_CLASS
+            if(d->cls>=0)default_system_key(d,m.msg,m.wp,m.lp);
+            else
+#endif
+                dlg_command(d,IDCANCEL);
+            break;
+        }
         if(m.wp==0x20&&(m.lp&0x20000000UL)){menu_sys_open(d,1,0);break;}
         /* Alt mnemonics use the existing dialog button path. */
         /* fall through */
@@ -3786,6 +3852,10 @@ static void dialog_message(struct wnd *d, struct wnd *w, struct qmsg m, int pixe
         else dlg_command(d, m.wp);
         break;
     case WM_SYSCOMMAND:
+#if PRIVATE_MODELESS_CLASS
+        if(d->cls>=0)win_send(d,m.msg,m.wp,m.lp);
+        else
+#endif
         if ((m.wp & 0xFFF0) == SC_CLOSE)
             dlg_command(d, IDCANCEL);
         else if (d->isdialog==2)
@@ -3854,7 +3924,11 @@ static void modal_edit_handoff(struct wnd *d,u16 old,u32 old_order,u16 target)
 /* Consume the template. Return a modeless HWND immediately, or run the
  * modal loop and return EndDialog's result. For a message box text0 replaces
  * the first control's text. */
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless)
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless
+#if PRIVATE_MODELESS_CLASS
+    , int cls
+#endif
+    )
 {
     u16 hfocus = 0, htab = 0, k, prev_modal, prev_owner, hwnd, leaving=0;
     GR_WINDOW_ID frame;
@@ -3894,6 +3968,15 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 
     d = win_alloc();
     if (!d) goto fail_template;
+#if PRIVATE_MODELESS_CLASS
+    if(cls>=0) {
+        struct wclass *c=&classes[cls];
+        d->extra=calloc(1,c->cbwndextra);
+        if(!d->extra){d->used=0;goto fail_template;}
+        d->cls=cls;
+        procoff=c->procoff;procseg=c->procseg;
+    }
+#endif
     if(parent)d->parent=parent->hwnd;
     else d->owner = owner && win_get(owner) ? top_window(win_get(owner))->hwnd : 0;
     d->isdialog = modeless ? 2 : 1;
@@ -3910,7 +3993,21 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     d->cx = b; d->cy = b + cap; d->cw = W - 2 * b; d->ch = H - 2 * b - cap;
     d->frame = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_NOMOVE, d->title, parent ? parent->client : GR_ROOT_WINDOW_ID, x, y, W, H,
                              GR_RGB(170, 170, 170));
+#if PRIVATE_MODELESS_CLASS
+    if(!d->frame){free(d->extra);d->extra=0;d->used=0;goto fail_template;}
+    if(cls>=0) {
+        int nullbrush;
+        d->client=GrNewWindow(d->frame,d->cx,d->cy,d->cw,d->ch,0,
+                rgb_to_gr(brush_color(classes[cls].hbrush,&nullbrush)),0);
+    } else d->client = GrNewWindow(d->frame, d->cx, d->cy, d->cw, d->ch, 0, GR_RGB(255, 255, 255), 0);
+    if(!d->client){GrDestroyWindow(d->frame);free(d->extra);d->extra=0;d->used=0;goto fail_template;}
+    if(cls>=0) {
+        cursor_attach(d->frame,d->client);
+        if(classes[cls].hcursor)cursor_class(d->frame,d->client,classes[cls].hcursor);
+    }
+#else
     d->client = GrNewWindow(d->frame, d->cx, d->cy, d->cw, d->ch, 0, GR_RGB(255, 255, 255), 0);
+#endif
     GrSelectEvents(d->frame, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_CLOSE_REQ |
                    GR_EVENT_MASK_FOCUS_OUT | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_KEY_UP);
     GrSelectEvents(d->client, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN | GR_EVENT_MASK_BUTTON_UP |
@@ -3935,7 +4032,11 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         }
     }
     if(k!=tmpl->nitems){
-        GrDestroyWindow(d->frame);free_controls(d->hwnd);d->used=0;
+        GrDestroyWindow(d->frame);free_controls(d->hwnd);
+#if PRIVATE_MODELESS_CLASS
+        free(d->extra);d->extra=0;
+#endif
+        d->used=0;
         wlog("w16: failed to create every dialog control\n");
         goto fail_template;
     }
@@ -3962,6 +4063,14 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
                 focus_hwnd=w->hwnd;
                 GrSetFocus(w==d?d->client:w->frame);
             }
+#if PRIVATE_MODELESS_CLASS
+            else if(cls>=0) {
+                /* A private WndProc may explicitly focus a child before the
+                 * modeless frame is mapped. Preserve that actual selection. */
+                w=win_get(focus_hwnd);
+                if(w&&w->parent==hwnd&&w->visible&&!blocked(w))GrSetFocus(w->frame);
+            }
+#endif
         }
         return hwnd;
     }

@@ -33,7 +33,9 @@ int font_h = 10;
 GR_GC_ID gdi_gc;
 char opt_dump[40];
 u8 w16_scratch[W16_SCRATCH];
-struct ne_module *w16_mod;
+/* Actual fixture is a Windows 3.x MENU resource, owned by this module. */
+static struct ne_module menu_module={.expver=0x0300};
+struct ne_module *w16_mod=&menu_module;
 static u8 fake_mem[65536];
 u8 *host_ptr(u16 seg, u16 off, u16 n) { return fake_mem + (u16)(seg * 16 + off); }   /* never reached */
 static int nposts;
@@ -147,6 +149,28 @@ int main(void)
     w->hmenu = menu_load(w, 0, 1);
     check(w->hmenu != 0, "menu bar loaded from a MENU resource");
     check(last_allocation<=512&&menus[0]->capacity==3,"tiny menu fits fragmented 512-byte heap budget");
+    /* Exercise the genuine menu_load owner-version selector. The exact
+       same old bytes are accepted from Win2 and rejected from Win3/unknown. */
+    {
+      static const u8 legacy_res[]={
+        0x90,'&','S','e','t','t','i','n','g','s',0,
+        0x00,1,0,'&','A','n','a','l','o','g',0,
+        0x80,2,0,'&','D','i','g','i','t','a','l',0};
+      struct menu *m;int sub;u16 legacy;
+      active_res=legacy_res;active_len=sizeof(legacy_res);menu_module.expver=0x0203;
+      legacy=menu_load(0,0,1);m=menu_of(legacy,&sub);
+      check(legacy&&m&&sub<0&&m->t.n==3&&!strcmp(m->t.it[0].text,"&Settings")&&
+            m->t.it[1].id==1&&m->t.it[2].id==2,"own Win2 module loads actual byte-flag MENU");
+      if(legacy)menu_free(legacy);
+      menu_module.expver=0x0300;
+      check(!menu_load(0,0,1),"own Win3 module does not fall back to old MENU format");
+      menu_module.expver=0;
+      check(!menu_load(0,0,1),"unknown module version retains strict modern MENU format");
+      menu_module.expver=0x0300;active_res=menu_res;active_len=sizeof(menu_res);
+      legacy=menu_load(0,0,1);
+      check(legacy!=0,"own Win3 module still loads actual word-flag MENU");
+      if(legacy)menu_free(legacy);
+    }
 
     {
       u16 second=menu_load(0,0,2),first=w->hmenu;

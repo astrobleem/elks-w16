@@ -17,7 +17,7 @@ HELPERS={'mapping':('set_pair','points'),
          'clipboard':('clip_name_fold','clip_name_eq'),
          'dlgtmpl':('dlg_alloc','dlg_header','dlg_next'),
          'user':('message_box','run_dialog','dialog_message','dialog_slots_available',
-                 'ctl_create','wep_dialog_frame','resource_dialog','dialog_bytes')}
+                 'ctl_create','wep_dialog_frame','resource_dialog','dialog_bytes','private_dialog_class')}
 
 ASSET_HELPERS={
  'bitmap':('read_bitmap','put_rle4_pixel','bitmap_bits','bitmap_flood','flood_bit',
@@ -51,7 +51,7 @@ def rename(path,mode=2):
         docs=set(re.findall(r'^OVL_(?:ENTRY|TYPED)\([A-Za-z_0-9]+, (w16_doc_[A-Za-z_0-9]+)(?:, [0-9]+)?\)$',defs,re.M))
         if not docs:raise ValueError('document entry definitions missing')
     doc_helpers={'kernel':('profile_int','profile_string','private_ini','write_settings'),
-                 'ansistr':('case30','case_string30','alpha30','codepage_string'),
+                 'ansistr':('case30','case_string30','case_buffer30','alpha30','codepage_string'),
                  'files':('new_handle','access_mode','transfer')}
     doc_whole={'editmulti','profile','drag','windowenum','textlayout'}
     selected=[];piece={}

@@ -60,6 +60,8 @@ Preserve the boot-file header, disk and console settings. Set `mem=608` and `xms
 
 These are examples of applications exercised during development, not a promise that every operation or display configuration works. Use your own Windows application files.
 
+Registered private modeless resource dialogs with an owning-module window procedure, 30-byte dialog window-extra storage and no separate dialog procedure are supported in the normal compact real-mode build (`W16_NATIVE_OVL=4`, `W16_RM_CLIP=0`). Other private dialog-class combinations and profiles retain the unsupported-class refusal. Standard dialogs are unchanged.
+
 | Applications | Exercised functionality |
 | :--- | :--- |
 | Windows 3.0 Clock, Reversi, WINVER | Drawing, menus, gameplay and dialogs |

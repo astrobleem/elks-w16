@@ -2,7 +2,9 @@
 import pathlib,subprocess,tempfile,os,re
 root=pathlib.Path(__file__).resolve().parents[1]
 u=(root/'src/user.c').read_text();h=(root/'src/wapi.h').read_text()
-a=u.index('        if (it->style & WS_TABSTOP) {',u.index('static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless)\n{'))
+# The last declaration is the actual definition; optional profile arguments
+# may change its spelling without changing the focus-selection oracle.
+a=u.index('        if (it->style & WS_TABSTOP) {',u.rindex('static u16 run_dialog('))
 b=u.index('\n    }\n    if(k!=tmpl->nitems)',a)
 branch=u[a:b]
 finish=re.search(r'^    if \(!pixels && htab\) hfocus = htab;$',u,re.M)[0]

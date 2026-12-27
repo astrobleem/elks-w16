@@ -62,6 +62,7 @@ test: test-input host samples
 	python3 tests/regionpolytest.py
 	python3 tests/menucapacitytest.py
 	python3 tests/dialogcapacitytest.py
+	python3 tests/privdlgclasstest.py
 	python3 tests/menustringtest.py
 	python3 tests/stringresourcetest.py
 	python3 tests/manysegtest.py
