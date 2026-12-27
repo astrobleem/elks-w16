@@ -17,7 +17,16 @@ def replace_function(s,marker,replacement):
     return s[:start]+replacement+s[end:]
 code=replace_function(code,'static int palette_object(', 'int palette_object(u16,i16,u16,u16);')
 code=replace_function(code,'static int palette_entry(', 'int palette_entry(u16,u16,u8*);')
-code+='\nstatic void fcopy_in(void*p,u16 s,u16 o,u16 n){u16 i;for(i=0;i<n;i++)((u8*)p)[i]=rd8(s,o+i); }\n'
+# Palette input uses the same synthetic segment as the output buffer.
+# Extend the bitmap fixture's bulk read without replacing its allocation bounds.
+code=replace_function(code,'static void fcopy_in(',r'''
+static void fcopy_in(void*p,u16 seg,u16 off,u16 n){
+ if(seg==99){assert((u32)off+n<=65536);memcpy(p,output+off,n);}
+ else{
+  assert(seg>=1&&seg<=32&&segused[seg-1]&&(u32)off+n<=16384);
+  memcpy(p,rams[seg-1]+off,n);bulk_reads++;bulk_bytes+=n;
+ }
+}''')
 code+='\n'+(root/'src/palette.c').read_text().replace('#include "w16.h"','')
 code+=r'''
 #define HSTOCK 0x0300
