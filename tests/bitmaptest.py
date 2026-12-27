@@ -16,7 +16,7 @@ static GR_PALETTE native_palette;
 #define W16_SCRATCH 2049
 static union {u16 align;u8 bytes[W16_SCRATCH];}scratch;
 #define w16_scratch (scratch.bytes)
-static int requests;
+static int requests,fill_requests;
 static void GrGetSystemPalette(GR_PALETTE*p){requests++;*p=native_palette;}
 typedef u16 GR_BITMAP, GR_PIXELVAL;
 #define MWPF_PALETTE 4
@@ -109,7 +109,7 @@ static int screen_cols=100,screen_rows=100;
 static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=screen_cols;i->rows=screen_rows;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
 static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
 static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):src):foreground;}}
-static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
+static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;fill_requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
 /* Model the existing server's COPY bitmap words, including opaque zero bits. */
 static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
  int xx,yy,fg=foreground,bytes=2*((w+15)/16)*h;
@@ -656,6 +656,87 @@ static void dib_create_device_test(void){
  bitmap_shutdown();seg_free(info);seg_free(bits);clean();
  puts("CreateDIBitmap and SetDIBitsToDevice palette, orientation, scan bands, device/memory and rollback passed");
 }
+
+/* Exercise the actual SetDIBitsToDevice entry, not a separate raster algorithm.
+ * Four synthetic 160x80 DIBs stress low, alternating and high run counts. */
+static int dib_fixture_pixel(int kind,int x,int y)
+{
+ switch(kind){
+ case 0:return x<80?1:2;
+ case 1:return (y/10)&7;
+ case 2:return 1+((x+y)&1);
+ default:return ((unsigned)x*73u+(unsigned)y*131u+((unsigned)x*y*17u)^(x*9u+y*3u))&15;
+ }
+}
+static void dib_batch_fixture_test(void)
+{
+ u16 info,bits;int kind,x,y,i,live,oldsw=surface_width,oldw=win.cw,oldh=win.ch;
+ int clipped;u32 oldfg=foreground,oldbg=background;int oldmode=mode,olduse=usebackground,oldflags=pixel_flags,oldindexed=indexed;
+ GR_PALETTE saved=native_palette;static const char *names[]={"flat","bands","checker","noisy"};
+ bitmap_shutdown();clean();surface_width=200;win.cw=180;win.ch=100;
+ native_palette.count=16;
+ for(i=0;i<16;i++){native_palette.palette[i].r=i*17;native_palette.palette[i].g=i*7;native_palette.palette[i].b=i*3;}
+ assert(!seg_alloc(1024,&info)&&!seg_alloc(1024,&bits));live=seglive;
+ fzero(info,0,104);dib_wlong(info,0,40);dib_wlong(info,4,160);dib_wlong(info,8,80);wr16(info,12,1);wr16(info,14,4);
+ for(i=0;i<16;i++){wr8(info,40+i*4,native_palette.palette[i].b);wr8(info,41+i*4,native_palette.palette[i].g);wr8(info,42+i*4,native_palette.palette[i].r);}
+ for(kind=0;kind!=4;kind++){
+  for(y=0;y<80;y++)for(x=0;x<160;x+=2)
+   wr8(bits,(79-y)*80+x/2,(dib_fixture_pixel(kind,x,y)<<4)|dib_fixture_pixel(kind,x+1,y));
+  for(clipped=0;clipped!=2;clipped++){
+   int dx=clipped?-5:12,dy=clipped?-3:10;
+   for(i=0;i<200*100;i++)surface[i]=0xdeadbeefUL;
+   memset(args,0,sizeof args);args[13]=9;args[12]=dx;args[11]=dy;args[10]=160;args[9]=80;args[5]=80;args[4]=bits;args[2]=info;
+   foreground=7;mode=3;usebackground=1;background=0x55;pixel_flags=1;indexed=0;
+   requests=bitmap_requests=fill_requests=max_payload=0;
+   assert(g_SetDIBitsToDevice(0,0)==(clipped?77:80));
+   assert(seglive==live&&foreground==7&&mode==3&&usebackground==1&&background==0x55&&pixel_flags==1);
+   for(y=0;y<100;y++)for(x=0;x<180;x++){
+    u32 expect=0xdeadbeefUL;
+    if(x>=dx&&x<dx+160&&y>=dy&&y<dy+80){
+     int v=dib_fixture_pixel(kind,x-dx,y-dy);
+     expect=(u32)(native_palette.palette[v].r|((u32)native_palette.palette[v].g<<8)|((u32)native_palette.palette[v].b<<16));
+    }
+    assert(surface[y*200+x]==expect);
+   }
+   printf("DIB fixture %s %s: draw=%d (bitmap=%d fill=%d) requests=%d payload=%d exact pixels\n",names[kind],clipped?"clipped":"full",bitmap_requests+fill_requests,bitmap_requests,fill_requests,requests,max_payload);
+  }
+ }
+ seg_free(info);seg_free(bits);clean();surface_width=oldsw;win.cw=oldw;win.ch=oldh;
+ foreground=oldfg;background=oldbg;mode=oldmode;usebackground=olduse;pixel_flags=oldflags;indexed=oldindexed;native_palette=saved;
+}
+
+static void stretch_identity_display_fixtures(void)
+{
+ u16 b,d;struct bitmap*s;int k,x,y,clip,live,i;
+ int oldsw=surface_width,oldw=win.cw,oldh=win.ch,oldstretch=dest.stretchmode;
+ u32 oldfg=foreground,oldbg=background;int oldmode=mode,olduse=usebackground,oldflags=pixel_flags,oldindexed=indexed;
+ static const char*names[]={"flat","bands","checker","noisy"};
+ bitmap_shutdown();clean();surface_width=200;win.cw=180;win.ch=100;
+ b=bitmap_create(163,83,1,4,0,0);assert(b);s=&BITMAP(bi(b));d=dcnew();assert(bitmap_select(d,b));
+ for(i=0;i<16;i++){s->palette[i].r=i*17;s->palette[i].g=i*7;s->palette[i].b=i*3;}
+ gdi_map_init(&dest);dest.stretchmode=3;
+ for(k=0;k<4;k++){
+  for(y=0;y<83;y++)for(x=0;x<163;x++)bitmap_put(s,x,y,dib_fixture_pixel(k,x,y));
+  for(clip=0;clip<2;clip++){
+   int dx=clip?-5:12,dy=clip?-3:10,sx=clip?1:0,sy=clip?2:0;
+   for(i=0;i<200*100;i++)surface[i]=0xdeadbeef;
+   live=seglive;foreground=7;mode=3;usebackground=1;background=0x55;pixel_flags=1;indexed=0;
+   requests=bitmap_requests=fill_requests=max_payload=0;
+   assert(stretch(d,dx,dy,160,80,sx,sy,160,80,0x00cc0020UL));
+   assert(seglive==live&&foreground==7&&mode==3&&usebackground==1&&background==0x55&&pixel_flags==1);
+   for(y=0;y<100;y++)for(x=0;x<180;x++){
+    u32 e=0xdeadbeef;
+    if(x>=dx&&x<dx+160&&y>=dy&&y<dy+80)
+     e=bitmap_rgb(s,dib_fixture_pixel(k,x-dx+sx,y-dy+sy));
+    assert(surface[y*200+x]==e);
+   }
+   printf("IDENTITY %s %s draw=%d requests=%d payload=%d exact pixels\n",names[k],clip?"clipped":"full",bitmap_requests+fill_requests,requests,max_payload);
+  }
+ }
+ bitmap_shutdown();clean();surface_width=oldsw;win.cw=oldw;win.ch=oldh;dest.stretchmode=oldstretch;
+ foreground=oldfg;background=oldbg;mode=oldmode;usebackground=olduse;pixel_flags=oldflags;indexed=oldindexed;
+}
+
 static void ddb_bits_test(void){
  u16 h;unsigned i;u32 n;
  native_palette.count=16;
@@ -1241,7 +1322,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();dib_batch_fixture_test();stretch_identity_display_fixtures();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
@@ -1255,7 +1336,7 @@ int main(int argc,char**argv){
  small_ddb_bits_test();
  ddb_bits_test();
  origin_tests();
- dib_band_test();dib_create_device_test();
+ dib_band_test();dib_create_device_test();dib_batch_fixture_test();stretch_identity_display_fixtures();
  stretch_tests();
  memory_identity_stretch_test();
  int widths[]={1,7,8,9,15,16,17,31,32,33,71},k,x,y,n;

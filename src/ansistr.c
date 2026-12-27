@@ -214,7 +214,7 @@ u32 u_wsprintf(u16 ss, u16 ap)
             } while (v);
             if (prec >= 0) {
                 int digits, zeros, pad;
-                if (prec == 0 && *p == '0') ++p;
+                /* Win3.0 numeric precision zero means one digit, even for zero. */
                 digits = strlen(p);
                 zeros = prec > digits ? prec - digits : 0;
                 pad = width - digits - zeros - neg;

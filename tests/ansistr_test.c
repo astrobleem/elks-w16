@@ -69,6 +69,27 @@ int main(void){
  wr16(0x2000,0,112);wr16(0x2000,2,0x2000);wr16(0x2000,4,32);wr16(0x2000,6,0x2000);
  wr16(0x2000,8,50);wr16(0x2000,10,48);wr16(0x2000,12,0x2000);
  assert(u_wsprintf(0x2000,0)==4&&!strcmp((char*)mem+112,"50 A"));
+ /* Win3.0 Programmer's Reference p.4-466: numeric precision of zero
+  * (including a bare dot) still prints one digit. A bounded string
+  * precision is independent and must keep its original behavior. */
+ {static const struct {const char *fmt,*want;u32 v;} vectors[]={
+   {"%.0d","0",0},{"%.d","0",0},{"%.0i","0",0},{"%.0u","0",0},
+   {"%.0x","0",0},{"%.0X","0",0},{"%.0ld","0",0},{"%.0lu","0",0},
+   {"%.lx","0",0},{"%.0lX","0",0},{"%4.0d","   0",0},
+   {"%-4.0d","0   ",0},{"%4.d","   0",0},
+   {"%d","0",0},{"%.1d","0",0},{"%.3d","000",0},
+   {"%.0d","7",7},{"%.0d","-7",(u32)-7},{"%4.0d","  12",12},
+   {"%.2d","-07",(u32)-7}};
+  unsigned i,j,n;for(i=0;i<sizeof(vectors)/sizeof(vectors[0]);i++){
+   strcpy((char*)mem+32,vectors[i].fmt);memset(mem+104,0xa5,40);
+   wr16(0x2000,0,112);wr16(0x2000,2,0x2000);
+   wr16(0x2000,4,32);wr16(0x2000,6,0x2000);wr32(0x2000,8,vectors[i].v);
+   n=strlen(vectors[i].want);
+   assert(u_wsprintf(0x2000,0)==n&&!memcmp(mem+112,vectors[i].want,n+1));
+   for(j=104;j<112;j++)assert(mem[j]==0xa5);
+   for(j=113+n;j<144;j++)assert(mem[j]==0xa5);
+  }
+ }
  /* Count zero is a complete 64K traversal, including embedded NUL bytes. */
  memset(mem,'b',sizeof(mem));wr16(0x2000,0,0);wr16(0x2000,2,0);wr16(0x2000,4,0x2000);
  assert(!u_AnsiUpperBuff(0x2000,0));assert(mem[6]=='B'&&mem[65535]=='B'&&mem[0]==0);

@@ -847,6 +847,66 @@ static void restore_bitmap_fg(struct dc *d,const GR_GC_INFO *old)
  else GrSetGCForeground(d->gc,old->foreground);
 }
 
+/* A short run pattern repeated vertically can become a small set of
+ * opaque rectangles instead of scanning a separate mask for each color.
+ * Bound the decision and only emit after the complete block qualifies. */
+static int copy_simple_rects(struct dc*d,struct bitmap*s,int dx,int dy,
+                             int w,int h,const u8*pixels)
+{
+ int row,col,end,next,count=0,pass;
+ for(pass=0;pass<2;pass++){
+  for(row=0;row<h;row=next){
+   for(next=row+1;next<h&&!memcmp(pixels+row*w,pixels+next*w,w);next++);
+   for(col=0;col<w;col=end){
+    int index=pixels[row*w+col];
+    for(end=col+1;end<w&&pixels[row*w+end]==index;end++);
+    if(!pass){if(++count>8)return 0;}
+    else{
+     GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,index)));
+     GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,next-row);
+    }
+   }
+  }
+ }
+ return 1;
+}
+
+/* Opaque 4bpp device COPY, shared by BitBlt and SetDIBitsToDevice.
+ * Each index mask is transparent outside its exact pixels: the display GC
+ * still applies its clip/visibility, and no image-sized allocation is added.
+ * Packets retain the existing 480-byte payload cap and shared scratch. */
+static void display_copy4(struct dc*d,struct bitmap*s,int dx,int dy,
+                          int sx,int sy,int w,int h,int oldbg,int simple)
+{
+  GR_BITMAP *mask=(GR_BITMAP*)w16_scratch;
+  int offset,iw,wpr,batch,rows,base,k,row,col;
+  u8 *pixels=(u8*)w16_scratch+480;
+  GrSetGCUseBackground(d->gc,0);
+  /* Split wider copies into the same bounded packets as compact windows.
+   * Masks are independent, opaque and nonoverlapping across strips. */
+  for(offset=0;offset<w;offset+=iw){
+   iw=(int)w-offset;if(iw>112)iw=112;
+   wpr=(iw+15)>>4;batch=480/(2*wpr);
+   if(batch>(W16_SCRATCH-480)/iw)batch=(W16_SCRATCH-480)/iw;
+   for(base=0;base<h;base+=rows){
+    u16 present=0;
+    rows=h-base;if(rows>batch)rows=batch;
+    for(row=0;row<rows;row++)
+     present|=copy_color_row(s,sx+offset,sy+base+row,pixels+row*iw,iw);
+    if(simple&&copy_simple_rects(d,s,dx+offset,dy+base,iw,rows,pixels))continue;
+    for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
+     memset(mask,0,2*wpr*rows);
+     for(row=0;row<rows;row++)for(col=0;col<iw;col++)
+      if(pixels[row*iw+col]==k)mask[row*wpr+(col>>4)]|=(GR_BITMAP)(0x8000u>>(col&15));
+     GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,k)));
+     GrBitmap(d->wid,d->gc,dx+offset,dy+base,iw,rows,mask);
+    }
+   }
+  }
+  GrSetGCUseBackground(d->gc,oldbg);
+
+}
+
 u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
@@ -902,35 +962,9 @@ u32 g_BitBlt(u16 ss,u16 ap)
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
- /* Partition opaque COPY into exact, nonoverlapping palette masks.
-  * Each mask stays under the 512-byte Nano-X packet limit. */
- if(rop==0x00cc0020UL&&s->bpp==4){
-  GR_BITMAP *mask=(GR_BITMAP*)w16_scratch;
-  int offset,iw,wpr,batch,rows,base,k;
-  u8 *pixels=(u8*)w16_scratch+480;
-  GrSetGCUseBackground(d->gc,0);
-  /* Split wider copies into the same bounded packets as compact windows.
-   * Masks are independent, opaque and nonoverlapping across strips. */
-  for(offset=0;offset<w;offset+=iw){
-   iw=(int)w-offset;if(iw>112)iw=112;
-   wpr=(iw+15)>>4;batch=480/(2*wpr);
-   if(batch>(W16_SCRATCH-480)/iw)batch=(W16_SCRATCH-480)/iw;
-   for(base=0;base<h;base+=rows){
-    u16 present=0;
-    rows=h-base;if(rows>batch)rows=batch;
-    for(row=0;row<rows;row++)
-     present|=copy_color_row(s,sx+offset,sy+base+row,pixels+row*iw,iw);
-    for(k=0;k<16;k++)if(present&(u16)(1u<<k)){
-     memset(mask,0,2*wpr*rows);
-     for(row=0;row<rows;row++)for(col=0;col<iw;col++)
-      if(pixels[row*iw+col]==k)mask[row*wpr+(col>>4)]|=(GR_BITMAP)(0x8000u>>(col&15));
-     GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,k)));
-     GrBitmap(d->wid,d->gc,dx+offset,dy+base,iw,rows,mask);
-    }
-   }
-  }
-  GrSetGCUseBackground(d->gc,old.usebackground);
- }else
+ if(rop==0x00cc0020UL&&s->bpp==4)
+  display_copy4(d,s,dx,dy,sx,sy,w,h,old.usebackground,0);
+ else
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
   for(end=col+1;end<w&&bitmap_index(s,sx+end,sy+row)==bit;end++);
@@ -1274,6 +1308,11 @@ u32 g_StretchBlt(u16 ss,u16 ap)
 #endif
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ if(!pair&&rop==0x00cc0020UL&&s->bpp==4&&dw==sw&&dh==sh){
+  display_copy4(d,s,(int)left,(int)top,(int)(sx+left-dx),(int)(sy+top-dy),
+                (int)(right-left),(int)(bottom-top),old.usebackground,1);
+  goto restore;
+ }
  if(pair&&rop==0x00cc0020UL&&
 #if W16_RM_RESOURCE_BITMAPS
     (s->bpp==1||!bitmap_asset(s))&&
@@ -1432,7 +1471,7 @@ u32 g_CreateDIBitmap(u16 ss,u16 ap)
 u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
 {
  u16 hdc=AW(26),width,height,count=AW(10),start=AW(12);
- struct dc*d=dc_get(hdc);int dm=di(hdc),i,db=-1,row,col,end,x,y,dw,dh;
+ struct dc*d=dc_get(hdc);int dm=di(hdc),i,db=-1,row,col,x,y,dw,dh;
  long dx=(i16)AW(24),dy=(i16)AW(22),sx=(i16)AW(16),sy,ww=AW(20),hh=AW(18),top,bottom,q;
  GR_SCREEN_INFO screen;GR_GC_INFO old;struct bitmap*s;
  if((!d&&dm<0)||!ww||!hh||AW(0)>1||!dib_dimensions(AW(4),AW(2),&width,&height)||start>=height||!count)return 0;
@@ -1459,12 +1498,7 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
    bitmap_put(&BITMAP(db),dx+col,dy+row,map[bitmap_index(s,sx+col,sy+row)]);
  }else{
   GrGetGCInfo(d->gc,&old);GrSetGCMode(d->gc,GR_MODE_COPY);
-  for(row=0;row<hh;row++)for(col=0;col<ww;col=end){
-   u8 index=bitmap_index(s,sx+col,sy+row);
-   for(end=col+1;end<ww&&bitmap_index(s,sx+end,sy+row)==index;end++);
-   GrSetGCForeground(d->gc,rgb_to_gr(bitmap_rgb(s,index)));
-   GrFillRect(d->wid,d->gc,dx+col,dy+row,end-col,1);
-  }
+  display_copy4(d,s,dx,dy,sx,sy,ww,hh,old.usebackground,1);
   restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);
  }
  release_bitmap(i);return hh;
