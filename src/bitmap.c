@@ -810,11 +810,39 @@ static u16 copy_color_row(struct bitmap*s,u16 x,u16 y,u8 *dst,int w)
  u32 at=(u32)y*s->stride+(x>>1);
  u16 present=0;
  int low=x&1;
- while(w){
-  u8 c=bitmap_byte(s,at++),index;
-  if(!low){index=c>>4;*dst++=index;present|=(u16)(1u<<index);w--;}
-  if(w){index=c&15;*dst++=index;present|=(u16)(1u<<index);w--;}
-  low=0;
+ if(!w)return 0;
+#if W16_RM_RESOURCE_BITMAPS
+ /* A resource view may remap or expand its packed source; keep its accessor. */
+ if(bitmap_asset(s)){
+  while(w){
+   u8 c=bitmap_byte(s,at++),index;
+   if(!low){index=c>>4;*dst++=index;present|=(u16)(1u<<index);w--;}
+   if(w){index=c&15;*dst++=index;present|=(u16)(1u<<index);w--;}
+   low=0;
+  }
+  return present;
+ }
+#endif
+ /* The owned row slice is at most 112 pixels. Read only its packed bytes,
+  * splitting at the far-bank boundary, then expand backwards in place. */
+ {
+  u16 bank=at/BITMAP_BANK_BYTES,off=at%BITMAP_BANK_BYTES,n=(w+low+1)>>1;
+  u16 part=(u16)BITMAP_BANK_BYTES-off;
+  u8 *packed=dst+n,c,index;
+  if(part>n)part=n;
+  fcopy_in(dst,s->bank[bank],off,part);
+  if(part<n)fcopy_in(dst+part,s->bank[bank+1],0,n-part);
+  dst+=w;
+  /* Peel a high-nibble-only tail, then expand whole bytes backwards.
+   * A remaining one-pixel start is necessarily the low nibble. */
+  if((w+low)&1){
+   index=*--packed>>4;*--dst=index;present|=(u16)(1u<<index);w--;
+  }
+  while(w>=2){
+   c=*--packed;index=c&15;*--dst=index;present|=(u16)(1u<<index);
+   index=c>>4;*--dst=index;present|=(u16)(1u<<index);w-=2;
+  }
+  if(w){index=*--packed&15;*--dst=index;present|=(u16)(1u<<index);}
  }
  return present;
 }

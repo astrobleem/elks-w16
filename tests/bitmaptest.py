@@ -45,6 +45,11 @@ static void fcopy_out(u16 seg,u16 off,const void*p,u16 n){
  if(seg==99){assert((u32)off+n<=65536);memcpy(output+off,p,n);outputwrites++;}
  else{assert(seg>=1&&seg<=32&&segused[seg-1]&&(u32)off+n<=16384);memcpy(rams[seg-1]+off,p,n);}
 }
+static unsigned bulk_reads,bulk_bytes;
+static void fcopy_in(void*p,u16 seg,u16 off,u16 n){
+ assert(seg>=1&&seg<=32&&segused[seg-1]&&(u32)off+n<=16384);
+ memcpy(p,rams[seg-1]+off,n);bulk_reads++;bulk_bytes+=n;
+}
 static int failafter=-1,maxallocbytes=16384;
 static int seglive,pixlive,gclive,segfail,pixfail,gcfail,readfail,readcount;
 static int surface_width=100;static u32 surface[640*480],pixdata[640*480],foreground=77;static int mode=3;
@@ -705,6 +710,32 @@ static void dib_batch_fixture_test(void)
  foreground=oldfg;background=oldbg;mode=oldmode;usebackground=olduse;pixel_flags=oldflags;indexed=oldindexed;native_palette=saved;
 }
 
+/* A real owned row crosses the 16KiB bank near its final packed nibble.
+ * Check every legal clipped width, odd/even source and no adjacent writes. */
+static void copy_packed_rows_test(void)
+{
+ struct bitmap *b;u16 h;int y,x,w,j;u8 out[114];u16 seen,want;
+ bitmap_shutdown();clean();h=bitmap_create(257,130,1,4,0,0);assert(h);
+ b=&BITMAP(bi(h));
+ for(y=0;y<130;y++)for(x=0;x<257;x++)
+  bitmap_put(b,x,y,(x*13+y*7+(x^y))&15);
+ /* stride130: row126 starts at16380 and crosses the far-bank boundary. */
+ assert(b->stride==130);
+ for(y=125;y<128;y++)for(x=0;x<16;x++)for(w=1;w<=112;w++){
+  unsigned at=(unsigned)y*b->stride+(x>>1),bytes=(w+(x&1)+1)>>1;
+  unsigned expcalls=(at%16384+bytes>16384)?2:1;
+  memset(out,0xa5,sizeof out);bulk_reads=bulk_bytes=0;
+  seen=copy_color_row(b,x,y,out+1,w);want=0;
+  for(j=0;j<w;j++){
+   unsigned v=((x+j)*13+y*7+((x+j)^y))&15;
+   assert(out[1+j]==v);want|=(u16)(1u<<v);
+  }
+  assert(out[0]==0xa5&&out[w+1]==0xa5&&seen==want);
+  assert(bulk_reads==expcalls&&bulk_bytes==bytes);
+ }
+ bitmap_shutdown();clean();
+ puts("Owned packed display rows: 5376 exact clipped odd/even/bank-crossing slices; bounded bulk bytes");
+}
 static void stretch_identity_display_fixtures(void)
 {
  u16 b,d;struct bitmap*s;int k,x,y,clip,live,i;
@@ -1322,7 +1353,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();dib_batch_fixture_test();stretch_identity_display_fixtures();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
@@ -1336,7 +1367,7 @@ int main(int argc,char**argv){
  small_ddb_bits_test();
  ddb_bits_test();
  origin_tests();
- dib_band_test();dib_create_device_test();dib_batch_fixture_test();stretch_identity_display_fixtures();
+ dib_band_test();dib_create_device_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();
  stretch_tests();
  memory_identity_stretch_test();
  int widths[]={1,7,8,9,15,16,17,31,32,33,71},k,x,y,n;
