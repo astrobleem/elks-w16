@@ -146,6 +146,9 @@ static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
  return 0;
 }
 #define BUILTIN_KEYBOARD 0xfff0u /* not a real-mode DGROUP */
+#if W16_SELFLOAD
+#define BUILTIN_CORE 0xfff1u     /* KERNEL, USER, GDI follow in MOD_ order */
+#endif
 static int is_keyboard_module(u16 seg,u16 off)
 {
     const char *p="KEYBOARD";
@@ -186,7 +189,19 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
  if(ap>0xfffcu || !w16_mod || !w16_mod->loaded)return 0;
  m=module_from_name(AW(2),AW(0),1);
  if(m)return m->dgroup;
- return is_keyboard_module(AW(2),AW(0))?BUILTIN_KEYBOARD:0;
+ if(is_keyboard_module(AW(2),AW(0)))return BUILTIN_KEYBOARD;
+#if W16_SELFLOAD
+ {
+  static const char core[4][8]={"KERNEL","USER","GDI","DISPLAY"}; /* first three: MOD_ number */
+  char name[9];
+  u16 i,off=AW(0),seg=AW(2);
+  if(seg||off){
+   for(i=0;i<sizeof(name);i++)if(!(name[i]=(char)rd8(seg,off+i)))break;
+   if(i<sizeof(name))for(i=0;i<4;i++)if(!strcasecmp(name,core[i]))return BUILTIN_CORE+i;
+  }
+ }
+#endif
+ return 0;
 }
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
@@ -207,10 +222,13 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
 {
  struct ne_module *m;
  u16 off,seg,s,o,i,h;
- int builtin,idx;
+ int builtin,idx,mod=MOD_KEYBOARD;
  char name[64];
  if(ap>0xfffau)return 0;
  h=AW(4);builtin=h==BUILTIN_KEYBOARD;
+#if W16_SELFLOAD
+ if(h>=BUILTIN_CORE&&h<BUILTIN_CORE+3){builtin=1;mod=h-BUILTIN_CORE;}
+#endif
  m=builtin?w16_mod:task_instance_module(h);
  if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
  off=AW(0);seg=AW(2);
@@ -222,7 +240,7 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
   if(!i||i==sizeof(name))return 0;
  }
  if(builtin){
-  idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
+  idx=seg?api_find_name(mod,name):api_find_ord(mod,off);
   return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
 #if W16_STABLE_ENTRIES
@@ -301,6 +319,10 @@ u32 k_GetWinFlags(u16 ss, u16 ap)
  * Other private selectors require behavior we do not provide. */
 u32 k_GetCurPID(u16 ss,u16 ap)
 {
+#if W16_SELFLOAD
+    /* Selector 0: DX carries the expanded-memory flags; none are present. */
+    if(!rd16(ss,ap+2))return 0;
+#endif
     wlog("w16: unsupported GetCurPID selector %u\n", rd16(ss,ap+2));
     w16_exit16(W16_EIMPORT);
     return W16_EIMPORT;
@@ -317,7 +339,14 @@ u32 k_GetModuleUsage(u16 ss, u16 ap)
 u32 k_LockSegment(u16 ss, u16 ap)
 {
     u16 s = AW(0);
+#if W16_SELFLOAD
+    /* Real-mode KERNEL leaves the segment address in DX, and callers test it. */
+    if (s == 0xFFFF)
+        s = rd16(ss, (u16)(ap - 12 + 4));
+    return ((u32)s << 16) | s;
+#else
     return s == 0xFFFF ? rd16(ss, (u16)(ap - 12 + 4)) : s;
+#endif
 }
 
 u32 k_UnlockSegment(u16 ss, u16 ap)
@@ -753,7 +782,7 @@ void W16_CDECL w16_int21_dispatch(void)
     int i;
 
     if (opt_trace)
-        wlog("w16: INT 21h AH=%02x AL=%02x\n", ah, al);
+        wlog("w16: INT 21h AH=%02x AL=%02x BX=%04x from %04x:%04x\n", ah, al, rd16(ss, f + R_BX), rd16(ss, f + R_FL - 2), rd16(ss, f + R_FL - 4));
     switch (ah) {
     case 0x00:                  /* terminate */
         w16_exit_code = 0;
@@ -877,6 +906,16 @@ void W16_CDECL w16_int21_dispatch(void)
         wr16(ss,f+R_AX,error?error:done);if(error)fl|=1;
         break;
     }
+#if W16_SELFLOAD
+    case 0x1A:                  /* set disk transfer address, used by find first/next */
+        files_set_dta(rd16(ss,f+R_DS),rd16(ss,f+R_DX));
+        break;
+    case 0x4E: case 0x4F: {     /* find first / next */
+        u16 error=files_find(ah==0x4E,rd16(ss,f+R_DS),rd16(ss,f+R_DX),rd16(ss,f+R_CX));
+        wr16(ss,f+R_AX,error);if(error)fl|=1;
+        break;
+    }
+#endif
     default:
     unsupported:
         wlog("w16: unsupported INT 21h function AH=%02x AL=%02x at %04x:%04x; returning error 1\n", ah, al,

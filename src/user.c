@@ -196,6 +196,16 @@ u32 u_IsWindowVisible(u16 ss,u16 ap)
     }
     return 0;
 }
+#if W16_SELFLOAD
+/* Paint a window only while every ancestor is shown. */
+static int on_screen(struct wnd *w)
+{
+    int n=0;
+    for(;w && w->visible && n<MAXWIN;n++,w=win_get(w->parent))
+        if(!w->parent) return 1;
+    return 0;
+}
+#endif
 
 /* Ownership of a top-level popup is not a child relationship. */
 static int window_child_of(struct wnd *w,u16 parent)
@@ -1511,7 +1521,9 @@ u32 u_CreateWindow(u16 ss, u16 ap)
         pw = win_get(parent);
         /* Ordinary registered children stay plain/bordered; MDI groups may have frames. */
         if (!pw || pw->active || (style & WS_POPUP) ||
+#if !W16_SELFLOAD               /* Word manages its own framed document windows */
             (pw->cls!=CLASS_MDICLIENT && (style & (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU)) != (style & WS_BORDER)) ||
+#endif
             wd < 0 || h < 0 || wd > 32760 || h > 32760) {
             wlog("w16: CreateWindow: unsupported child geometry, decoration or parent\n");
             return 0;
@@ -1539,6 +1551,11 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     w->procoff = c->procoff; w->procseg = c->procseg;
     if (!pw) {
         if (x == (int)(i16)0x8000) { x = scr_w >= 640 ? 0 : 16; y = 12; }
+#if W16_SELFLOAD
+        /* Word takes no typing in a page area as short as a 200-line screen leaves
+         * below its ribbon and ruler, so give it the whole screen there. */
+        if (wd == (int)(i16)0x8000 && scr_w == 640 && scr_h == 200) { y = 0; wd = scr_w; h = scr_h; }
+#endif
         if (wd == (int)(i16)0x8000) {
             /* VGA card layouts need the available width, not a 32px inset. */
             wd = scr_w >= 640 ? scr_w - (x > 0 ? x : 0) : scr_w - 32;
@@ -1566,6 +1583,11 @@ u32 u_CreateWindow(u16 ss, u16 ap)
     if (tseg)
         fstrncpy_in(w->title, tseg, toff, 100);
     bg = rgb_to_gr(brush_color(c->hbrush, &isnull));
+#if W16_SELFLOAD
+    /* No class brush: the program paints it all, but may be busy when Nano-X
+     * uncovers the window. Show blank paper until then, not black. */
+    if (isnull) bg = GR_RGB(255, 255, 255);
+#endif
     if(style & WS_VSCROLL) w->cw-=SCROLLBAR_SIZE;
     if(style & WS_HSCROLL) w->ch-=SCROLLBAR_SIZE;
     if (w->cw < 0) w->cw = 0;
@@ -1605,7 +1627,13 @@ u32 u_CreateWindow(u16 ss, u16 ap)
         wr16(aseg, cs_off + 22, toff); wr16(aseg, cs_off + 24, tseg);
         wr16(aseg, cs_off + 26, coff); wr16(aseg, cs_off + 28, cseg);
         w16_app_sp = cs_off;
+#if W16_SELFLOAD
+        /* Classes may allocate their state here; 0 refuses the window. */
+        r = win_send(w, 0x0081 /* WM_NCCREATE */, 0, ((u32)aseg << 16) | cs_off) ?
+            win_send(w, WM_CREATE, 0, ((u32)aseg << 16) | cs_off) : 0xFFFFFFFFul;
+#else
         r = win_send(w, WM_CREATE, 0, ((u32)aseg << 16) | cs_off);
+#endif
         w16_app_sp = save;
     }
     if (r == 0xFFFFFFFFul) {
@@ -1616,6 +1644,17 @@ u32 u_CreateWindow(u16 ss, u16 ap)
         return 0;
     }
     if(pw)GrLowerWindow(w->frame); /* ordinary sibling insertion */
+#if W16_SELFLOAD
+    if(pw) {                            /* children learn their size at creation */
+        u16 hwnd=w->hwnd;
+        w->shown=1;
+        win_send(w,WM_SIZE,0,((u32)(u16)w->ch<<16)|(u16)w->cw);
+        if(win_get(hwnd)!=w)return 0;
+        win_send(w,WM_MOVE,0,((u32)(u16)(y+w->cy)<<16)|(u16)(x+w->cx));
+        if(win_get(hwnd)!=w)return 0;
+        if(w->style&WS_VISIBLE)style|=WS_VISIBLE; /* shown from its own handler */
+    }
+#endif
     if (style & WS_VISIBLE) {
         if (w->cw && w->ch) GrMapWindow(w->client);
         if (w->w && w->h) GrMapWindow(w->frame);
@@ -1662,7 +1701,11 @@ static u32 move_window(u16 hwnd,int x,int y,int wd,int h,int repaint)
     if(win_get(hwnd)!=w||w->frame!=native) return 1;
     if(repaint) {
         win_invalidate_all(w,1);
+#if W16_SELFLOAD
+        if(on_screen(w) && w->invalid) win_send(w,WM_PAINT,0,0);
+#else
         if(w->visible && w->invalid) win_send(w,WM_PAINT,0,0);
+#endif
     }
     return 1;
 }
@@ -2316,6 +2359,9 @@ u32 u_DefWindowProc(u16 ss, u16 ap)
     if (!w)
         return 0;
     switch (msg) {
+#if W16_SELFLOAD
+    case 0x0081: return 1;              /* WM_NCCREATE: go ahead */
+#endif
     case WM_SYSKEYDOWN:case WM_SYSKEYUP:case WM_SYSCHAR:
         return default_system_key(w,msg,wp,AL(0));
     case 0x000c: { /* WM_SETTEXT, including a null pointer for an empty title */
@@ -2422,7 +2468,11 @@ static int next_msg(struct qmsg *m, int block)
                     paint_control(&wins[i]);
             }
         for (i = 0; i < MAXWIN; i++)
+#if W16_SELFLOAD
+            if (wins[i].used && on_screen(&wins[i]) && wins[i].invalid) {
+#else
             if (wins[i].used && wins[i].visible && wins[i].invalid) {
+#endif
                 synthetic_msg(m,WM_PAINT,now_ms()-w16_t0,pointer_message_position());
                 m->hwnd=wins[i].hwnd;
                 return 1;
@@ -2576,6 +2626,33 @@ u32 u_PeekMessage(u16 ss, u16 ap)
     return 1;
 }
 
+#if W16_SELFLOAD
+/* Put back a message taken to learn that there is one. */
+static void put_back(const struct qmsg *m)
+{
+    if(qcount>=QSIZE)return;
+    qhead=(qhead+QSIZE-1)%QSIZE;qcount++;queue[qhead]=*m;
+}
+u32 u_WaitMessage(u16 ss,u16 ap)
+{
+    struct qmsg m;
+    (void)ss;(void)ap;
+    next_msg(&m,1);
+    if(m.msg==WM_QUIT){quit_pending=1;quit_code=m.wp;}
+    else put_back(&m);
+    return 1;
+}
+u32 u_GetInputState(u16 ss,u16 ap)
+{
+    int i;
+    (void)ss;(void)ap;
+    for(i=0;i<qcount;i++){
+        u16 m=queue[(qhead+i)%QSIZE].msg;
+        if((m>=0x0100&&m<=0x0108)||(m>=0x0201&&m<=0x0209))return 1;
+    }
+    return 0;
+}
+#endif
 u32 u_GetMessagePos(u16 ss,u16 ap)
 {
     (void)ss; (void)ap; return last_msg_pos;
@@ -2867,6 +2944,21 @@ u32 u_GetAsyncKeyState(u16 ss,u16 ap)
 u16 user_key_mods(void) { return key_mods; }
 
 /* TranslateMessage preserves ordinary/system character class and key context. */
+/* Windows returns posted messages before waiting input, so a character comes
+ * ahead of keys typed after it. Move the one just posted past queued input. */
+static void char_before_input(void)
+{
+    struct qmsg *p = &queue[(qhead + qcount - 1) % QSIZE], t = *p, next;
+    int i, found = 0;
+    p = &queue[qhead];
+    for (i = qcount; i; i--) {
+        if (found |= p->input) {
+            next = *p; *p = t; t = next;
+        }
+        if (++p == &queue[QSIZE]) p = queue;
+    }
+}
+
 u32 u_TranslateMessage(u16 ss, u16 ap)
 {
     u16 off=AW(0), seg=AW(2);
@@ -2876,7 +2968,9 @@ u32 u_TranslateMessage(u16 ss, u16 ap)
     read_msg(seg,off,&m);
     if (m.msg!=WM_KEYDOWN && m.msg!=WM_SYSKEYDOWN) return 0;
     ch=key_message_char(&m);
-    return ch && post(m.hwnd,m.msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR,ch,m.lp,m.x,m.y);
+    if (!ch || !post(m.hwnd,m.msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR,ch,m.lp,m.x,m.y)) return 0;
+    char_before_input();
+    return 1;
 }
 
 /* DispatchMessage(lpMsg) */
@@ -2890,7 +2984,11 @@ u32 u_DispatchMessage(u16 ss, u16 ap)
 u32 u_UpdateWindow(u16 ss, u16 ap)
 {
     struct wnd *w = win_get(AW(0));
+#if W16_SELFLOAD
+    if (w && on_screen(w) && w->invalid)
+#else
     if (w && w->visible && w->invalid)
+#endif
         win_send(w, WM_PAINT, 0, 0);
     return 0;
 }
@@ -2981,7 +3079,11 @@ u32 u_ValidateRect(u16 ss, u16 ap)
 /* Resource images share genuine lockable native global storage until task
  * shutdown. Cache only resource identity and handle; DrawIcon takes a fresh
  * snapshot so application edits through LockResource remain visible. */
+#if W16_SELFLOAD
+#define MAXICON 4
+#else
 #define MAXICON 8
+#endif
 static struct {u16 handle,resource;} icons[MAXICON];
 static u8 *load_icon(const char *,u16,u16 *,u16 *);
 static void icon_shutdown(void)
@@ -3145,6 +3247,12 @@ static u8 *load_icon(const char *name,u16 id,u16 *len,u16 *image_id)
     u16 glen, n, k, best = 0;
     int bestscore = -1;
     u8 *g = res_load(RT_GROUP_ICON, name, id, &glen), *img;
+#if W16_SELFLOAD
+    if (!g) {                           /* Windows 2.x: the icon itself carries the name */
+        if (image_id) *image_id = id;
+        return win2_image(res_load(RT_ICON, name, id, len), len);
+    }
+#endif
     if (!g)
         return 0;
     n = glen >= 6 ? (u16)(g[4] | (g[5] << 8)) : 0;

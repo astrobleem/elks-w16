@@ -36,7 +36,11 @@
 #define u_ChangeMenu w16_overlay_u_ChangeMenu
 #endif
 
+#if W16_SELFLOAD
+#define MAXMENU 32
+#else
 #define MAXMENU 2
+#endif
 #define SYSMENU MAXMENU       /* first window-owned system menu slot */
 #define MENU_SLOTS (SYSMENU + MAXWIN)
 struct menu {
@@ -88,9 +92,21 @@ static u16 menu_popup_handle(struct menu *mn,int k)
     return (u16)(HMENU_BASE+HMENU_STRIDE*mn->idx+2*mn->t.it[k].id);
 }
 
+#if W16_SELFLOAD
+/* A menu handed to another menu as a popup lives on inside that menu; its own
+ * handle keeps working through this record of where it went. */
+static struct { u8 mi, token; } merged[MAXMENU];
+#endif
+
 static struct menu *menu_of(u16 h, int *sub)
 {
     u16 k = (u16)(h - HMENU_BASE), mi = k / HMENU_STRIDE, r = k % HMENU_STRIDE;
+#if W16_SELFLOAD
+    if (h >= HMENU_BASE && mi < MAXMENU && !r && merged[mi].token) {
+        r = 2 * merged[mi].token;
+        mi = merged[mi].mi;
+    }
+#endif
     if (h < HMENU_BASE || mi >= MENU_SLOTS || (r & 1) || !USED(mi))
         return 0;
     *sub = r ? popup_index(menus[mi],r/2) : -1;
@@ -152,6 +168,10 @@ static int border_w(u32 style)
 static void measure(struct menu *mn, int x)
 {
     u16 k;
+#if W16_SELFLOAD
+    if (!mn->hwnd)              /* from CreateMenu: measured once it is attached */
+        return;
+#endif
     for (k = 0; k < mn->t.n; k++) {
         char lb[32];
         int m;
@@ -274,6 +294,47 @@ static struct menu *slot(int i,u16 count)
     menus[i]=mn;return mn;
 }
 
+static int free_slot(void)
+{
+    int i;
+#if W16_SELFLOAD
+    for (i = 0; i < MAXMENU && (USED(i) || merged[i].token); i++)
+#else
+    for (i = 0; i < MAXMENU && USED(i); i++)
+#endif
+        ;
+    if (i < MAXMENU)
+        return i;
+    wlog("w16: menu table full (%d menus)\n", MAXMENU);
+    return -1;
+}
+
+#if W16_SELFLOAD
+/* CreateMenu(): an empty menu; one row is reserved so its metrics exist. */
+u32 u_CreateMenu(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    int i=free_slot();
+    (void)ss;(void)ap;
+    if(i<0||!(mn=slot(i,1)))return 0;
+    mn->used=1;mn->hwnd=0;mn->t.n=0;mn->mdi_count=0;
+    return (u16)(HMENU_BASE+HMENU_STRIDE*i);
+}
+
+/* DestroyMenu(hMenu): a popup inside another menu goes when that menu does. */
+u32 u_DestroyMenu(u16 ss,u16 ap)
+{
+    int sub,i;
+    struct menu *mn=menu_of(AW(0),&sub);
+    if(!mn||mn->idx>=SYSMENU)return 0;
+    if(sub>=0)return 1;
+    menu_close_for(mn->hwnd);
+    for(i=0;i<MAXMENU;i++)if(merged[i].token&&merged[i].mi==mn->idx)merged[i].token=0;
+    i=mn->idx;menus[i]=0;free(mn);
+    return 1;
+}
+#endif
+
 /* attach a MENU resource to w as its menu bar; widths are measured once, here */
 u16 menu_load(struct wnd *w, const char *name, u16 id)
 {
@@ -284,12 +345,8 @@ u16 menu_load(struct wnd *w, const char *name, u16 id)
     u16 len;
     u8 count;
     int i,k;
-    for (i = 0; i < MAXMENU && USED(i); i++)
-        ;
-    if (i == MAXMENU) {
-        wlog("w16: menu table full (%d menus)\n", MAXMENU);
+    if ((i = free_slot()) < 0)
         return 0;
-    }
     if (ne_res_find(w16_mod, RT_MENU, name, id, &off, &len)) {
         wlog("w16: menu %s not found in the program's resources\n", name ? name : "(ordinal)");
         return 0;
@@ -625,6 +682,26 @@ static struct menu *system_menu(struct wnd *w)
     if(!w || !(w->style&WS_SYSMENU) || (w->style&WS_CAPTION)!=WS_CAPTION || w->ctl)return 0;
     i=sys_index(w);
     if(USED(i))return menus[i];
+#if W16_SELFLOAD
+    {   /* Programs relabel and move the standard commands. */
+        static const struct {u16 id;char text[20];} std[]={
+            {0xf120,"&Restore\tAlt+F5"},{0xf010,"&Move\tAlt+F7"},{0xf000,"&Size\tAlt+F8"},
+            {0xf020,"Mi&nimize\tAlt+F9"},{0xf030,"Ma&ximize\tAlt+F10"},{0,""},{SC_CLOSE,"&Close\tAlt+F4"},
+            {0,""},{0xf130,"S&witch To\tCtrl+Esc"}};
+        const int n=sizeof(std)/sizeof(std[0]);
+        if(!(mn=slot(i,n+1)))return 0;
+        mn->used=1;mn->hwnd=w->hwnd;mn->t.n=n+1;
+        memset(mn->t.it,0,(n+1)*sizeof(*mn->t.it));
+        for(i=0;i<n;i++){
+            mn->t.it[i+1].id=std[i].id;
+            mn->t.it[i+1].flags=std[i].id?0:MF_SEPARATOR;
+            strcpy(mn->t.it[i+1].text,std[i].text);
+        }
+        mn->t.it[0].flags=MF_POPUP;mn->t.it[0].id=1;mn->t.it[0].parent=0xff;
+        measure(mn,0);
+        return mn;
+    }
+#endif
     if(!(mn=slot(i,2)))return 0;
     mn->used=1;mn->hwnd=w->hwnd;mn->t.n=2;
     mn->t.it[0].flags=MF_POPUP;mn->t.it[0].id=1;
@@ -955,6 +1032,16 @@ static struct menu_item *find_item(u16 h, u16 idpos, u16 flags, struct menu **pm
     return k<0?0:&mn->t.it[k];
 }
 
+#if W16_SELFLOAD
+/* GetMenuItemID(hMenu, nPos) */
+u32 u_GetMenuItemID(u16 ss,u16 ap)
+{
+    struct menu *mn;
+    struct menu_item *it=find_item(AW(2),AW(0),MF_BYPOSITION,&mn);
+    return !it?0xffff:it->flags&MF_POPUP?0xffff:it->id;
+}
+#endif
+
 /* GetMenuItemCount(hMenu): direct items only, including separators/popups. */
 u32 u_GetMenuItemCount(u16 ss,u16 ap)
 {
@@ -1021,6 +1108,9 @@ static int close_menu_edit(struct menu *mn)
 
 /* The actual menu is flat storage with nested parent links. Shift only
  * indices, not popup tokens. MDI-generated rows remain an owned tail. */
+#if W16_SELFLOAD
+static u16 inserted;                    /* index of the row insert_menu added last */
+#endif
 static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int append)
 {
     struct menu *mn,*next;
@@ -1054,7 +1144,11 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
             if((u32)off+i>0xffffUL || ((u32)seg<<4)+off+i>0xfffffUL)return 0;
             if(!(item.text[i]=rd8(seg,off+i)))break;
         }
+#if W16_SELFLOAD
+        if(i==sizeof(item.text))item.text[--i]=0;       /* keep the row; its label is cut */
+#else
         if(i==sizeof(item.text))return 0;
+#endif
         item.id=id;
     }
     x=mn->x0[0];
@@ -1075,6 +1169,9 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     if(at<n)memmove(mn->t.it+at+1,mn->t.it+at,(n-at)*sizeof(item));
     mn->t.it[at]=item;
     mn->t.n=(u8)(n+1);
+#if W16_SELFLOAD
+    inserted=at;
+#endif
     measure(mn,x);
     if(was_open || item.parent==0xff)menu_changed(mn);
     if(closed)ready_write();
@@ -1086,13 +1183,67 @@ static u32 append_menu(u16 hm,u16 flags,u16 id,u16 seg,u16 off)
     return insert_menu(hm,0xffff,flags,id,seg,off,1);
 }
 
+#if W16_SELFLOAD
+/* Insert menu hs as a popup row: its rows move to the end of the target's flat
+ * storage, below the new row, with popup tokens renumbered to stay unique. */
+static u32 insert_popup(u16 hm,u16 pos,u16 flags,u16 hs,u16 seg,u16 off,int append)
+{
+    struct menu *mn,*from,*next;
+    int sub,i;
+    u16 n,m,at,token=0,cap,bytes;
+    if(!(from=menu_of(hs,&sub))||sub>=0||from->idx>=SYSMENU||from->hwnd)return 0;
+    if(!(mn=menu_of(hm,&sub))||mn==from||mn->mdi_count||from->mdi_count||
+       mn->t.n+from->t.n>=MENU_MAXITEMS)return 0;
+    if(!insert_menu(hm,pos,flags&~MF_POPUP,0,seg,off,append))return 0;
+    mn=menu_of(hm,&sub);at=inserted;n=mn->t.n;m=from->t.n;cap=n+m;
+    if(cap>mn->capacity){
+        bytes=sizeof(*mn)+cap*(sizeof(struct menu_item)+6*sizeof(i16));
+        if(!(next=calloc(1,bytes)))return 0;
+        *next=*mn;next->capacity=cap;next->t.it=(struct menu_item*)(next+1);
+        memcpy(next->t.it,mn->t.it,n*sizeof(struct menu_item));
+        next->x0=(i16*)(next->t.it+cap);next->x1=next->x0+cap;
+        next->tw=next->x1+cap;next->aw=next->tw+cap;
+        next->mx=next->aw+cap;next->mw=next->mx+cap;
+        next->x0[0]=mn->x0[0];
+        menus[mn->idx]=next;free(mn);mn=next;
+    }
+    for(i=0;i<n;i++)if((mn->t.it[i].flags&MF_POPUP)&&mn->t.it[i].id>token)token=mn->t.it[i].id;
+    mn->t.it[at].flags|=MF_POPUP;mn->t.it[at].id=++token;
+    merged[from->idx].mi=mn->idx;merged[from->idx].token=(u8)token;
+    for(i=0;i<m;i++){
+        struct menu_item *it=&mn->t.it[n+i];
+        *it=from->t.it[i];
+        it->parent=(u8)(it->parent==0xff?at:it->parent+n);
+        if(it->flags&MF_POPUP){
+            int k;
+            for(k=0,++token;k<MAXMENU;k++)
+                if(k!=from->idx&&merged[k].token&&merged[k].mi==from->idx&&merged[k].token==it->id){
+                    merged[k].mi=mn->idx;merged[k].token=(u8)token;
+                }
+            it->id=token;
+        }
+    }
+    mn->t.n=(u8)cap;
+    i=from->idx;menus[i]=0;free(from);
+    measure(mn,mn->x0[0]);
+    menu_changed(mn);
+    return 1;
+}
+#endif
+
 u32 u_InsertMenu(u16 ss,u16 ap)
 {
+#if W16_SELFLOAD
+    if(ap<=0xfff4u&&(AW(6)&MF_POPUP))return insert_popup(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0),0);
+#endif
     return ap<=0xfff4u?insert_menu(AW(10),AW(8),AW(6),AW(4),AW(2),AW(0),0):0;
 }
 
 u32 u_AppendMenu(u16 ss,u16 ap)
 {
+#if W16_SELFLOAD
+    if(ap<=0xfff6u&&(AW(6)&MF_POPUP))return insert_popup(AW(8),0xffff,AW(6),AW(4),AW(2),AW(0),1);
+#endif
     return ap<=0xfff6u?append_menu(AW(8),AW(6),AW(4),AW(2),AW(0)):0;
 }
 
@@ -1116,7 +1267,11 @@ static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
             text[i]=rd8(seg,off+i);
             if(!text[i]) break;
         }
+#if W16_SELFLOAD
+        if(i==sizeof(text)) text[--i]=0;
+#else
         if(i==sizeof(text)) return 0;
+#endif
     }
     it->id=flags&MF_SEPARATOR?0:id;
     it->flags=(it->flags&MF_END)|(flags&~MF_BYPOSITION);
@@ -1185,6 +1340,10 @@ u32 u_ChangeMenu(u16 ss,u16 ap)
     if(ap>0xfff4u)return 0;
     flags=AW(0);id=AW(2);pos=AW(8);h=AW(10);
     op=flags&0x1380;flags&=~0x1380;
+#if W16_SELFLOAD
+    if((flags&MF_POPUP)&&(op==0x0100||!op))
+        return insert_popup(h,pos,op?flags&~MF_BYPOSITION:flags,id,AW(6),AW(4),op!=0);
+#endif
     /* MF_APPEND ignores the old position selector; all item flags still validate. */
     if(op==0x0100)return append_menu(h,flags&~MF_BYPOSITION,id,AW(6),AW(4));
     if(op==0x0080)return modify_menu(h,pos,flags,id,AW(6),AW(4));

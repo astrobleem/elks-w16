@@ -590,3 +590,21 @@ cover the edit or labels. The table's optional icon is still absent.
 Using the same source before the descriptor change and the same Tandy
 Nano-X client, the full NE runtime was 231,746 bytes and the first
 compact one was 177,498 bytes. The current compact runtime is 177,946 bytes.
+
+### Self-loading Windows 2.x programs (experimental)
+
+`W16_SELFLOAD=1` loads the "A0" self-loading format used by Word for Windows 1.1a.
+It is off by default and applies to real mode only. Code segments are read when they
+are first called and discarded when memory runs out, so the program's original file
+is used unchanged. It turns on `W16_STABLE_ENTRIES`. Use it with matching Nano-X
+builds made with `NANOX_REGIONS=1`:
+
+```sh
+make -C src TOPDIR="$TOPDIR" MWDIR="$MWDIR" W16_NATIVE_OVL=4 \
+    W16_RM_CLIP=1 W16_SELFLOAD=1 W16_NE_HEAP=0x5800
+```
+
+Word starts, edits, saves and reopens documents and quits. It needs 640 KiB plus some
+upper memory given to ELKS with `umb=`, and it is very slow on an 8088-class machine.
+Disk buffers in extended memory help a lot where the machine has it. Printing,
+the mouse and most formatting commands are untested.

@@ -16,7 +16,7 @@ NANOX_LIB ?= $(MWDIR)/src/lib/libnano-X-medium.a
 CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcall -Wall -Wno-unused-function \
           -I$(TOPDIR)/include -I$(TOPDIR)/libc/include -I$(TOPDIR)/elks/include \
           -I$(MWDIR)/src/include -DELKS=1 -DW16_COMPACT_LOG -DMWCONFIG_FILE='"mwconfig.elks"'
-OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
+OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o wordapi.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
 
 
 # Keep USER/menu helpers out of line within the native code-group limits.
@@ -67,14 +67,17 @@ $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-exports
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_COMPACT_EXPORTS)"; then \
 	  printf '%s\n' '$(W16_COMPACT_EXPORTS)' > $@.tmp && mv $@.tmp $@; fi
 
-# Optional RM entry indirection. Every NE segment still stays resident.
-W16_STABLE_ENTRIES ?= 0
+# Load self-loading "A0" images (Word for Windows 1.x) on demand; needs entry stubs.
+W16_SELFLOAD ?= 0
+CFLAGS += -DW16_SELFLOAD=$(W16_SELFLOAD)
+# Optional RM entry indirection. Every ordinary NE segment still stays resident.
+W16_STABLE_ENTRIES ?= $(W16_SELFLOAD)
 CFLAGS += -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES)
 $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-entry
 .PHONY: force-rm-entry
 .rm-entry: force-rm-entry
-	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_STABLE_ENTRIES)"; then \
-	  printf '%s\n' '$(W16_STABLE_ENTRIES)' > $@.tmp && mv $@.tmp $@; fi
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_STABLE_ENTRIES)$(W16_SELFLOAD)"; then \
+	  printf '%s\n' '$(W16_STABLE_ENTRIES)$(W16_SELFLOAD)' > $@.tmp && mv $@.tmp $@; fi
 
 # The matching Nano-X server and client must be built with NANOX_REGIONS=1.
 W16_RM_CLIP ?= 0
@@ -153,7 +156,7 @@ HOSTCFLAGS = -DW16_HOST -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-
 host: w16host
 
 w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry
-	$(HOSTCC) $(HOSTCFLAGS) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
+	$(HOSTCC) $(HOSTCFLAGS) -DW16_RM_CLIP=$(W16_RM_CLIP) -DW16_SELFLOAD=$(W16_SELFLOAD) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne

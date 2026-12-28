@@ -102,7 +102,15 @@
 # define MAXWIN 48              /* main form and a secondary dialog */
 #endif
 #define MAXCLASS 8
+#if W16_SELFLOAD
+# undef MAXCLASS
+# define MAXCLASS 24
+#endif
+#if W16_SELFLOAD
+#define MAXDC 10
+#else
 #define MAXDC    6
+#endif
 
 /* built-in control kinds (dialog items) */
 #define CTL_NONE    0

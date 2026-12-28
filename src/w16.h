@@ -141,6 +141,7 @@ void e9puts(const char *s);             /* debug port only */
 #if W16_NATIVE_OVL && !defined(W16_HOST)
 void nativeovl_prepare(const char *path);
 void nativeovl_finish(void);
+int nativeovl_discard(void);           /* W16_SELFLOAD: free one idle bank, 0 if done */
 #endif
 
 /* ---------------------------------------------------------------- NE module */
@@ -184,6 +185,11 @@ struct ne_module {
 #if W16_STABLE_ENTRIES
     u16 entryseg, entrycount;   /* resident RM movable code entry stubs */
 #endif
+#if W16_SELFLOAD
+    u8  a0;                     /* self-loading "A0" image, loaded on demand */
+    u16 a0_code, a0_data, a0_dsize;
+    u16 a0_dused;               /* DGROUP bytes the program has asked for so far */
+#endif
     /* runtime */
     u16  dgroup;                /* automatic data segment = hInstance */
     u16  dgroup_size;           /* bytes, including stack and local heap */
@@ -194,6 +200,26 @@ struct ne_module {
     u16  nreloc, nimport, npatched;
     u32  total_bytes;           /* all memory allocated for the module */
 };
+
+#ifndef W16_SELFLOAD
+#define W16_SELFLOAD 0
+#endif
+#if W16_SELFLOAD
+extern u16 a0_loads, a0_drops;
+int a0_load(struct ne_module *m, u16 i);
+int a0_discard(void);
+int a0_word_on_stack(u16 seg);
+int global_compact(void);              /* move data blocks together; 0 if none could move */
+int seg_alloc_below(u16 paras, u16 seg, u16 *lower);
+void files_set_dta(u16 seg,u16 off);
+u16 files_find(int first,u16 seg,u16 off,u16 attr);
+u8 *win2_image(u8 *d, u16 *len);        /* Windows 2.x icon/cursor -> Win3 DIB form */
+extern int w16_seg_odd;                 /* allocate at odd paragraphs, see mem.c */
+void handle_table_moved(u16 from, u16 to);
+u16 ne_code_segment(struct ne_module *m, u16 seg, u16 off);   /* resident segment behind a code address */
+u32 global_handle_of(u16 h);
+u32 global_flags(u16 h);
+#endif
 
 /* error codes returned by the loader (also used as process exit status) */
 enum {
@@ -305,7 +331,8 @@ int  prof_put(const char *path, const char *app, const char *key, const char *va
 #define MOD_SOUND  4       /* no play device: OpenSound reports zero voices */
 #define MOD_SHELL  5       /* built-in application About dialog */
 #define MOD_KEYBOARD 6      /* fixed Western ANSI / US OEM conversion */
-#define NMODS      7
+#define MOD_SYSTEM 7
+#define NMODS      8
 extern const char *const w16_modnames[NMODS];
 
 #define API_MISSING 0x08   /* diagnostic trap, disabled by default */
@@ -366,6 +393,7 @@ void W16_CDECL w16_setvect(u16 vec, u16 off, u16 seg);
 u32  W16_CDECL w16_getvect(u16 vec);
 extern void W16_CDECL w16_stubs(void);
 extern void W16_CDECL w16_int21(void);
+extern void W16_CDECL w16_segfault(void);
 extern void W16_CDECL w16_dos3call(void);
 extern void W16_CDECL w16_debugstring(void);
 extern void W16_CDECL w16_getcurpid(void), w16_getcurpid_index(void);

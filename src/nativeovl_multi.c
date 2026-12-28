@@ -75,6 +75,32 @@ volatile struct edit_meta w16_native_edit={{0xfeedfaceUL,0xffff,0xffff},{[0 ... 
 #endif
 static char overlay_path[128];
 static u16 overlay_segments[OVL_BANKS];
+#if W16_SELFLOAD
+/* Nested calls inside each bank. An idle bank may be dropped to make room for
+ * the program's own code; its CRC is checked on the first load only. */
+static u8 overlay_busy[OVL_BANKS],overlay_checked[OVL_BANKS],overlay_hand;
+int nativeovl_discard(void)
+{
+    unsigned n;
+    for(n=0;n<OVL_BANKS;n++){
+        u8 b=overlay_hand;
+        u16 seg=overlay_segments[b];
+        overlay_hand=b+1<OVL_BANKS?b+1:0;
+        if(!seg||overlay_busy[b])continue;
+        overlay_segments[b]=0;seg_free(seg);
+        if(opt_trace)wlog("w16: native overlay bank %u discarded\n",b+6);
+        return 0;
+    }
+    return -1;
+}
+#define BANK_ENTER(b) (++overlay_busy[b])
+#define BANK_LEAVE(b) (--overlay_busy[b])
+#define BANK_CHECKED(b) overlay_checked[b]
+#else
+#define BANK_ENTER(b) ((void)0)
+#define BANK_LEAVE(b) ((void)0)
+#define BANK_CHECKED(b) 0
+#endif
 extern int W16_CDECL w16_thunk_init(void);
 extern int main(int,char **);
 extern u32 g_BitBlt(u16,u16);
@@ -174,14 +200,14 @@ static int load_bank(unsigned active)
             if(got<=0)goto failed;
             pos+=got;
         }
-        for(i=0;i<n;i++){
+        if(!BANK_CHECKED(active))for(i=0;i<n;i++){
             crc^=buf[i];
             for(k=0;k<8;k++)crc=(crc>>1)^((crc&1)?0xedb88320UL:0);
         }
         fcopy_out(seg,off,buf,n);
     }
     close(fd);fd=-1;
-    if((crc^0xffffffffUL)!=expected_crc)goto failed;
+    if(!BANK_CHECKED(active)&&(crc^0xffffffffUL)!=expected_crc)goto failed;
     /* Validate every relocation before modifying code. Only ascending,
      * nonoverlapping selector words to resident banks or this bank are legal. */
     for(i=0;i<nfix;i++){
@@ -195,6 +221,9 @@ static int load_bank(unsigned active)
         wr16(seg,place,bank_selector(target,seg,active));
     }
     overlay_segments[active]=seg;
+#if W16_SELFLOAD
+    overlay_checked[active]=1;
+#endif
     if(opt_trace)wlog("w16: native overlay bank %u loaded %u bytes, %u relocations, segment %04x\n",active+6,bytes,nfix,seg);
     return 0;
 failed:
@@ -267,7 +296,15 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
         return fail;
     }
     handler=(api_fn)(((u32)overlay_segments[bank]<<16)|entries[id]);
+#if W16_SELFLOAD
+    {
+        u32 r;
+        BANK_ENTER(bank);r=handler(ss,ap);BANK_LEAVE(bank);
+        return r;
+    }
+#else
     return handler(ss,ap);
+#endif
 }
 #define OVL_ENTRY(api,symbol,fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(0,GENERAL_##api,ss,ap,fail);}
@@ -306,32 +343,32 @@ static u32 edit_address(unsigned id)
 int editmulti_init(struct wnd *w,u16 s,u16 o)
 {
     int (*volatile f)(struct wnd *,u16,u16)=(int (*)(struct wnd *,u16,u16))edit_address(EDIT_editmulti_init);
-    return f?f(w,s,o):0;
+    {int r=0;BANK_ENTER(3);if(f)r=f(w,s,o);BANK_LEAVE(3);return r;}
 }
 void editmulti_free(struct wnd *w)
 {
     void (*volatile f)(struct wnd *);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *))edit_address(EDIT_editmulti_free);if(f)f(w);
+    f=(void (*)(struct wnd *))edit_address(EDIT_editmulti_free);BANK_ENTER(3);if(f)f(w);BANK_LEAVE(3);
 }
 void editmulti_paint(struct wnd *w,int focused)
 {
     void (*volatile f)(struct wnd *,int);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *,int))edit_address(EDIT_editmulti_paint);if(f)f(w,focused);
+    f=(void (*)(struct wnd *,int))edit_address(EDIT_editmulti_paint);BANK_ENTER(3);if(f)f(w,focused);BANK_LEAVE(3);
 }
 void editmulti_click(struct wnd *w,int x,int y)
 {
     void (*volatile f)(struct wnd *,int,int);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *,int,int))edit_address(EDIT_editmulti_click);if(f)f(w,x,y);
+    f=(void (*)(struct wnd *,int,int))edit_address(EDIT_editmulti_click);BANK_ENTER(3);if(f)f(w,x,y);BANK_LEAVE(3);
 }
 u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
     u32 (*volatile f)(struct wnd *,u16,u16,u32);
     if(!w||!w->multiedit)return 0;
     f=(u32 (*)(struct wnd *,u16,u16,u32))edit_address(EDIT_editmulti_message);
-    return f?f(w,msg,wp,lp):0;
+    {u32 r=0;BANK_ENTER(3);if(f)r=f(w,msg,wp,lp);BANK_LEAVE(3);return r;}
 }
 #endif
 void nativeovl_finish(void)

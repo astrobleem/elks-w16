@@ -13,12 +13,33 @@
 
 int opt_missing; /* explicit diagnostic mode; never returns success for missing APIs */
 
-const char *const w16_modnames[NMODS] = { "KERNEL", "USER", "GDI", "PBRUSH", "SOUND", "SHELL", "KEYBOARD" };
+const char *const w16_modnames[NMODS] = { "KERNEL", "USER", "GDI", "PBRUSH", "SOUND", "SHELL", "KEYBOARD", "SYSTEM" };
 
 #ifdef W16_HOST
 #define H(f) 0
 #else
 #define H(f) f
+#if W16_SELFLOAD
+u32 k_DefineHandleTable(u16,u16);
+u32 k_GlobalHandle(u16,u16);
+u32 k_GlobalFlags(u16,u16);
+u32 k_GlobalWire(u16,u16);
+u32 k_GlobalLRUOldest(u16,u16);
+u32 k_SetSwapAreaSize(u16,u16);
+u32 k_Yield(u16,u16);
+u32 k_GetCodeHandle(u16,u16);
+u32 y_InquireSystem(u16,u16);
+u32 u_GetTopWindow(u16,u16);
+u32 u_GetNextWindow(u16,u16);
+u32 u_SetWindowsHook(u16,u16);
+u32 u_UnhookWindowsHook(u16,u16);
+u32 u_DefHookProc(u16,u16);
+u32 u_CallMsgFilter(u16,u16);
+u32 g_CreatePenIndirect(u16,u16);
+u32 g_GetViewportExt(u16,u16);
+u32 g_SetMapperFlags(u16,u16);
+u32 g_GetEnvironment(u16,u16);
+#endif
 u32 u_GetWindowDC(u16,u16),u_FlashWindow(u16,u16);
 u32 g_SelectClipRgn(u16,u16),g_CreateRectRgn(u16,u16),g_CombineRgn(u16,u16);
 u32 k_GetProcAddress(u16,u16),k_LoadLibrary(u16,u16),k_FreeLibrary(u16,u16);
@@ -66,6 +87,23 @@ u32 u_DispatchMessage(u16, u16), u_UpdateWindow(u16, u16), u_InvalidateRect(u16,
 u32 u_DrawIcon(u16,u16),u_CopyIcon(u16,u16),u_DestroyIcon(u16,u16);
 u32 u_GetIconId(u16,u16),u_LoadIconHandler(u16,u16);
 u32 u_CreateCursor(u16,u16),u_CreateCursorIconIndirect(u16,u16),u_DumpIcon(u16,u16),u_DestroyCursorHandle(u16,u16);
+u32 u_CreateMenu(u16,u16),u_DestroyMenu(u16,u16);
+u32 u_WindowFromPoint(u16,u16);
+u32 u_AdjustWindowRect(u16,u16);
+u32 u_WaitMessage(u16,u16);
+u32 u_InvalidateRgn(u16,u16);
+u32 u_GrayString(u16,u16);
+u32 u_ScrollDC(u16,u16);
+u32 u_SetKeyboardState(u16,u16);
+u32 u_EndMenu(u16,u16),u_OldExitWindows(u16,u16);
+u32 u_SetSystemTimer(u16,u16);
+u32 u_KillSystemTimer(u16,u16);
+u32 u_GetMenuItemID(u16,u16);
+u32 u_GetInputState(u16,u16);
+u32 k_PatchCodeHandle(u16,u16);
+u32 g_FillRgn(u16,u16);
+u32 g_InvertRgn(u16,u16);
+u32 g_SetRectRgn(u16,u16);
 u32 u_LoadIcon(u16, u16), u_wsprintf(u16, u16);
 u32 u_LoadBitmap(u16,u16), g_CreateCompatibleDC(u16,u16), g_BitBlt(u16,u16);
 u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
@@ -165,6 +203,7 @@ u32 g_UnrealizeObject(u16, u16);
 #define L MOD_SHELL
 u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
+#define Y MOD_SYSTEM
 const struct api W16_RO_FAR api_table[] = {
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
@@ -571,10 +610,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 433, W16_RO_STRING("IsCharAlpha"), 2, 0, H(u_IsCharAlpha) },
     { U, 434, W16_RO_STRING("IsCharAlphaNumeric"), 2, 0, H(u_IsCharAlphaNumeric) },
     { U, 437, W16_RO_STRING("AnsiUpperBuff"), 6, 0, H(u_AnsiUpperBuff) },
-#if !W16_RM_CLIP
-    /* The region profile already uses all existing API slots. */
     { U, 438, W16_RO_STRING("AnsiLowerBuff"), 6, 0, H(u_AnsiLowerBuff) },
-#endif
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
@@ -611,6 +647,65 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 7, W16_RO_STRING("ExitWindows"), 6, 0, H(u_ExitWindows) },
     { K, 36, W16_RO_STRING("GetCurrentTask"), 0, 0, H(k_GetCurrentTask) },
     { U,225,W16_RO_STRING("EnumTaskWindows"),10,0,H(u_EnumTaskWindows) },
+#if W16_SELFLOAD
+    /* Word for Windows 1.1a imports without an implementation: -u traps. */
+    /* CreateWindow with a dword of extended style pushed first: same frame above it. */
+    { U, 452, W16_RO_STRING("CreateWindowEx"), 34, 0, H(u_CreateWindow) },
+    { G, 40, W16_RO_STRING("FillRgn"), 6, 0, H(g_FillRgn) },
+    { G, 42, W16_RO_STRING("InvertRgn"), 4, 0, H(g_InvertRgn) },
+    { G, 62, W16_RO_STRING("CreatePenIndirect"), 4, 0, H(g_CreatePenIndirect) },
+    { G, 94, W16_RO_STRING("GetViewportExt"), 2, 0, H(g_GetViewportExt) },
+    { G, 125, W16_RO_STRING("CREATEMETAFILE"), 0, API_MISSING, 0 },
+    { G, 126, W16_RO_STRING("CLOSEMETAFILE"), 0, API_MISSING, 0 },
+    { G, 127, W16_RO_STRING("DELETEMETAFILE"), 0, API_MISSING, 0 },
+    { G, 133, W16_RO_STRING("GetEnvironment"), 10, 0, H(g_GetEnvironment) },
+    { G, 172, W16_RO_STRING("SetRectRgn"), 10, 0, H(g_SetRectRgn) },
+    { G, 175, W16_RO_STRING("ENUMMETAFILE"), 0, API_MISSING, 0 },
+    { G, 176, W16_RO_STRING("PLAYMETAFILERECORD"), 0, API_MISSING, 0 },
+    { G, 349, W16_RO_STRING("SetMapperFlags"), 6, 0, H(g_SetMapperFlags) },
+    { G, 352, W16_RO_STRING("GETPHYSICALFONTHANDLE"), 0, API_MISSING, 0 },
+    { K, 21, W16_RO_STRING("GlobalHandle"), 2, 0, H(k_GlobalHandle) },
+    { K, 22, W16_RO_STRING("GlobalFlags"), 2, 0, H(k_GlobalFlags) },
+    { K, 29, W16_RO_STRING("Yield"), 0, 0, H(k_Yield) },
+    { K, 77, W16_RO_STRING("AnsiNext"), 4, 0, H(u_AnsiNext) },
+    { K, 78, W16_RO_STRING("AnsiPrev"), 8, 0, H(u_AnsiPrev) },
+    { K, 79, W16_RO_STRING("AnsiUpper"), 4, 0, H(u_AnsiUpper) },
+    { K, 80, W16_RO_STRING("AnsiLower"), 4, 0, H(u_AnsiLower) },
+    { K, 93, W16_RO_STRING("GetCodeHandle"), 4, 0, H(k_GetCodeHandle) },
+    { K, 94, W16_RO_STRING("DefineHandleTable"), 2, 0, H(k_DefineHandleTable) },
+    { K, 106, W16_RO_STRING("SetSwapAreaSize"), 2, 0, H(k_SetSwapAreaSize) },
+    { K, 110, W16_RO_STRING("PatchCodeHandle"), 2, 0, H(k_PatchCodeHandle) },
+    { K, 111, W16_RO_STRING("GlobalWire"), 2, 0, H(k_GlobalWire) },
+    { K, 163, W16_RO_STRING("GlobalLRUOldest"), 2, 0, H(k_GlobalLRUOldest) },
+    { B, 4, W16_RO_STRING("TOASCII"), 0, API_MISSING, 0 },
+    { Y, 1, W16_RO_STRING("InquireSystem"), 4, 0, H(y_InquireSystem) },
+    { U, 2, W16_RO_STRING("OldExitWindows"), 0, 0, H(u_OldExitWindows) },
+    { U, 11, W16_RO_STRING("SetSystemTimer"), 10, 0, H(u_SetSystemTimer) },
+    { U, 30, W16_RO_STRING("WindowFromPoint"), 4, 0, H(u_WindowFromPoint) },
+    { U, 102, W16_RO_STRING("AdjustWindowRect"), 10, 0, H(u_AdjustWindowRect) },
+    { U, 112, W16_RO_STRING("WaitMessage"), 0, 0, H(u_WaitMessage) },
+    { U, 121, W16_RO_STRING("SetWindowsHook"), 6, 0, H(u_SetWindowsHook) },
+    { U, 123, W16_RO_STRING("CallMsgFilter"), 6, 0, H(u_CallMsgFilter) },
+    { U, 126, W16_RO_STRING("InvalidateRgn"), 6, 0, H(u_InvalidateRgn) },
+    { U, 151, W16_RO_STRING("CreateMenu"), 0, 0, H(u_CreateMenu) },
+    { U, 152, W16_RO_STRING("DestroyMenu"), 2, 0, H(u_DestroyMenu) },
+    { U, 182, W16_RO_STRING("KillSystemTimer"), 4, 0, H(u_KillSystemTimer) },
+    { U, 185, W16_RO_STRING("GrayString"), 22, 0, H(u_GrayString) },
+    { U, 187, W16_RO_STRING("EndMenu"), 0, 0, H(u_EndMenu) },
+    { U, 221, W16_RO_STRING("ScrollDC"), 20, 0, H(u_ScrollDC) },
+    { U, 223, W16_RO_STRING("SetKeyboardState"), 4, 0, H(u_SetKeyboardState) },
+    { U, 227, W16_RO_STRING("GETNEXTDLGGROUPITEM"), 0, API_MISSING, 0 },
+    { U, 229, W16_RO_STRING("GetTopWindow"), 2, 0, H(u_GetTopWindow) },
+    { U, 230, W16_RO_STRING("GetNextWindow"), 4, 0, H(u_GetNextWindow) },
+    { U, 233, W16_RO_STRING("SETPARENT"), 0, API_MISSING, 0 },
+    { U, 234, W16_RO_STRING("UnhookWindowsHook"), 6, 0, H(u_UnhookWindowsHook) },
+    { U, 235, W16_RO_STRING("DefHookProc"), 12, 0, H(u_DefHookProc) },
+    { U, 264, W16_RO_STRING("GetMenuItemID"), 4, 0, H(u_GetMenuItemID) },
+    { U, 271, W16_RO_STRING("GLOBALGETATOMNAME"), 0, API_MISSING, 0 },
+    { U, 306, W16_RO_STRING("BEAR306"), 0, API_MISSING, 0 },
+    { U, 335, W16_RO_STRING("GetInputState"), 0, 0, H(u_GetInputState) },
+    { U, 336, W16_RO_STRING("LOADCURSORICONHANDLER"), 0, API_MISSING, 0 },
+#endif
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];
@@ -622,14 +717,18 @@ static const struct known W16_RO_FAR known_names[] = {
     { G, 58, W16_RO_STRING("CreateHatchBrush") },
 };
 
+/* A diagnostic entry (-u) may share its number with a real one: that one wins. */
 int api_find_ord(int mod, u16 ord)
 {
-    int i;
+    int i, missing = -1;
     for (i = 0; i < api_count; i++)
-        if (api_table[i].mod == mod && api_table[i].ord == ord &&
-            (!(api_table[i].flags & API_MISSING) || opt_missing))
-            return i;
-    return -1;
+        if (api_table[i].mod == mod && api_table[i].ord == ord) {
+            if (!(api_table[i].flags & API_MISSING))
+                return i;
+            if (opt_missing && missing < 0)
+                missing = i;
+        }
+    return missing;
 }
 
 static int ieq(const char W16_RO_FAR *a, const char *b)
@@ -645,11 +744,16 @@ static int ieq(const char W16_RO_FAR *a, const char *b)
 static const char W16_RO_FAR rectvisible_old[]="RectVisibleOld";
 int api_find_name(int mod, const char *name)
 {
-    int i;
+    int i, missing = -1;
     for (i = 0; i < api_count; i++)
-        if (api_table[i].mod == mod && ieq(api_table[i].name, name) &&
-            (!(api_table[i].flags & API_MISSING) || opt_missing))
-            return i;
+        if (api_table[i].mod == mod && ieq(api_table[i].name, name)) {
+            if (!(api_table[i].flags & API_MISSING))
+                return i;
+            if (opt_missing && missing < 0)
+                missing = i;
+        }
+    if (missing >= 0)
+        return missing;
     if(mod==MOD_GDI&&ieq(rectvisible_old,name))return api_find_ord(mod,104);
     return -1;
 }
@@ -733,7 +837,23 @@ u32 W16_CDECL w16_api_dispatch(u16 idx)
     w16_ret_cx = 0;
     w16_ret_es = ss;
     if (opt_trace)
+#if W16_SELFLOAD
+        wlog("w16: call %s.%s from %04x:%04x (%04x %04x %04x)\n", w16_modnames[a->mod], api_name(idx), rd16(ss, sp + 10), rd16(ss, sp + 8),
+             rd16(ss, sp + 12), rd16(ss, sp + 14), rd16(ss, sp + 16));
+    if (opt_trace && a->mod == MOD_USER && a->ord == 153) {
+        char t[40];
+        fstrncpy_in(t, rd16(ss, sp + 18), rd16(ss, sp + 16), 40);
+        wlog("   menu %04x pos %04x \"%s\"\n", rd16(ss, sp + 22), rd16(ss, sp + 20), t);
+    }
+    if (opt_trace && ((a->mod == MOD_KERNEL && a->ord == 47) || (a->mod == MOD_USER && (a->ord == 41 || a->ord == 1)))) {
+        char t[60];                     /* module, class or message box text */
+        u16 at = sp + (a->ord == 47 ? 12 : a->ord == 1 ? 18 : 38);
+        fstrncpy_in(t, rd16(ss, at + 2), rd16(ss, at), 60);
+        wlog("   \"%s\"\n", t);
+    }
+#else
         wlog("w16: call %s.%s\n", w16_modnames[a->mod], api_name(idx));
+#endif
 #ifndef W16_COMPACT_LOG
     if (opt_trace && a->mod == MOD_GDI && a->ord == 51)
         wlog("w16: compatible bitmap dc=%04x w=%d h=%d\n", rd16(ss,sp+16), (i16)rd16(ss,sp+14), (i16)rd16(ss,sp+12));
@@ -749,6 +869,10 @@ u32 W16_CDECL w16_api_dispatch(u16 idx)
     }
 #else
     r = a->fn(ss, (u16)(sp + 12));
+#endif
+#if W16_SELFLOAD
+    if (opt_trace)
+        wlog("   = %04x:%04x\n", (u16)(r >> 16), (u16)r);
 #endif
 #ifndef W16_COMPACT_LOG
     if (opt_trace && !r && a->mod == MOD_USER && a->ord == 175 && sp <= 0xffe8u)

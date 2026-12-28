@@ -81,6 +81,9 @@ u8 w16_scratch[W16_SCRATCH];
 #ifdef W16_HOST
 /* ---------------------------------------------------------------- host: simulated memory */
 u8 host_mem[0x110000];
+#if W16_SELFLOAD
+int w16_seg_odd;
+#endif
 static u16 host_next = 0x1000;          /* first simulated paragraph handed out */
 int host_fail_after = -1;               /* tests: make the Nth allocation fail */
 int host_live;                          /* allocations not yet freed */
@@ -95,12 +98,30 @@ static void violation(const char *what, u16 seg, u16 off, u16 n)
     abort();
 }
 
-int seg_alloc(u16 paras, u16 *seg)
+static int seg_alloc_once(u16 paras, u16 *seg)
 {
+#if W16_SELFLOAD
+    if (w16_seg_odd && !(host_next & 1))
+        host_next++;
+#endif
     if (host_fail_after == 0)
         return -1;
     if (host_fail_after > 0)
         host_fail_after--;
+#if W16_SELFLOAD
+    /* demand-loading tests outgrow the bump range: reuse freed blocks only then */
+    if ((u32)host_next + paras + 1 > 0xA000) {
+        int i;
+        for (i = 0; i < nallocs; i++)
+            if (!allocs[i].live && allocs[i].bytes >= (u32)paras << 4) {
+                *seg = allocs[i].seg;
+                memset(host_mem + ((u32)*seg << 4), 0xCC, allocs[i].bytes);
+                allocs[i].live = 1;
+                host_live++;
+                return 0;
+            }
+    }
+#endif
     if ((u32)host_next + paras + 1 > 0xA000 || nallocs == (int)(sizeof(allocs) / sizeof(allocs[0])))
         return -1;
     *seg = host_next;
@@ -153,7 +174,48 @@ void W16_CDECL w16_farset(u16 seg, u16 off, u16 val, u16 n);
 u16  W16_CDECL w16_get_ds(void);
 void W16_CDECL w16_outb(u16 port, u16 val);
 
-int seg_alloc(u16 paras, u16 *seg)
+#if W16_SELFLOAD
+/* Word 1.1a can stall or leave its window blank when some of its data blocks
+ * start at an even paragraph. Not every block needs an odd address, and the
+ * exact rule is unknown, so all of them get one. Sizes are rounded to even so
+ * a run of blocks keeps its parity; a block that would still start even is
+ * taken one paragraph later. */
+#define NSHIFTED 48
+int w16_seg_odd;
+static u16 shifted[NSHIFTED];
+
+static int seg_alloc_once(u16 paras, u16 *seg)
+{
+    u16 i;
+    if (!w16_seg_odd)
+        return _fmemalloc(paras, seg) ? -1 : 0;
+    if (_fmemalloc(paras = (paras + 1) & ~1, seg))
+        return -1;
+    if (*seg & 1)
+        return 0;
+    _fmemfree(*seg);
+    for (i = 0; i < NSHIFTED && shifted[i]; i++)
+        ;
+    if (i == NSHIFTED || _fmemalloc(paras + 1, seg))
+        return -1;
+    if (!(*seg & 1))
+        shifted[i] = ++*seg;
+    return 0;
+}
+
+void seg_free(u16 seg)
+{
+    u16 i;
+    for (i = 0; i < NSHIFTED; i++)
+        if (shifted[i] == seg && seg) {
+            shifted[i] = 0;
+            seg--;
+            break;
+        }
+    _fmemfree(seg);
+}
+#else
+static int seg_alloc_once(u16 paras, u16 *seg)
 {
     return _fmemalloc(paras, seg) ? -1 : 0;
 }
@@ -162,6 +224,7 @@ void seg_free(u16 seg)
 {
     _fmemfree(seg);
 }
+#endif
 
 void fcopy_in(void *dst, u16 seg, u16 off, u16 n) { if (n) w16_farcpy(w16_get_ds(), (u16)(unsigned)dst, seg, off, n); }
 void fcopy_out(u16 seg, u16 off, const void *src, u16 n) { if (n) w16_farcpy(seg, off, w16_get_ds(), (u16)(unsigned)src, n); }
@@ -173,6 +236,31 @@ void e9puts(const char *s)
         w16_outb(0xE9, (u8)*s++);
 }
 #endif
+
+#if W16_SELFLOAD
+/* For a block that can move to seg: returns 0 with *lower set if there is room below it. */
+int seg_alloc_below(u16 paras, u16 seg, u16 *lower)
+{
+    if (seg_alloc_once(paras, lower))
+        return -1;
+    if (*lower < seg)
+        return 0;
+    seg_free(*lower);
+    return -1;
+}
+#endif
+
+int seg_alloc(u16 paras, u16 *seg)
+{
+#if W16_SELFLOAD
+    while (seg_alloc_once(paras, seg))
+        if (a0_discard() && !global_compact())
+            return -1;
+    return 0;
+#else
+    return seg_alloc_once(paras, seg);
+#endif
+}
 
 u16 fstrncpy_in(char *dst, u16 seg, u16 off, u16 max)
 {

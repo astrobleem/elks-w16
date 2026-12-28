@@ -20,8 +20,16 @@
 #include "dib.h"
 #define BBASE 0x0a00
 #define DBASE 0x0c00
+#if W16_SELFLOAD
+#define NB 40
+#else
 #define NB 16
+#endif
+#if W16_SELFLOAD
+#define ND 16
+#else
 #define ND 8
+#endif
 #define DEFAULT_BITMAP 0x0aff
 #include "bitmap-storage.h"
 #if W16_RM_RESOURCE_BITMAPS
@@ -522,10 +530,74 @@ static void put_rle4_pixel(void *out,u16 x,u16 y,u8 index)
 /* Legacy OEM scroll arrows. Draw an independent monochrome pictogram at
  * the dimensions used by the corresponding display family; do not borrow
  * proprietary bitmap payloads. Each successful load owns a genuine DDB. */
+#if W16_SELFLOAD
+/* The rest of the Windows 2.x OEM family, drawn here for the same reason:
+ * frame boxes, vertical arrows, size box, check mark, box sheet. The close
+ * image holds the system box and the document box side by side. */
+static u16 old_oem_bitmap(u16 id)
+{
+ u16 w,h,x,y,cell;int i;
+ switch(id){
+ case 32767u:w=36;h=18;break;                           /* close boxes */
+ case 32757u:case 32756u:case 32755u:w=18;h=18;break;   /* reduce, zoom, restore */
+ case 32766u:case 32765u:case 32764u:w=15;h=15;break;   /* size box, up, down */
+ case 32761u:w=17;h=17;break;                           /* corner size grip */
+ case 32760u:w=9;h=9;break;                             /* menu check mark */
+ case 32759u:w=52;h=39;break;                           /* 4 x 3 check/radio cells */
+ case 32758u:w=6;h=6;break;                             /* button corners */
+ default:return 0;
+ }
+ i=allocate_bitmap(w,h,1);if(i<0)return 0;
+ for(y=0;y<h;y++)for(x=0;x<w;x++){
+  int ink=0,cx,cy;
+  switch(id){
+  case 32767u:
+   cell=x%18;
+   ink=y>=7&&y<=10&&cell>=(x<18?3:5)&&cell<=(x<18?14:12)&&(y==7||y==10||cell==(x<18?3:5)||cell==(x<18?14:12));
+   break;
+  case 32757u:case 32764u:                              /* pointing down */
+   cx=(int)x-w/2;if(cx<0)cx=-cx;cy=(int)y-h/3;
+   ink=cy>=0&&cx+cy<=w/4;break;
+  case 32756u:case 32765u:                              /* pointing up */
+   cx=(int)x-w/2;if(cx<0)cx=-cx;cy=(int)(2*h/3)-1-(int)y;
+   ink=cy>=0&&cx+cy<=w/4;break;
+  case 32755u:
+   cx=(int)x-9;if(cx<0)cx=-cx;
+   ink=(y<8&&y>=4&&cx<=(int)y-4)||(y>=10&&y<14&&cx<=13-(int)y);break;
+  case 32766u:case 32761u:
+   ink=((x==3||x==8)&&y>=3&&y<=8)||((y==3||y==8)&&x>=3&&x<=8)||
+       ((x==6||x==12)&&y>=6&&y<=12)||((y==6||y==12)&&x>=6&&x<=12);break;
+  case 32760u:
+   ink=(x<=3&&(y==x+4||y==x+5))||(x>=3&&x<9&&(y==10-x||y==11-x));break;
+  case 32759u:{
+   u16 col=x/13,row=y/13;int dx=(int)(x%13)-6,dy=(int)(y%13)-6,d=dx*dx+dy*dy;
+   if(row==1)ink=(d<=36&&d>=(col&2?16:26))||((col&1)&&d<=9);
+   else ink=dx==-6||dx==6||dy==-6||dy==6||((col&2)&&(dx==-5||dx==5||dy==-5||dy==5))||
+            ((col&1)&&(row==2?((x^y)&1):(dx==dy||dx==-dy)));
+   break;}
+  default:
+   ink=(x+y<2)||(w-1-x+y<2)||(x+h-1-y<2)||(w-1-x+h-1-y<2);break;
+  }
+  bitmap_put(&BITMAP(i),x,y,!ink);
+ }
+ BITMAP(i).used=1;return BBASE+2*i;
+}
+#endif
 static u16 old_arrow_bitmap(u16 id)
 {
  GR_SCREEN_INFO si;u16 w,h,x,y,tip,base,tail,half,shaft;int i;
+#if W16_SELFLOAD
+ /* Windows 3.0 numbers for the same images: normal, pressed, inactive. */
+ if(id<=32754u&&id>=32734u){
+  static const u8 same[]={67-55,65-55,64-55,63-55,62-55,57-55,56-55,55-55,57-55,56-55,55-55,
+                          65-55,64-55,63-55,62-55,0xff,0xff,65-55,64-55,63-55,62-55};
+  if(same[32754u-id]==0xff)return 0;
+  id=32755u+same[32754u-id];
+ }
+ if(id!=32762u&&id!=32763u)return old_oem_bitmap(id);
+#else
  if(id!=32762u&&id!=32763u)return 0;
+#endif
  memset(&si,0,sizeof(si));GrGetScreenInfo(&si);
  if(si.cols<=0||si.rows<=0)return 0;
  if(si.rows>=400){w=15;h=15;}
@@ -553,6 +625,9 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
 #endif
  if(ap>0xfffau)return 0;
  if(!AW(4))return AW(2)?0:old_arrow_bitmap(AW(0));
+#if W16_SELFLOAD
+ if(AW(4)==0xfff4u)return AW(2)?0:old_arrow_bitmap(AW(0));      /* by the display driver's handle */
+#endif
  r.module=task_instance_module(AW(4));if(!r.module)return 0;
  res_name(AW(0),AW(2),name,&id);
  if(ne_res_find(r.module,2,name[0]?name:0,id,&r.off,&r.len))return 0;
@@ -1318,6 +1393,9 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  if(dw<=0||dh<=0)return 0;
 #if W16_RM_RESOURCE_BITMAPS
  if(pair&&dw>=sw&&dh>=sh)pair=0;
+#elif W16_SELFLOAD
+ /* Enlarging merges no rows. Shrinking by other factors samples them instead. */
+ if(pair&&(dw!=sw||sh!=2*dh))pair=0;
 #endif
  if(pair&&(dw!=sw||sh!=2*dh))return 0;
  s=&BITMAP(b);

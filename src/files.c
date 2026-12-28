@@ -7,6 +7,7 @@
 #include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "w16.h"
 #if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
 #define k_lopen w16_doc_k_lopen
@@ -28,7 +29,11 @@
 #define FILES 15
 #define FILE_BASE 5
 #define PATHLEN 124
+#if W16_SELFLOAD
+#define OFSTRUCT_SIZE 128       /* Windows 2.x programs reserve szPathName[120] */
+#else
 #define OFSTRUCT_SIZE 136
+#endif
 static struct { int fd; u8 used,dirty; } files[FILES];
 static char dos_cwd[PATHLEN];
 static u16 last_dos_error;
@@ -610,3 +615,63 @@ int files_executable(const char *input,char *out)
  strcpy(path,windir);path[n++]='\\';strcpy(path+n,name);
  return local_path(path,out,0);
 }
+
+#if W16_SELFLOAD
+#include <dirent.h>
+#include "filelist.h"
+/* DOS find first/next. The directory and pattern stay here; the caller's DTA
+ * carries the search number and the position to resume from. */
+#define NFIND 3
+static struct {char dir[PATHLEN],pattern[14];u16 serial;} finds[NFIND];
+static u16 dta_seg,dta_off,find_serial;
+void files_set_dta(u16 seg,u16 off){dta_seg=seg;dta_off=off;}
+u16 files_find(int first,u16 seg,u16 off,u16 attr)
+{
+    char name[PATHLEN],path[PATHLEN],*leaf;
+    DIR *d;struct dirent *e;struct stat st;struct tm *tm;
+    u16 k,n,serial,pos,want,err=18;
+    if(!dta_seg||!far_range(dta_seg,dta_off,43))return file_error(5,1);
+    if(first) {
+        if(read_name(seg,off,name))return file_errno(2);
+        if(attr&8)return file_error(18,2);              /* no volume label */
+        for(leaf=name+strlen(name);leaf>name&&leaf[-1]!='\\'&&leaf[-1]!='/'&&leaf[-1]!=':';leaf--)
+            ;
+        if(strlen(leaf)>=sizeof(finds[0].pattern))return file_error(18,2);
+        serial=++find_serial;k=serial%NFIND;pos=0;want=attr;
+        strcpy(finds[k].pattern,leaf);
+        strcpy(leaf,"X");                               /* any name: only its directory is wanted */
+        if(local_path(name,path,1))return file_error(3,2);
+        leaf=strrchr(path,'/');
+        if(leaf)*leaf=0;else strcpy(path,".");
+        strcpy(finds[k].dir,path[0]?path:"/");
+        finds[k].serial=serial;
+    } else {
+        serial=rd16(dta_seg,dta_off+1);k=serial%NFIND;
+        pos=rd16(dta_seg,dta_off+3);want=rd8(dta_seg,dta_off+5);
+        if(!serial||finds[k].serial!=serial)return file_error(18,2);
+    }
+    d=opendir(finds[k].dir);
+    if(!d)return file_error(3,2);
+    for(n=0;(e=readdir(d))!=0;n++) {
+        int isdir;
+        if(n<pos||strlen(e->d_name)>12||!filelist_matches(finds[k].pattern,e->d_name))continue;
+        if(strlen(finds[k].dir)+strlen(e->d_name)+2>sizeof(path))continue;
+        strcpy(path,finds[k].dir);strcat(path,"/");strcat(path,e->d_name);
+        if(stat(path,&st))continue;
+        isdir=S_ISDIR(st.st_mode);
+        if((isdir&&!(want&0x10))||(!isdir&&!S_ISREG(st.st_mode))||(e->d_name[0]=='.'&&!isdir&&!(want&2)))continue;
+        wr8(dta_seg,dta_off,3);wr16(dta_seg,dta_off+1,serial);wr16(dta_seg,dta_off+3,n+1);
+        wr8(dta_seg,dta_off+5,(u8)want);wr8(dta_seg,dta_off+21,isdir?0x10:0x20);
+        tm=localtime(&st.st_mtime);
+        wr16(dta_seg,dta_off+22,(tm->tm_hour<<11)|(tm->tm_min<<5)|(tm->tm_sec/2));
+        wr16(dta_seg,dta_off+24,((tm->tm_year-80)<<9)|((tm->tm_mon+1)<<5)|tm->tm_mday);
+        wr16(dta_seg,dta_off+26,(u16)st.st_size);wr16(dta_seg,dta_off+28,(u16)((u32)st.st_size>>16));
+        for(k=0;e->d_name[k];k++)wr8(dta_seg,dta_off+30+k,e->d_name[k]>='a'&&e->d_name[k]<='z'?e->d_name[k]-32:e->d_name[k]);
+        wr8(dta_seg,dta_off+30+k,0);
+        err=0;
+        break;
+    }
+    closedir(d);
+    return err?file_error(err,2):0;
+}
+#endif
