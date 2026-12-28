@@ -112,6 +112,7 @@ static struct dc *dc_get(u16 h){(void)h;return NULL;}
 static struct wnd *dc_owner;static unsigned dc_created,dc_released;static int fail_dc;
 static u16 dc_create(struct wnd *w,int p){assert(p&&!dc_owner);if(fail_dc)return 0;dc_owner=w;dc_created++;return 0x440;}
 static void dc_release(u16 h){assert(dc_owner&&h==0x440);dc_owner=0;dc_released++;}
+static void dc_destroy_owned(struct wnd*w){assert(dc_owner!=w);}
 u16 owner_button_create(u16,u16);
 int editmulti_init(struct wnd*w,u16 s,u16 o){(void)w;(void)s;(void)o;assert(0);return 0;}
 void editmulti_free(struct wnd*w){assert(!w->multiedit);}

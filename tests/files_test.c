@@ -186,6 +186,15 @@ int main(int argc,char **argv)
 
     assert(openfile("NoFile.bmp",0x100)==0&&!rd16(ofs,2));
     assert(openfile("NoFile.bmp",0)==0xffff&&rd16(ofs,2)==2);
+    h=openfile("NewExist.BMP",0x5000);assert(h!=0xffff&&!rd16(ofs,2));
+    arg(0,h);assert(k_lclose(ss,0)==0xffff); /* OF_EXIST already closed it */
+    h=openh("newexist.bmp");assert(h!=0xffff);wr8(ds,0,0x55);assert(transfer(h,1,1)==0xffff);closeh(h);
+    h=openfile("NewExist.BMP",2);assert(h!=0xffff);assert(transfer(h,1,1)==1);closeh(h);
+    assert(openfile("newexist.bmp",0x5000)!=0xffff);
+    h=openh("newexist.bmp");assert(h!=0xffff&&seekh(h,0,2)==0);closeh(h);
+    assert(openfile("../outside.bmp",0x5000)==0xffff);
+    assert(openfile("NewExist.BMP",0x1200)==0xffff);
+    assert(openfile("NewExist.BMP",0x200)==0);
     h=openfile("Exists.BMP",0x1000);assert(h!=0xffff);closeh(h);
     assert(openfile("exists.bmp",0x4000)!=0xffff);
     assert(openfile("exists.bmp",0x200)==0);assert(openh("exists.bmp")==0xffff);

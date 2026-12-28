@@ -25,7 +25,7 @@ struct wnd {int cw,ch,cx,cy,w,h,visible;u16 parent;};
 static struct wnd *win_get(u16 h){(void)h;return 0;}
 static void client_origin(struct wnd*w,int*x,int*y){(void)w;*x=*y=0;}
 static int valid_coords(u16 s,u16 o,u16 n){return s && (u32)o+n<=65536UL;}
-static u16 dc_create(struct wnd*w,int paint){assert(!w&&!paint);return 0x600;}
+static u16 window_dc(struct wnd*w,int paint){assert(!w&&!paint);return 0x600;}
 static u8 ram[65536];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==0x1000&&(u32)o+n<=65536);return ram+o;}
 '''

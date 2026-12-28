@@ -22,7 +22,7 @@ HELPERS={'mapping':('set_pair','points'),
 
 ASSET_HELPERS={
  'bitmap':('read_bitmap','put_rle4_pixel','bitmap_bits','bitmap_flood','flood_bit',
-           'flood_row_data','flood_read_row','stretch_index','stretch_color_row',
+           'flood_row_data','flood_read_row','stretch_color_row',
            'stretch_mono_colors','stretch_color_pair','stretch_pair_bitmap',
            'memory_stretch_identity','dib_span','dib_long','dib_wlong',
            'bitmap_dib_transfer','bitmap_dib','dib_dimensions','dib_device_bitmap'),

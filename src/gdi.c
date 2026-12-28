@@ -367,6 +367,23 @@ u16 dc_create(struct wnd *w, int paint)
     return d->hdc;
 }
 
+/* A private class DC is allocated on first use, not one per window slot.
+ * Its identity and drawing state survive GetDC/ReleaseDC and paint cycles. */
+u16 dc_create_owned(struct wnd *w,int paint)
+{
+    int i;u16 hdc;
+    for(i=0;i<MAXDC;i++)if(dcs[i].used&&dcs[i].owned&&dcs[i].w==w){
+        if(paint){
+            if(dcs[i].paint)return 0;
+            dcs[i].paint=1;
+        }
+        return dcs[i].hdc;
+    }
+    hdc=dc_create(w,paint);
+    if(hdc)dc_get(hdc)->owned=1;
+    return hdc;
+}
+
 void dc_release(u16 hdc)
 {
     struct dc *d = dc_get(hdc);
@@ -376,6 +393,7 @@ void dc_release(u16 hdc)
     {
         int i=(hdc-HDC_BASE)>>1,j;
         struct dcclip *old=d->clip;
+        if(d->owned)dc_clip_finish(d);
         d->clip=0;
         if(old)dc_clip_bind(d);
         dc_clip_drop(old);
@@ -391,6 +409,22 @@ void dc_release(u16 hdc)
 #endif
     dc_saved_count[(hdc-HDC_BASE)>>1] = 0;
     d->used = 0;
+}
+
+void dc_finish_paint(u16 hdc)
+{
+    struct dc *d=dc_get(hdc);
+    if(!d||!d->owned){dc_release(hdc);return;}
+#if W16_RM_CLIP
+    dc_clip_finish(d);
+#endif
+    d->paint=0;
+}
+void dc_destroy_owned(struct wnd *w)
+{
+    int i;
+    for(i=0;i<MAXDC;i++)if(dcs[i].used&&dcs[i].owned&&dcs[i].w==w)
+        dc_release(dcs[i].hdc);
 }
 
 /* Saved selections remain live references even after the live DC changes.
@@ -414,27 +448,39 @@ u32 g_SaveDC(u16 ss,u16 ap)
 #if W16_RM_CLIP
     dc_clip_retain(d->clip);
 #endif
-    dc_saved[i][n]=*d;dc_saved_count[i]++;return n+1;
+    dc_saved[i][n]=*d;
+#if W16_RM_CLIP
+    /* An update-region restriction belongs to BeginPaint, not SaveDC. */
+    dc_saved[i][n].paint_clip=0;
+    dc_saved[i][n].paint_region=0;
+#endif
+    dc_saved_count[i]++;return n+1;
 }
 u32 g_RestoreDC(u16 ss,u16 ap)
 {
-    struct dc*d=dc_get(AW(2));int i,n,target; i16 level=(i16)AW(0);
+    struct dc*d=dc_get(AW(2));int i,n,target;u8 paint; i16 level=(i16)AW(0);
     if(!d)return bitmap_restoredc(AW(2),level);
     i=(AW(2)-HDC_BASE)>>1;n=dc_saved_count[i];
     target=level<0?(long)n+level:(long)level-1;
     if(!level||target<0||target>=n)return 0;
+    paint=d->paint;
 #if W16_RM_CLIP
     {
-        struct dcclip *old=d->clip;
+        struct dcclip *effective;
+        GR_REGION_ID update;
         int j;
-        *d=dc_saved[i][target]; /* transfer the target level's reference */
-        if(old||d->clip)dc_clip_bind(d);
-        dc_clip_drop(old);
+        /* Transfer the saved user clip only after a new paint intersection
+         * (when needed) has been allocated. A failed restore changes nothing. */
+        if(!dc_clip_replace(d,dc_saved[i][target].clip))return 0;
+        effective=d->paint_clip;update=d->paint_region;
+        *d=dc_saved[i][target];
+        d->paint_clip=effective;d->paint_region=update;
         for(j=target+1;j<n;j++)dc_clip_drop(dc_saved[i][j].clip);
     }
 #else
     *d=dc_saved[i][target];
 #endif
+    if(d->owned)d->paint=paint;
     dc_saved_count[i]=target;
 #ifdef W16_LAZY_UI
     if(!target){free(dc_saved[i]);dc_saved[i]=0;}
@@ -1636,8 +1682,8 @@ u32 g_DeleteDC(u16 ss, u16 ap)
 {
     int r=ic_handle(AW(0),1); if(r>=0)return r;
     r=bitmap_deletedc(AW(0));if(r>=0)return r;
-    if (!dc_get(AW(0)))
-        return 0;
+    { struct dc *d=dc_get(AW(0));
+      if(!d||d->owned)return 0; /* window owns its private DC */ }
     dc_release(AW(0));
     return 1;
 }
@@ -1924,13 +1970,13 @@ u32 g_GetPixel(u16 ss, u16 ap)
     if (x<0 || y<0 || (d->w && (x>=d->w->cw || y>=d->w->ch)))
         goto failed;
 #if W16_RM_CLIP
-    if(d->paint&&d->clip&&dc_clip_paint_outside(d,x,y))goto failed;
+    if(d->paint&&dc_clip_paint_outside(d,x,y))goto failed;
 #endif
     memset(&gi,0,sizeof(gi));GrGetGCInfo(d->gc,&gi);
     why=3;
     if (gi.gcid!=d->gc || !(gi.mode & 0x1000)) goto failed;
 #if W16_RM_CLIP
-    if(gi.region && (!d->clip||!dc_clip_point(d,x,y)))goto failed;
+    if(gi.region && (!dc_clip_active(d)||!dc_clip_point(d,x,y)))goto failed;
 #else
     if(gi.region)goto failed;
 #endif

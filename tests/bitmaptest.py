@@ -414,8 +414,56 @@ static void resource_sprite_test(void){
  puts("resource sprite: 40 memory DCs, capacity/reuse, clipped signed copy both axes, complement, screen XOR and erase exact PASS");
 }
 #endif
+/* Real Windows maps a positive memory-to-display extent, not only its
+ * origin. All three stretch modes preserve every source pixel when enlarged. */
+static void mapped_stretch_test(void){
+ int depth,m,op,x,y,xx,yy,idx;u16 b,d;u32 want;
+ struct bitmap *src;
+ for(depth=1;depth<=4;depth+=3){
+  setup(13,11,depth);b=bitmap_create(13,11,1,depth,0,0);d=dcnew();assert(b&&d&&bitmap_select(d,b));
+  src=&BITMAP(bi(b));
+  if(depth==4)for(x=0;x<16;x++){
+   src->palette[x].r=x*13;src->palette[x].g=x*7;src->palette[x].b=x*17;
+  }
+  for(y=0;y<11;y++)for(x=0;x<13;x++)
+   bitmap_put(src,x,y,(x+3*y)&(depth==1?1:15));
+  for(m=1;m<=3;m++)for(op=0;op<3;op++){
+   gdi_map_init(&dest);dest.stretchmode=m;
+   dest.textcolor=0x123456;dest.bkcolor=0xabcdef;
+   bitmap_origin(d,1,1,-1,-1);
+   for(x=0;x<10000;x++)surface[x]=0x112233;
+   foreground=77;mode=3;
+   /* Direct and mapped enlargement, source origin and clipping phase.
+    * The mapped copy and stretch must produce the same device rectangle. */
+   if(op==1||op==2){
+    dest.mapmode=8;dest.wex=dest.wey=1;dest.vex=3;dest.vey=2;
+    dest.vx=-2;dest.vy=1;
+   }
+   if(op==0)assert(stretch(d,-2,1,39,22,1,1,13,11,0xcc0020UL));
+   else if(op==1)assert(blit(d,0,0,1,1,13,11,0xcc0020UL));
+   else assert(stretch(d,0,0,13,11,1,1,13,11,0xcc0020UL));
+   assert(foreground==77&&mode==3);
+   for(y=0;y<100;y++)for(x=0;x<100;x++){
+    want=0x112233;xx=x+2;yy=y-1;
+    if(xx>=0&&xx<39&&yy>=0&&yy<22){
+     idx=(xx/3+3*(yy/2))&(depth==1?1:15);
+     want=depth==1?(idx?dest.bkcolor:dest.textcolor):bitmap_rgb(src,idx);
+    }
+    assert(surface[y*100+x]==want);
+   }
+  }
+  gdi_map_init(&dest);dest.stretchmode=2;
+  for(x=0;x<10000;x++)surface[x]=0x112233;
+  assert(!stretch(d,0,0,4,4,1,1,13,11,0xcc0020UL));
+  for(x=0;x<10000;x++)assert(surface[x]==0x112233);
+  bitmap_shutdown();clean();
+ }
+ gdi_map_init(&dest);
+ puts("Mapped SRCCOPY and three positive stretch modes: two depths, source origin, clipping phase, preserved GC and unsupported reduction passed");
+}
 static void stretch_tests(void){
  int dw,dh,x,y,dx,dy;u16 b,d;u32 want;
+ mapped_stretch_test();
  setup(13,11,1);b=load();d=dcnew();assert(bitmap_select(d,b));
  gdi_map_init(&dest);dest.stretchmode=1;args[0]=3;args[1]=9;assert(g_SetStretchBltMode(0,0)==1);
  args[0]=4;assert(!g_SetStretchBltMode(0,0)&&dest.stretchmode==3);
@@ -1426,7 +1474,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();menu_bitmap_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();resource_sprite_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();resource_sprite_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();mapped_stretch_test();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();

@@ -122,6 +122,7 @@ test: test-input host samples
 	python3 tests/ovaltest.py
 	python3 tests/polygonapitest.py
 	python3 tests/dcstacktest.py
+	python3 tests/owndccliptest.py
 	python3 tests/lazydcstacktest.py
 	python3 tests/palettetest.py
 	python3 tests/devicecapstest.py

@@ -22,12 +22,16 @@ cold={
 # The modal open handoff is cold UI code; mode 0 has no document
 # overlay to free space in the third bank. Keep other profiles unchanged.
 if mode==0:
-    cold['user']+=('modal_edit_handoff','char_before_input','u_EndDialog')
+    cold['user']+=('modal_edit_handoff','char_before_input','u_EndDialog','u_DlgDirList')
+    cold['user']+=('window_dc','u_GetDC','u_ReleaseDC','u_BeginPaint','u_EndPaint')
+    # All resident in mode 0: keep the mapped-copy additions inside the
+    # existing legal third code bank by moving two ordinary bitmap helpers.
+    cold['bitmap']+=('bitmap_nearest','g_CreateCompatibleBitmap')
 bitmap_menu_helpers=('bitmap_menu_size','bitmap_menu_draw') if mode==0 else ()
 for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment contents.','$'),('IA-16 segment end markers.','&')):
     comment='/* '+marker+' */'
     if far.count(comment)!=1 or near.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
-    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible','bitmap_get_brushorg','bitmap_get_textalign','bitmap_focus_edge','bitmap_focus_rect','bitmap_opaque_rect','memory_stretch_identity','g_StretchBlt')+bitmap_menu_helpers)+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
+    near=near.replace(comment,comment+'\n'+''.join('        *bitmap.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('g_CreateBitmapIndirect','g_GetBitmapDimension','bitmap_rect_visible','bitmap_get_brushorg','bitmap_get_textalign','bitmap_focus_edge','bitmap_focus_rect','bitmap_opaque_rect','memory_stretch_identity','g_StretchBlt','display_scaled_copy','display_scale_rows','stretch_index')+bitmap_menu_helpers)+'        *metafile.o(".fartext.s.g_PlayMetaFile.*%s")\n'%suffix,1)
     near=near.replace(comment,comment+'\n'+''.join('        *menu.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
         ('popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','close_menu_edit','insert_menu','append_menu','delete_menu','u_InsertMenu','u_DeleteMenu')),1)
     near=near.replace(comment,comment+'\n'+''.join('        *clip.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in

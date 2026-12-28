@@ -14,7 +14,7 @@ g+=extra[:end]+'\n'
 mapping=(root/'src/mapping.c').read_text();mapper=mapping[mapping.index('static int axis('):mapping.index('int gdi_map_rect(')]
 clip=(root/'src/clip.c').read_text()
 definition=clip[clip.index('struct dcclip {'):clip.index('void dc_clip_retain')]
-functions=clip[clip.index('int dc_clip_paint_box('):clip.index('static int own_box(')]
+functions=clip[clip.index('struct dcclip *dc_clip_active('):clip.index('void dc_clip_bind(')]+clip[clip.index('int dc_clip_paint_box('):clip.index('static int own_box(')]
 pre='''#include "w16.h"
 #include <assert.h>
 #include <stdio.h>
@@ -27,9 +27,9 @@ typedef struct {unsigned char r,g,b;} RGB;
 typedef struct {int count;RGB palette[256];} GR_PALETTE;
 struct wnd{int cw,ch;};
 struct dcclip;
-struct dc{struct wnd*w;unsigned gc,wid;unsigned char paint;struct dcclip*clip;
+struct dc{struct wnd*w;unsigned gc,wid;unsigned char paint;struct dcclip*clip,*paint_clip;
  int mapmode; i16 wx,wy,vx,vy,wex,wey,vex,vey;};
-static struct wnd w={100,80};static struct dc d={&w,4,5,0,0,1,0,0,0,0,1,1,1,1};
+static struct wnd w={100,80};static struct dc d={&w,4,5,0,0,0,1,0,0,0,0,1,1,1,1};
 static int expect_x=17, expect_y=5, memcalls;
 static int cap=0x1000,region,gccalls,readcalls,palcalls,pixel=12,palcount=16;
 #if W16_RM_CLIP

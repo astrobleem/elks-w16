@@ -160,7 +160,7 @@ struct wnd {
 struct text_justify { i16 whole; u16 rem,count,error; };
 struct dcclip;
 struct dc {
-    u8   used, paint, screen_measure;
+    u8   used, paint, screen_measure, owned;
     u16  hdc;
     struct wnd *w;
     GR_WINDOW_ID wid;
@@ -175,7 +175,8 @@ struct dc {
     int  curx, cury;
     i16 brushx, brushy;
 #if W16_RM_CLIP
-    struct dcclip *clip;
+    struct dcclip *clip, *paint_clip; /* user selection and temporary update intersection */
+    GR_REGION_ID paint_region;
 #endif
 };
 
@@ -236,6 +237,9 @@ void      cursor_census(u16 *n);
 GR_COLOR  rgb_to_gr(u32 colorref);
 u32       brush_color(u16 hbrush, int *isnull);
 u16       dc_create(struct wnd *w, int paint);
+u16       dc_create_owned(struct wnd *w, int paint);
+void      dc_finish_paint(u16 hdc);
+void      dc_destroy_owned(struct wnd *w);
 #if W16_RM_CLIP
 void win_region_shutdown(void);
 int win_region_delete(u16 h);
@@ -243,6 +247,9 @@ int win_region_select(struct dc *d,u16 h);
 void dc_clip_retain(struct dcclip *clip);
 void dc_clip_drop(struct dcclip *clip);
 void dc_clip_bind(struct dc *d);
+struct dcclip *dc_clip_active(struct dc *d);
+void dc_clip_finish(struct dc *d);
+int dc_clip_replace(struct dc *d,struct dcclip *next);
 int dc_clip_paint(struct dc *d,int l,int t,int r,int b);
 int dc_clip_point(struct dc *d,int x,int y);
 int dc_clip_paint_box(struct dc *d,GR_RECT *rect);

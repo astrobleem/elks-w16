@@ -56,16 +56,56 @@ void dc_clip_drop(struct dcclip *clip)
         free(clip);
     }
 }
+struct dcclip *dc_clip_active(struct dc *d)
+{
+    return d->paint_clip?d->paint_clip:d->clip;
+}
 void dc_clip_bind(struct dc *d)
 {
-    GrSetGCRegion(d->gc,d->clip?d->clip->region:0);
+    struct dcclip *clip=dc_clip_active(d);
+    GrSetGCRegion(d->gc,clip?clip->region:0);
+}
+static struct dcclip *clip_alloc(GR_REGION_ID id)
+{
+    struct dcclip *clip=malloc(sizeof(*clip));
+    if(!clip){GrDestroyRegion(id);return 0;}
+    clip->region=id;clip->refs=1;clip->paint_kind=0;
+    return clip;
+}
+/* A class DC's user clip is persistent; a BeginPaint update rectangle is
+ * only a temporary device-space restriction on that DC. */
+static struct dcclip *paint_intersection(struct dc *d,struct dcclip *clip)
+{
+    GR_REGION_ID id=GrNewRegion();
+    if(!id)return 0;
+    if(clip)GrIntersectRegion(id,d->paint_region,clip->region);
+    else GrUnionRegion(id,d->paint_region,d->paint_region);
+    return clip_alloc(id);
+}
+int dc_clip_replace(struct dc *d,struct dcclip *next)
+{
+    struct dcclip *old=d->clip,*oldpaint=d->paint_clip,*effective=0;
+    if(d->paint_region && !(effective=paint_intersection(d,next)))return 0;
+    d->clip=next;d->paint_clip=effective;
+    if(old||next||oldpaint||effective)dc_clip_bind(d);
+    dc_clip_drop(old);dc_clip_drop(oldpaint);
+    return 1;
+}
+void dc_clip_finish(struct dc *d)
+{
+    struct dcclip *old=d->paint_clip;
+    if(!d->paint_region)return;
+    d->paint_clip=0;
+    dc_clip_bind(d);
+    dc_clip_drop(old);
+    GrDestroyRegion(d->paint_region);
+    d->paint_region=0;
 }
 static int install(struct dc *d,GR_REGION_ID id)
 {
-    struct dcclip *next=malloc(sizeof(*next)), *old=d->clip;
-    if(!next){GrDestroyRegion(id);return 0;}
-    next->region=id;next->refs=1;next->paint_kind=0;
-    d->clip=next;dc_clip_bind(d);dc_clip_drop(old);
+    struct dcclip *next=clip_alloc(id);
+    if(!next)return 0;
+    if(!dc_clip_replace(d,next)){dc_clip_drop(next);return 0;}
     return 1;
 }
 static GR_REGION_ID new_rect(GR_RECT *rect)
@@ -82,14 +122,22 @@ int dc_clip_paint(struct dc *d,int l,int t,int r,int b)
     if(rect.x==0&&rect.y==0&&rect.width>0&&rect.height>0&&d->w&&
        rect.width==d->w->cw&&rect.height==d->w->ch)return 1;
     id=new_rect(&rect);
-    return id&&install(d,id);
+    if(!id)return 0;
+    if(d->owned){
+        d->paint_region=id;
+        d->paint_clip=paint_intersection(d,d->clip);
+        if(!d->paint_clip){GrDestroyRegion(id);d->paint_region=0;return 0;}
+        dc_clip_bind(d);
+        return 1;
+    }
+    return install(d,id);
 }
 /* Regions attached to DCs are immutable, including across SaveDC/RestoreDC.
  * The server confirms the bounds once. No region or query failure is unknown,
  * not an empty clip, so those cases retain the original request path. */
 int dc_clip_paint_box(struct dc *d,GR_RECT *rect)
 {
-    struct dcclip *clip=d->clip;
+    struct dcclip *clip=dc_clip_active(d);
     int kind;
     if(!d->paint||!clip)return 0;
     if(clip->paint_kind){*rect=clip->paint_box;return clip->paint_kind;}
@@ -110,11 +158,13 @@ int dc_clip_paint_outside(struct dc *d,int x,int y)
 }
 int dc_clip_point(struct dc *d,int x,int y)
 {
-    return !d->clip||(!dc_clip_paint_outside(d,x,y)&&GrPointInRegion(d->clip->region,x,y));
+    struct dcclip *clip=dc_clip_active(d);
+    return !clip||(!dc_clip_paint_outside(d,x,y)&&GrPointInRegion(clip->region,x,y));
 }
 static int own_box(struct dc *d,GR_RECT *rect)
 {
-    if(d->clip)return GrGetRegionBox(d->clip->region,rect);
+    struct dcclip *clip=dc_clip_active(d);
+    if(clip)return GrGetRegionBox(clip->region,rect);
     dc_bounds(d,rect);
     return rect->width>0 && rect->height>0 ? MWREGION_SIMPLE : MWREGION_NULL;
 }
@@ -135,7 +185,8 @@ static u32 clip_rect(u16 ss,u16 ap,int intersect)
     cut=new_rect(&rect);
     if(!cut)return MWREGION_ERROR;
     if(intersect&&!d->clip)
-        return install(d,cut)?(rect.width&&rect.height?MWREGION_SIMPLE:MWREGION_NULL):MWREGION_ERROR;
+        return install(d,cut)?(d->paint_region?own_box(d,&rect):
+            (rect.width&&rect.height?MWREGION_SIMPLE:MWREGION_NULL)):MWREGION_ERROR;
     if(!d->clip){dc_bounds(d,&rect);base=new_rect(&rect);}
     dst=(d->clip||base)?GrNewRegion():0;
     if(dst){
@@ -148,7 +199,7 @@ static u32 clip_rect(u16 ss,u16 ap,int intersect)
     if(!dst)return MWREGION_ERROR;
     kind=GrGetRegionBox(dst,&rect);
     if(kind==MWREGION_ERROR){GrDestroyRegion(dst);return kind;}
-    return install(d,dst)?kind:MWREGION_ERROR;
+    return install(d,dst)?(d->paint_region?own_box(d,&rect):kind):MWREGION_ERROR;
 }
 u32 g_ExcludeClipRect(u16 ss,u16 ap){return clip_rect(ss,ap,0);}
 u32 g_IntersectClipRect(u16 ss,u16 ap){return clip_rect(ss,ap,1);}
@@ -401,10 +452,11 @@ u32 g_RectVisible(u16 ss,u16 ap)
     if(!d)return bitmap_rect_visible(h,l,t,r,b);
     if(!gdi_map_rect(d,&l,&t,&r,&b)||!bounded(d,l,t,r,b,&rect))return 0;
 #if W16_RM_CLIP
-    if(d->clip){
-        int kind=GrRectInRegion(d->clip->region,rect.x,rect.y,rect.width,rect.height);
+    {struct dcclip *clip=dc_clip_active(d);
+    if(clip){
+        int kind=GrRectInRegion(clip->region,rect.x,rect.y,rect.width,rect.height);
         return kind==MWRECT_ALLIN||kind==MWRECT_PARTIN;
-    }
+    }}
 #endif
     return 1;
 }

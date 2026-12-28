@@ -460,7 +460,7 @@ u32 k_OpenFile(u16 ss,u16 ap)
         if(read_name(seg,off+8,name)) goto failed;
     } else if(read_name(AW(8),AW(6),name)) goto failed;
     if((style&0x048c) || ((style&0x70)>0x40) ||
-       ((style&0x1000)&&(style&(0x200|0x4000)))) { errno=EINVAL;goto failed; }
+       ((style&0x1000)&&(style&0x200))) { errno=EINVAL;goto failed; }
     if(local_path(name,path,(style&(0x1000|0x100|0x4000))!=0)) goto failed;
     parsed=1;
     if(style&0x100) { h=0;goto result; } /* OF_PARSE */
