@@ -59,7 +59,7 @@ u32 win_send(struct wnd*w,u16 msg,u16 key,u32 lp){callbacks++;if(intercept&&w==n
 keys=u[u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'):u.index('    case GR_EVENT_TYPE_BUTTON_DOWN:',u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'))]
 pre='\n'.join(x for x in (root/'src/wapi.h').read_text().splitlines() if x.startswith(('#define WM_','#define WS_','#define SC_')))+'\n'+pre
 state=u[u.index('#define INPUT_KEY'):u.index('/* MSG.time is a real clock tick')]
-code=pre+state+(root/'src/keyscan.c').read_text().replace('#include "w16.h"','').split('u32 k_VkKeyScan(')[0]+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('u_TranslateMessage')+fn('default_system_key')
+code=pre+state+(root/'src/keyscan.c').read_text().replace('#include "w16.h"','').split('u32 k_VkKeyScan(')[0]+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('char_before_input')+fn('u_TranslateMessage')+fn('default_system_key')
 modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
 modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(struct wnd*d,u16 key,u8 ch,u32 lp){struct{u16 msg,wp;u32 lp;u8 ch;}m={WM_SYSKEYDOWN,key,lp,ch};switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
