@@ -35,6 +35,7 @@ static u16 args[14];
 #define AL(n) ((u32)AW(n)|((u32)AW((n)+2)<<16))
 #define GR_MODE_COPY 0
 #define GR_MODE_AND 1
+#define GR_MODE_XOR 2
 #define MWROP_COPY 0
 #define GR_RGB(r,g,b) ((r)|((g)<<8)|((b)<<16))
 static u8 resource[65536],rams[32][16384],output[65536];static u16 length;
@@ -113,7 +114,7 @@ static int palettized;
 static int screen_cols=100,screen_rows=100;
 static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=screen_cols;i->rows=screen_rows;i->pixtype=palettized?MWPF_PALETTE:0;i->ncolors=palettized?16:0;}
 static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
-static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):src):foreground;}}
+static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):mode==GR_MODE_XOR?(surface[y*surface_width+x]^src):src):foreground;}}
 static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;fill_requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
 /* Model the existing server's COPY bitmap words, including opaque zero bits. */
 static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
@@ -341,6 +342,49 @@ static void memory_identity_stretch_test(void){
  }
  bitmap_shutdown();clean();puts("identity memory StretchBlt: three modes, both depths, clipped phase, origins, overlap and atomic refusals passed");
 }
+#if W16_RM_RESOURCE_BITMAPS
+/* Ordinary independently generated sprite fixture, no application assets. */
+static void resource_sprite_test(void){
+ int i,x,y,flipx,flipy,inv;u16 handles[ND],src,dst,sh,dh;struct bitmap *s,*d;
+ bitmap_shutdown();clean();
+ for(i=0;i<ND;i++){handles[i]=dcnew();assert(handles[i]&&handles[i]==DBASE+2*i);}
+ assert(!dcnew());assert(bitmap_deletedc(handles[ND/2])==1);assert(dcnew()==handles[ND/2]);
+ bitmap_shutdown();clean();
+ native_palette.count=16;
+ for(i=0;i<16;i++)native_palette.palette[i].r=native_palette.palette[i].g=native_palette.palette[i].b=i*17;
+ src=dcnew();dst=dcnew();sh=bitmap_create(7,5,1,4,0,0);dh=bitmap_create(9,7,1,4,0,0);
+ assert(src&&dst&&sh&&dh&&bitmap_select(src,sh)&&bitmap_select(dst,dh));
+ s=&BITMAP(bi(sh));d=&BITMAP(bi(dh));
+ for(y=0;y<5;y++)for(x=0;x<7;x++)bitmap_put(s,x,y,(x+3*y)&15);
+ for(flipx=0;flipx<2;flipx++)for(flipy=0;flipy<2;flipy++)for(inv=0;inv<2;inv++){
+  for(y=0;y<7;y++)for(x=0;x<9;x++)bitmap_put(d,x,y,13);
+  assert(memory_stretch(dst,src,-2,1,7,5,flipx?7:0,flipy?5:0,flipx?-7:7,flipy?-5:5,inv?0x00330008UL:0x00cc0020UL));
+  for(y=0;y<7;y++)for(x=0;x<9;x++){
+   int expected=13;
+   if(y>=1&&y<6&&x<5){
+    int sx=flipx?6-(x+2):x+2,sy=flipy?4-(y-1):y-1;
+    expected=((sx+3*sy)&15)^(inv?15:0);
+   }
+   assert(bitmap_index(d,x,y)==expected);
+  }
+ }
+ assert(!memory_stretch(src,src,0,0,7,5,7,0,-7,5,0x00cc0020UL));
+ indexed=1;mode=3;foreground=77;
+ for(i=0;i<10000;i++)surface[i]=(i*3)&15;
+ assert(blit(src,-1,2,0,0,7,5,0x00660046UL));
+ for(y=0;y<100;y++)for(x=0;x<100;x++){
+  int expected=((100*y+x)*3)&15;
+  if(x<6&&y>=2&&y<7)expected^=(x+1+3*(y-2))&15;
+  assert(surface[y*100+x]==(u32)expected);
+ }
+ assert(mode==3&&foreground==77);
+ assert(blit(src,-1,2,0,0,7,5,0x00660046UL));
+ for(i=0;i<10000;i++)assert(surface[i]==(u32)((i*3)&15));
+ indexed=0;
+ bitmap_shutdown();clean();
+ puts("resource sprite: 40 memory DCs, capacity/reuse, clipped signed copy both axes, complement, screen XOR and erase exact PASS");
+}
+#endif
 static void stretch_tests(void){
  int dw,dh,x,y,dx,dy;u16 b,d;u32 want;
  setup(13,11,1);b=load();d=dcnew();assert(bitmap_select(d,b));
@@ -1353,7 +1397,7 @@ static void tall_atlas_test(void)
 int main(int argc,char**argv){
  old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
- asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();return 0;
+ asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();resource_sprite_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();return 0;
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();

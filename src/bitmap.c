@@ -21,14 +21,16 @@
 #define BBASE 0x0a00
 #define DBASE 0x0c00
 #define NB 16
-#define ND 8
 #define DEFAULT_BITMAP 0x0aff
 #include "bitmap-storage.h"
 #if W16_RM_RESOURCE_BITMAPS
 #define BITMAP_LIMIT 96
+/* The resource profile keeps more live sprite and mask DCs. */
+#define ND 40
 #define DDB_HEIGHT_LIMIT 2048
 #else
 #define BITMAP_LIMIT NB
+#define ND 8
 #define DDB_HEIGHT_LIMIT 480
 #define bitmap_writable(b) 1
 #endif
@@ -967,7 +969,11 @@ u32 g_BitBlt(u16 ss,u16 ap)
 #if W16_RM_RESOURCE_BITMAPS
  if(rop==0x00330008UL)return bitmap_draw_inverted(d,s,dx,dy,sx,sy,w,h);
 #endif
- if(rop==0x00220326UL||rop==0x00660046UL)return 0;
+ if(rop==0x00220326UL
+#if !W16_RM_RESOURCE_BITMAPS
+    ||rop==0x00660046UL
+#endif
+    )return 0;
  /* E2 is S ? P : D. A monochrome source expands using the destination
   * text/background colours; admit only full-bit masks (also their inverse).
   * No readback or destination rewrite is needed for the zero-mask pixels. */
@@ -989,7 +995,11 @@ u32 g_BitBlt(u16 ss,u16 ap)
  GrGetGCInfo(d->gc,&old);
  /* Query-only native screen-AND capability; old/Tandy backends refuse. */
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
- GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
+ GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:
+#if W16_RM_RESOURCE_BITMAPS
+   rop==0x00660046UL?GR_MODE_XOR:
+#endif
+   GR_MODE_COPY);
  if(rop==0x00cc0020UL&&s->bpp==4)
   display_copy4(d,s,dx,dy,sx,sy,w,h,old.usebackground,0);
  else
@@ -1290,6 +1300,45 @@ static int memory_stretch_identity(int dm,int sm,int dx,int dy,int sx,int sy,int
  if(!clip_axis(&x,&ax,&ww,d->w,s->w)||!clip_axis(&y,&ay,&hh,d->h,s->h))return 1;
  return memory_copy(d,dm,x,y,s,sm,ax,ay,ww,hh,0xcc);
 }
+#if W16_RM_RESOURCE_BITMAPS
+/* Equal-length DDB spans with signed source extents use pixel-for-pixel
+ * mirroring. Respect both DC origins, clip before writing, and preserve
+ * palette conversion (including monochrome text/background expansion).
+ * Same-bitmap mirrored feedback is unsupported; normal overlap remains
+ * handled by memory_stretch_identity. */
+static int memory_stretch_signed(int dm,int sm,int dx,int dy,int sx,int sy,
+                                  int w,int h,int flipx,int flipy,u16 rop)
+{
+ int db,sb,row,col,i,m;long l,t,r,b,px,py;
+ struct bitmap *d,*s;u8 map[16],index;u32 rgb;
+ if(sm<0||(db=bi(memory[dm].bitmap))<0||(sb=bi(memory[sm].bitmap))<0||db==sb)return 0;
+ d=&BITMAP(db);s=&BITMAP(sb);
+ if(!memory_point(dm,&dx,&dy)||!memory_point(sm,&sx,&sy))return 0;
+ l=dx<0?-(long)dx:0;t=dy<0?-(long)dy:0;
+ r=(long)d->w-dx;if(r>w)r=w;
+ b=(long)d->h-dy;if(b>h)b=h;
+ if(flipx){px=(long)sx-s->w;if(l<px)l=px;if(r>sx)r=sx;}
+ else{px=-(long)sx;if(l<px)l=px;px=(long)s->w-sx;if(r>px)r=px;}
+ if(flipy){py=(long)sy-s->h;if(t<py)t=py;if(b>sy)b=sy;}
+ else{py=-(long)sy;if(t<py)t=py;py=(long)s->h-sy;if(b>py)b=py;}
+ if(l>=r||t>=b)return 1;
+ if(!bitmap_writable(d))return 0;
+ m=d->bpp==1?1:15;
+ for(i=0;i<(s->bpp==1?2:16);i++){
+  if(s->bpp==1&&d->bpp==1)map[i]=i;
+  else if(d->bpp==1)map[i]=bitmap_rgb(s,i)==memory[sm].bkcolor;
+  else{rgb=s->bpp==1?(i?memory[dm].bkcolor:memory[dm].textcolor):bitmap_rgb(s,i);map[i]=bitmap_nearest(d,rgb);}
+  if(rop==0x33)map[i]^=m;
+ }
+ for(row=t;row<b;row++)for(col=l;col<r;col++){
+  px=flipx?(long)sx-1-col:(long)sx+col;
+  py=flipy?(long)sy-1-row:(long)sy+row;
+  index=map[bitmap_index(s,(int)px,(int)py)];
+  bitmap_put(d,dx+col,dy+row,index);
+ }
+ return 1;
+}
+#endif
 u32 g_StretchBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(22));int m=di(AW(12)),dm=di(AW(22)),b,x,y,end,limitx,limity,pair;u32 rop=AL(0);
@@ -1298,7 +1347,14 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  struct bitmap*s;GR_SCREEN_INFO si;GR_GC_INFO old;
  int ax,ay,bx,by;
  if(dm>=0){
+#if W16_RM_RESOURCE_BITMAPS
+  if(ap>0xffe8u||dw<=0||dh<=0||(rop!=0x00cc0020UL&&rop!=0x00330008UL)
+     ||dw!=(sw<0?-sw:sw)||dh!=(sh<0?-sh:sh))return 0;
+  if(sw<0||sh<0||rop==0x00330008UL)
+   return memory_stretch_signed(dm,m,dx,dy,sx,sy,dw,dh,sw<0,sh<0,(u16)(rop>>16));
+#else
   if(ap>0xffe8u||rop!=0x00cc0020UL||dw<=0||dh<=0||dw!=sw||dh!=sh)return 0;
+#endif
   return memory_stretch_identity(dm,m,dx,dy,sx,sy,dw,dh);
  }
  if(!d||m<0||(b=bi(memory[m].bitmap))<0)return 0;
