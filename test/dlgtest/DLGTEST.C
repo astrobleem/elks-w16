@@ -89,7 +89,13 @@ static int test_modeless(HINSTANCE inst, DLGPROC proc)
     if (test_msg(dlg, hidden, WM_KEYDOWN, VK_TAB, 0) ||
         test_msg(dlg, dlg, WM_QUIT, 0, 0) || IsDialogMessage(dlg, 0)) return 15;
     EndDialog(dlg, IDCANCEL);
-    if (!IsWindow(dlg)) return 16;
+    /* Genuine Win3 modeless EndDialog hides but retains the HWND/controls.
+     * Explicit destruction still belongs to the caller. Re-show the same
+     * dialog before exercising its normal keyboard and command path. */
+    if (!IsWindow(dlg) || !IsWindow(edit) || IsWindowVisible(dlg) || destroys ||
+        test_msg(dlg, edit, WM_CHAR, 'X', 1)) return 16;
+    ShowWindow(dlg,SW_SHOW);SetFocus(edit);
+    if (!IsWindowVisible(dlg) || GetFocus()!=edit) return 16;
     if (!test_msg(dlg, edit, WM_CHAR, 'Z', 1) ||
         GetDlgItemText(dlg, ID_EDIT, buf, sizeof(buf)) != 5 || buf[4] != 'Z') return 17;
     if (!test_msg(dlg, edit, WM_KEYDOWN, VK_TAB, 0) || GetFocus() != ok) return 18;

@@ -161,6 +161,10 @@ static void measure(struct menu *mn, int x)
         mn->aw[k] = (i16)(a ? text_w(a, (int)strlen(a)) : 0);
         mn->mx[k] = (i16)(m > 0 ? text_w(lb, m) : 0);
         mn->mw[k] = (i16)(m >= 0 ? text_w(lb + m, 1) : 0);
+        if(mn->t.it[k].flags&MF_BITMAP){
+            int bw,bh;
+            if(bitmap_menu_size(mn->t.it[k].bitmap,&bw,&bh))mn->tw[k]=bw;
+        }
         if (mn->t.it[k].parent == 0xFF) {
             mn->x0[k] = (i16)x;
             x += mn->tw[k] + 12;
@@ -386,12 +390,20 @@ void menu_census(u16 *n)
             (*n)++;
 }
 
-static void draw_label(GR_WINDOW_ID wid, struct menu *mn, int k, int x, int y, GR_COLOR c)
+static void draw_label(GR_WINDOW_ID wid, struct menu *mn, int k, int x, int y, GR_COLOR c, GR_COLOR bg, int height)
 {
     char lb[32];
     int m;
     const char *a;
     int n = label(mn->t.it[k].text, lb, &m, &a);
+    if(mn->t.it[k].flags&MF_BITMAP){
+        int bw,bh;
+        if(bitmap_menu_size(mn->t.it[k].bitmap,&bw,&bh)) {
+            if(bh>height)bh=height;
+            bitmap_menu_draw(mn->t.it[k].bitmap,wid,x,y+(height-bh)/2,bw,bh,c,bg);
+        }
+        return;
+    }
     gdi_fg(c);
     gdi_usebg(0);
     if (n)
@@ -417,14 +429,15 @@ void menu_draw_bar(struct wnd *w, int y)
             continue;
         if (hi)
             gdi_fill(w->frame, GR_RGB(0, 0, 170), mn->x0[k], y, mn->x1[k] - mn->x0[k], MENUH - 1);
-        draw_label(w->frame, mn, k, mn->x0[k] + 6, y + 1, hi ? white : gray ? GR_RGB(128, 128, 128) : black);
+        draw_label(w->frame, mn, k, mn->x0[k] + 6, y + 1, hi ? white : gray ? GR_RGB(128, 128, 128) : black,
+                   hi ? GR_RGB(0,0,170) : white, MENUH-2);
     }
 }
 
 static void draw_row(int r)
 {
     struct menu *mn = menus[pop.mi];
-    int k = pop.item[r], y = pop.ry[r], hi = r == pop.sel;
+    int k = pop.item[r], y = pop.ry[r], height = pop.ry[r+1]-y, hi = r == pop.sel;
     const struct menu_item *it = &mn->t.it[k];
     GR_COLOR black = GR_RGB(0, 0, 0), white = GR_RGB(255, 255, 255), gray = GR_RGB(128, 128, 128), c;
     if (it->flags & MF_SEPARATOR) {
@@ -433,17 +446,17 @@ static void draw_row(int r)
         GrLine(pop.wid, gdi_gc, 1, y + SEPH / 2, pop.w - 2, y + SEPH / 2);
         return;
     }
-    gdi_fill(pop.wid, hi ? GR_RGB(0, 0, 170) : white, 1, y, pop.w - 2, ITEMH);
+    gdi_fill(pop.wid, hi ? GR_RGB(0, 0, 170) : white, 1, y, pop.w - 2, height);
     c = hi ? white : (it->flags & MF_GRAYED) ? gray : black;
     if (it->flags & MF_CHECKED) {               /* check mark */
-        int cy = y + ITEMH / 2;
+        int cy = y + height / 2;
         gdi_fg(c);
         GrLine(pop.wid, gdi_gc, 3, cy, 5, cy + 2);
         GrLine(pop.wid, gdi_gc, 5, cy + 2, 9, cy - 3);
         GrLine(pop.wid, gdi_gc, 3, cy + 1, 5, cy + 3);
         GrLine(pop.wid, gdi_gc, 5, cy + 3, 9, cy - 2);
     }
-    draw_label(pop.wid, mn, k, 13, y + 1, c);
+    draw_label(pop.wid, mn, k, 13, y + 1, c, hi ? GR_RGB(0,0,170) : white, height-2);
     if (mn->aw[k]) {
         const char *a = strchr(it->text, '\t') + 1;
         GrText(pop.wid, gdi_gc, pop.w - 6 - mn->aw[k], y + 1, (void *)a, (int)strlen(a), GR_TFASCII | GR_TFTOP);
@@ -575,12 +588,15 @@ static void open_popup(int mi, int top, int sel_first)
     pop.top = (u8)top;
     pop.sel = -1;
     for (k = 0; k < mn->t.n && pop.rows < MENU_MAXITEMS; k++) {
-        int iw;
+        int iw,ih=ITEMH,bw,bh;
         if (mn->t.it[k].parent != top)
             continue;
+        if(mn->t.it[k].flags&MF_SEPARATOR)ih=SEPH;
+        else if((mn->t.it[k].flags&MF_BITMAP)&&bitmap_menu_size(mn->t.it[k].bitmap,&bw,&bh)&&bh+2>ih)ih=bh+2;
+        if(ih>32760-y)break;
         pop.item[pop.rows] = (u8)k;
         pop.ry[pop.rows++] = (i16)y;
-        y += (mn->t.it[k].flags & MF_SEPARATOR) ? SEPH : ITEMH;
+        y += ih;
         iw = mn->tw[k] + (mn->aw[k] ? mn->aw[k] + 12 : 0);
         if (iw > wmax)
             wmax = iw;
@@ -619,7 +635,7 @@ static int sys_index(struct wnd *w)
 
 static struct menu *system_menu(struct wnd *w)
 {
-    static const struct menu_item close_item = { 0, SC_CLOSE, 0, "&Close\tAlt+F4" };
+    static const struct menu_item close_item = { 0, SC_CLOSE, 0, "&Close\tAlt+F4", 0 };
     struct menu *mn;
     int i;
     if(!w || !(w->style&WS_SYSMENU) || (w->style&WS_CAPTION)!=WS_CAPTION || w->ctl)return 0;
@@ -992,7 +1008,7 @@ u32 u_GetMenuString(u16 ss,u16 ap)
     if((i16)max<=0 || !(off||seg) || (u32)off+max>0x10000UL ||
        ((u32)seg<<4)+off+max>0x100000UL) return 0;
     it=find_item(AW(10),AW(8),AW(0),&mn);
-    if(it) while(n+1<max && it->text[n]) {
+    if(it && !(it->flags&MF_BITMAP)) while(n+1<max && it->text[n]) {
         wr8(seg,off+n,it->text[n]);n++;
     }
     wr8(seg,off+n,0);
@@ -1019,6 +1035,16 @@ static int close_menu_edit(struct menu *mn)
     return 1;
 }
 
+/* A Win16 MF_BITMAP argument is the low WORD of lpNewItem, not a
+ * pointer. Menus borrow the live bitmap; resource/owner-draw/popup creation
+ * and variable-height menu bars remain separate unsupported features. */
+static int menu_bitmap_ok(u16 h,int bar)
+{
+    int bw,bh;
+    return bitmap_menu_size(h,&bw,&bh)&&bw>0&&bh>0&&bw<=scr_w-21&&
+           bh<=(bar?MENUH-2:scr_h-3);
+}
+
 /* The actual menu is flat storage with nested parent links. Shift only
  * indices, not popup tokens. MDI-generated rows remain an owned tail. */
 static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int append)
@@ -1029,7 +1055,8 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     /* Remember the popup before lookup. MDI sync may close it,
      * leaving a highlighted title that needs to be repainted. */
     int sub,x,k,count,closed,was_open=pop.open;
-    if((flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))||
+    if((flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR|MF_BITMAP))||
+       ((flags&MF_BITMAP)&&(flags&MF_SEPARATOR))||
        (append&&(flags&MF_BYPOSITION)))return 0;
     if(!(mn=menu_of(hm,&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
     n=mn->t.n;base=n-mn->mdi_count;at=base;
@@ -1048,7 +1075,10 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     memset(&item,0,sizeof(item));
     item.parent=(u8)sub;
     item.flags=flags&~MF_BYPOSITION;
-    if(!(flags&MF_SEPARATOR)){
+    if(flags&MF_BITMAP){
+        if(!menu_bitmap_ok(off,item.parent==0xff))return 0;
+        item.bitmap=off;item.id=id;
+    }else if(!(flags&MF_SEPARATOR)){
         if(!(seg||off))return 0;
         for(i=0;i<sizeof(item.text);i++){
             if((u32)off+i>0xffffUL || ((u32)seg<<4)+off+i>0xfffffUL)return 0;
@@ -1096,20 +1126,23 @@ u32 u_AppendMenu(u16 ss,u16 ap)
     return ap<=0xfff6u?append_menu(AW(8),AW(6),AW(4),AW(2),AW(0)):0;
 }
 
-/* ModifyMenu: update existing string commands/separators. Popup replacement
- * and bitmap/owner-drawn items need different ownership and are refused. */
+/* ModifyMenu: update string, borrowed bitmap and separator commands.
+ * Popup replacement and owner-drawn items still have different ownership. */
 static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
 {
     struct menu *mn;
     struct menu_item *it;
     u16 i;
-    int was_open=pop.open;
+    int was_open=pop.open,closed=0;
     char text[sizeof(mn->t.it[0].text)];
-    if(flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR)) return 0;
+    if((flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR|MF_BITMAP))||
+       ((flags&MF_BITMAP)&&(flags&MF_SEPARATOR))) return 0;
     it=find_item(hm,pos,flags,&mn);
     if(!it || (it->flags&MF_POPUP)) return 0;
     text[0]=0;
-    if(!(flags&MF_SEPARATOR)) {
+    if(flags&MF_BITMAP){
+        if(!menu_bitmap_ok(off,it->parent==0xff))return 0;
+    }else if(!(flags&MF_SEPARATOR)) {
         if(!(seg||off)) return 0;
         for(i=0;i<sizeof(text);i++) {
             if((u32)off+i>0xffffUL || ((u32)seg<<4)+off+i>0xfffffUL) return 0;
@@ -1118,11 +1151,14 @@ static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
         }
         if(i==sizeof(text)) return 0;
     }
+    if((flags|it->flags)&MF_BITMAP)closed=close_menu_edit(mn);
+    it->bitmap=(flags&MF_BITMAP)?off:0;
     it->id=flags&MF_SEPARATOR?0:id;
     it->flags=(it->flags&MF_END)|(flags&~MF_BYPOSITION);
     strcpy(it->text,text);
     measure(mn,mn->x0[0]);
     if(was_open || it->parent==0xff)menu_changed(mn);
+    if(closed)ready_write();
     return 1;
 }
 

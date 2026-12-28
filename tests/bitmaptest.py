@@ -9,7 +9,8 @@ code=r"""
 #include <string.h>
 #include <stdio.h>
 typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef int16_t i16;
-typedef int GR_WINDOW_ID;typedef int GR_GC_ID;
+typedef int GR_WINDOW_ID;typedef int GR_GC_ID;typedef u32 GR_COLOR;
+static GR_GC_ID gdi_gc=2;
 typedef struct{int cols,rows,pixtype,ncolors;}GR_SCREEN_INFO;
 typedef struct{int count;struct{u8 r,g,b,pad;}palette[256];}GR_PALETTE;
 static GR_PALETTE native_palette;
@@ -116,6 +117,7 @@ static void GrGetScreenInfo(GR_SCREEN_INFO*i){i->cols=screen_cols;i->rows=screen
 static void GrFindColor(int color,GR_PIXELVAL*px){*px=nearest(color);}
 static void GrPoint(int p,int g,int x,int y){assert(x>=0&&y>=0);if(p==3){assert(pixlive&&x<640&&y<480);pixdata[y*640+x]=foreground;}else{assert(p==1&&x<surface_width&&y<100);int src=(pixel_flags&1)?(int)foreground:nearest(foreground);surface[y*surface_width+x]=indexed?(mode==GR_MODE_AND?(surface[y*surface_width+x]&src):mode==GR_MODE_XOR?(surface[y*surface_width+x]^src):src):foreground;}}
 static void GrFillRect(int p,int g,int x,int y,int w,int h){int a,b;requests++;fill_requests++;for(b=0;b<h;b++)for(a=0;a<w;a++)GrPoint(p,g,x+a,y+b);}
+static void gdi_fill(GR_WINDOW_ID wid,GR_COLOR color,int x,int y,int w,int h){GrSetGCForeground(gdi_gc,color);GrFillRect(wid,gdi_gc,x,y,w,h);}
 /* Model the existing server's COPY bitmap words, including opaque zero bits. */
 static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
  int xx,yy,fg=foreground,bytes=2*((w+15)/16)*h;
@@ -203,6 +205,33 @@ static void setup(int w,int h,int bpp){
 }
 static u16 load(void){args[2]=5;return u_LoadBitmap(0,0);}
 static void clean(void){int i;assert(!seglive&&!pixlive&&!gclive);for(i=0;i<BITMAP_LIMIT;i++)assert(!BITMAP_PRESENT(i));}
+/* User menu drawing borrows actual owned pixels: mono remaps both
+ * selection colors; a color tile retains exact palette pixels and the
+ * scratch GC's previous raw foreground and use-background setting. */
+static void menu_bitmap_test(void){
+ u16 b;int w,h,row,col,i,depth,live;u32 expected[36];
+ for(depth=1;depth<=4;depth+=3){
+  setup(9,4,depth);b=load();assert(b);i=bi(b);live=seglive;
+  assert(bitmap_menu_size(b,&w,&h)&&w==9&&h==4);
+  assert(!bitmap_menu_size(0xffff,&w,&h));
+  for(row=0;row<4;row++)for(col=0;col<9;col++){
+   u8 ix=bitmap_index(&BITMAP(i),col,row);
+   expected[row*9+col]=depth==1?(ix?0x00112233UL:0x00aabbccUL):bitmap_rgb(&BITMAP(i),ix);
+  }
+  memset(surface,0x5a,sizeof(surface));mode=GR_MODE_COPY;indexed=0;
+  foreground=7;pixel_flags=1;usebackground=1;
+  bitmap_menu_draw(b,1,10,11,9,4,0x00aabbccUL,0x00112233UL);
+  for(row=0;row<4;row++)for(col=0;col<9;col++){
+   assert(surface[(row+11)*surface_width+10+col]==expected[row*9+col]);
+   {u8 ix=bitmap_index(&BITMAP(i),col,row);assert(expected[row*9+col]==(depth==1?(ix?0x00112233UL:0x00aabbccUL):bitmap_rgb(&BITMAP(i),ix)));}
+  }
+  assert(surface[10*surface_width+10]==0x5a5a5a5aUL&&seglive==live);
+  if(depth==4)assert(foreground==7&&(pixel_flags&1)&&usebackground==1);
+  assert(bitmap_delete(b)==1&&!bitmap_menu_size(b,&w,&h));clean();
+ }
+ pixel_flags=0;usebackground=0;
+ puts("Borrowed menu bitmap: monochrome colors, color pixel copy, GC restore and ownership passed");
+}
 static void library_bitmap_test(void){
  u16 h;
  setup(9,2,1);args[2]=0xffff;assert(!u_LoadBitmap(0,0));
@@ -1395,7 +1424,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- old_arrow_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
+ old_arrow_test();menu_bitmap_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();resource_sprite_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();return 0;
 #endif

@@ -4188,8 +4188,24 @@ fail_template:
 u32 u_EndDialog(u16 ss, u16 ap)
 {
     struct wnd *d = win_get(AW(2));
-    if (!d || d->isdialog!=1)
+    if (!d || !d->isdialog)
         return 0;
+    /* Win3's modeless EndDialog hides the window, but does not destroy
+     * the borrowed HWND or its children. The caller still owns destruction.
+     * Unlike DialogBox there is no nested result loop to finish. */
+    if(d->isdialog==2){
+        struct wnd *w=win_get(focus_hwnd);
+        u16 focus=focus_hwnd,owner=d->owner;
+        int restore=w&&(w==d||window_child_of(w,d->hwnd));
+        show_window(d,0);
+        if(restore&&focus_hwnd==focus){
+            w=win_get(owner);
+            if(w&&w->visible&&!blocked(w))set_focus(w);
+            else {set_focus(0);if(!focus_hwnd)GrSetFocus(GR_ROOT_WINDOW_ID);}
+        }
+        ready_write();
+        return 1;
+    }
     d->ended = 1;
     d->result = AW(0);
     vlog("w16: EndDialog(%04x, %u)\n", d->hwnd, d->result);

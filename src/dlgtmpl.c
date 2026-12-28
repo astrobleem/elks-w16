@@ -144,6 +144,7 @@ static int menu_items(const u8 *d, u16 len, u16 *p, struct menu_item *items, u16
         it->flags = fl & (u16)~MF_END;
         it->id = id;
         it->parent = parent;
+        it->bitmap = 0;
         while (*p < len && d[*p]) {
             if (k + 1u < sizeof(it->text))
                 it->text[k++] = (char)d[*p];

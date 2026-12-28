@@ -83,6 +83,16 @@ void user_menu_restore_focus(struct wnd *w) { GrSetFocus(w->client); }
 void ready_write(void) {}
 void lat_shown(const char *what, int synced) {}
 int w16_dump_frame(const char *tag) { return 0; }
+static unsigned bitmap_draws;
+int bitmap_menu_size(u16 h,int *w,int *height)
+{
+    if(h!=0x0a20)return 0;
+    *w=22;*height=18;return 1;
+}
+void bitmap_menu_draw(u16 h,GR_WINDOW_ID wid,int x,int y,int width,int height,GR_COLOR fg,GR_COLOR bg)
+{
+    if(h==0x0a20&&width==22&&height==18)bitmap_draws++;
+}
 void gdi_fg(GR_COLOR c) {}
 static unsigned bar_fills, popup_fills;
 void gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h)
@@ -246,6 +256,25 @@ int main(void)
         menu_release_system(box);
         check(item_flags(other,SC_CLOSE,0)==0xffff,"window teardown invalidates its menu handle");
         plain->used=0;
+    }
+
+    /* A real bitmap command stores only the HBITMAP, honors its geometry
+     * and dispatches the same command when clicked or keyed. */
+    {
+      u16 hm=w->hmenu+2; int sub;struct menu *m=menu_of(hm,&sub);u16 count=m->t.n;
+      check(append_menu(hm,MF_BITMAP,0x310,0xbeef,0x0a20),"append accepts a validated low-word bitmap handle");
+      m=menu_of(hm,&sub);
+      check(m->t.n==count+1&&m->t.it[count].bitmap==0x0a20&&!m->t.it[count].text[0]&&m->tw[count]==22,"bitmap is a borrowed handle with measured width");
+      check(!append_menu(hm,MF_BITMAP,0x311,0,0x0a22),"invalid bitmap is not installed");
+      check(menu_key(w,MWKEY_F10,0)&&pop.open,"bitmap popup opens");
+      check(pop.rows>=1&&pop.ry[pop.rows]-pop.ry[pop.rows-1]==20,"bitmap row uses its own height");
+      bitmap_draws=0;draw_popup();check(bitmap_draws==1,"bitmap row is actually drawn");
+      nposts=0;select_row(pop.rows-1);key(MWKEY_ENTER,0);
+      check(nposts==1&&post_wp==0x310&&post_msg==WM_COMMAND,"bitmap chooses ordinary command");
+      strcpy((char*)fake_mem+100,"Text again");
+      check(modify_menu(hm,0x310,0,0x312,0,100),"bitmap can be changed back into text");
+      m=menu_of(hm,&sub);check(!m->t.it[count].bitmap&&!strcmp(m->t.it[count].text,"Text again"),"string replacement clears bitmap handle");
+      check(delete_menu(hm,0x312,0,1),"delete restored text command");
     }
 
     /* controls: Esc and a plain F4 close the popup without closing anything */

@@ -313,6 +313,8 @@ void      paint_done(struct wnd *w);
 /* Resource bitmap/source-only memory DC support. */
 void registered_reset(void);
 void bitmap_shutdown(void);
+int bitmap_menu_size(u16 h,int *w,int *height);
+void bitmap_menu_draw(u16 h,GR_WINDOW_ID wid,int x,int y,int width,int height,GR_COLOR fg,GR_COLOR bg);
 u32 bitmap_moveto(u16 h,i16 x,i16 y);
 int bitmap_lineto(u16 h,i16 x,i16 y,u32 color,u16 style,u16 width,int nullpen);
 int bitmap_rectangle(u16 h,i16 l,i16 t,i16 r,i16 bot,u32 pen,u16 ps,u16 pw,int np,u32 brush,u16 bs,int nb);

@@ -32,6 +32,9 @@ static void menu_changed(struct menu *m){(void)m;}
 static void user_menu_restore_focus(struct wnd *w){assert(w==&win);}
 static void ready_write(void){}
 static struct menu *menus[3];
+static int scr_w=320,scr_h=200;
+#define MENUH 13
+static int bitmap_menu_size(u16 h,int *w,int *height){if(h!=0x0a20)return 0;*w=22;*height=9;return 1;}
 static struct { int open,mi; } pop;
 static int closes;
 static void close_popup(int redraw){assert(!redraw);pop.open=0;closes++;}
@@ -132,7 +135,7 @@ assert(u_GetMenuState(0x1000,0)==(MF_POPUP | 0x200));
  assert(menu->t.n==5&&menu->mdi_count==1&&menu->t.it[3].id==778);
  assert(menu->t.it[3].flags==MF_CHECKED&&menu->t.it[3].parent==0&&
         !strcmp(menu->t.it[3].text,"&Recent")&&menu->t.it[4].flags==MF_SEPARATOR);
- /* Unsupported popup/bitmap semantics still refuse before mutation. */
+ /* Unsupported popup and invalid bitmap handles refuse before mutation. */
  wr16(0x1000,0,0x0100|MF_BYPOSITION|MF_POPUP);
  assert(!u_ChangeMenu(0x1000,0)&&menus[0]==menu&&menu->t.n==5);
  wr16(0x1000,0,0x0100|MF_BYPOSITION|4);
@@ -148,6 +151,6 @@ puts("Raw menu strings, id/position lookup, truncation, terminators and far boun
 }
 """
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','find_item','u_HiliteMenuItem','u_GetMenuString','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','close_menu_edit','insert_menu','append_menu','u_AppendMenu','u_InsertMenu','delete_menu','u_DeleteMenu','u_ChangeMenu','u_GetSubMenu'])+test)
+    p=pathlib.Path(td);(p/'test.c').write_text(pre+''.join(func(n) for n in ['popup_index','menu_popup_handle','menu_of','menu_descendant','menu_position','find_item','u_HiliteMenuItem','u_GetMenuString','close_menu_edit','menu_bitmap_ok','modify_menu','u_ModifyMenu','u_GetMenuState','u_GetMenuItemCount','insert_menu','append_menu','u_AppendMenu','u_InsertMenu','delete_menu','u_DeleteMenu','u_ChangeMenu','u_GetSubMenu'])+test)
     subprocess.run(['cc','-DW16_HOST','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-no-pie','-I'+str(root/'src'),str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True,env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0'))

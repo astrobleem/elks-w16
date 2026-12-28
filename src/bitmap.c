@@ -256,6 +256,15 @@ static u8 bitmap_nearest(struct bitmap*b,u32 rgb)
  }return best;
 }
 #endif
+/* Menu bitmaps borrow ordinary application-owned DDB handles.  Draw into
+ * USER's scratch GC without allocating another DC, selecting the bitmap or
+ * changing the application's bitmap pixels.  Monochrome labels use the
+ * row's current menu foreground/background (including keyboard highlight). */
+int bitmap_menu_size(u16 h,int *w,int *height)
+{
+ int b=bi(h);if(b<0)return 0;
+ *w=BITMAP(b).w;*height=BITMAP(b).h;return 1;
+}
 /* Copy one clipped solid span. Preserve partial edge bytes and padding.
  * Bulk writes use the existing bounded far-bank copier rather than per-pixel
  * read/modify/write, particularly important on real 8088 machines. */
@@ -935,6 +944,34 @@ static void display_copy4(struct dc*d,struct bitmap*s,int dx,int dy,
   }
   GrSetGCUseBackground(d->gc,oldbg);
 
+}
+
+void bitmap_menu_draw(u16 h,GR_WINDOW_ID wid,int x,int y,int width,int height,GR_COLOR fg,GR_COLOR bg)
+{
+ int b=bi(h),row,col,end;struct bitmap*s;u8 bit;
+ if(b<0)return;
+ s=&BITMAP(b);
+ if(width>s->w)width=s->w;
+ if(height>s->h)height=s->h;
+ if(width<=0||height<=0)return;
+ if(s->bpp==4){
+  /* Use the same bounded packet masks as an ordinary color device copy.
+   * The scratch GC cache remains valid after restoring the saved state. */
+  struct dc d;GR_GC_INFO old;
+  d.wid=wid;d.gc=gdi_gc;
+  GrGetGCInfo(d.gc,&old);
+  display_copy4(&d,s,x,y,0,0,width,height,old.usebackground,1);
+  restore_bitmap_fg(&d,&old);
+  return;
+ }
+ /* Monochrome labels use the normal/selected text and background colors.
+  * Avoid a temporary DC and do not modify the application's bitmap. */
+ gdi_fill(wid,bg,x,y,width,height);
+ for(row=0;row<height;row++)for(col=0;col<width;col=end){
+  bit=bitmap_index(s,col,row);
+  for(end=col+1;end<width&&bitmap_index(s,end,row)==bit;end++);
+  if(!bit)gdi_fill(wid,fg,x+col,y+row,end-col,1);
+ }
 }
 
 u32 g_BitBlt(u16 ss,u16 ap)

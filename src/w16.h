@@ -274,6 +274,7 @@ struct dlg_tmpl *dlg_parse(const u8 *d, u16 len);  /* caller owns result; null o
 #define DESKTOP_HWND 1
 #define MF_GRAYED     0x0001
 #define MF_DISABLED   0x0002
+#define MF_BITMAP     0x0004
 #define MF_CHECKED    0x0008
 #define MF_POPUP      0x0010
 #define MF_END        0x0080  /* serialized resource end only */
@@ -285,6 +286,7 @@ struct menu_item {
     u16  flags, id;           /* command id, or loaded popup token (resource parser leaves 0) */
     u8   parent;                /* index of the popup item it belongs to, 0xFF on the menu bar */
     char text[28];
+    u16 bitmap;                /* borrowed HBITMAP for MF_BITMAP; never a guest string pointer */
 };
 struct menu_tmpl { u8 n; struct menu_item it[MENU_MAXITEMS]; };
 int menu_parse_into(const u8 *d,u16 len,struct menu_item *items,u16 capacity,u8 *count,u16 expver);
