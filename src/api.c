@@ -622,14 +622,18 @@ static const struct known W16_RO_FAR known_names[] = {
     { G, 58, W16_RO_STRING("CreateHatchBrush") },
 };
 
+/* A diagnostic entry (-u) may share its number with a real one: that one wins. */
 int api_find_ord(int mod, u16 ord)
 {
-    int i;
+    int i, missing = -1;
     for (i = 0; i < api_count; i++)
-        if (api_table[i].mod == mod && api_table[i].ord == ord &&
-            (!(api_table[i].flags & API_MISSING) || opt_missing))
-            return i;
-    return -1;
+        if (api_table[i].mod == mod && api_table[i].ord == ord) {
+            if (!(api_table[i].flags & API_MISSING))
+                return i;
+            if (opt_missing && missing < 0)
+                missing = i;
+        }
+    return missing;
 }
 
 static int ieq(const char W16_RO_FAR *a, const char *b)
@@ -645,11 +649,16 @@ static int ieq(const char W16_RO_FAR *a, const char *b)
 static const char W16_RO_FAR rectvisible_old[]="RectVisibleOld";
 int api_find_name(int mod, const char *name)
 {
-    int i;
+    int i, missing = -1;
     for (i = 0; i < api_count; i++)
-        if (api_table[i].mod == mod && ieq(api_table[i].name, name) &&
-            (!(api_table[i].flags & API_MISSING) || opt_missing))
-            return i;
+        if (api_table[i].mod == mod && ieq(api_table[i].name, name)) {
+            if (!(api_table[i].flags & API_MISSING))
+                return i;
+            if (opt_missing && missing < 0)
+                missing = i;
+        }
+    if (missing >= 0)
+        return missing;
     if(mod==MOD_GDI&&ieq(rectvisible_old,name))return api_find_ord(mod,104);
     return -1;
 }

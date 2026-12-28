@@ -21,6 +21,7 @@
 
 #ifdef W16_HOST
 /* ---------------------------------------------------------------- host test driver */
+extern int opt_missing;
 extern int host_fail_after, host_live, w16_host_api_usage;
 const char *const usage_host =
     "usage: w16host [-v] [-I] [-f N] [-o DIR] [-R TYPE NAME|#ID]... [-D NAME|#ID] [-M NAME|#ID] [-S ID]... [-B]\n"
@@ -129,6 +130,7 @@ int main(int argc, char **argv)
 
     for (i = 1; i < argc && argv[i][0] == '-'; i++) {
         if (!strcmp(argv[i], "-v")) opt_verbose = 1;
+        else if (!strcmp(argv[i], "-u")) opt_missing = 1;
         else if (!strcmp(argv[i], "-I")) w16_host_api_usage = 1;
         else if (!strcmp(argv[i], "-f") && i + 1 < argc) host_fail_after = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) outdir = argv[++i];
