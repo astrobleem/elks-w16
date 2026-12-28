@@ -22,7 +22,7 @@ cold={
 # The modal open handoff is cold UI code; mode 0 has no document
 # overlay to free space in the third bank. Keep other profiles unchanged.
 if mode==0:
-    cold['user']+=('modal_edit_handoff',)
+    cold['user']+=('modal_edit_handoff','char_before_input')
 for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment contents.','$'),('IA-16 segment end markers.','&')):
     comment='/* '+marker+' */'
     if far.count(comment)!=1 or near.count(comment)!=1:raise SystemExit('unsupported medium linker segment markers')
