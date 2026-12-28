@@ -2866,6 +2866,21 @@ u32 u_GetAsyncKeyState(u16 ss,u16 ap)
 
 u16 user_key_mods(void) { return key_mods; }
 
+/* Windows returns posted messages before waiting input, so a character comes
+ * ahead of keys typed after it. Move the one just posted past queued input. */
+static void char_before_input(void)
+{
+    struct qmsg *p = &queue[(qhead + qcount - 1) % QSIZE], t = *p, next;
+    int i, found = 0;
+    p = &queue[qhead];
+    for (i = qcount; i; i--) {
+        if (found |= p->input) {
+            next = *p; *p = t; t = next;
+        }
+        if (++p == &queue[QSIZE]) p = queue;
+    }
+}
+
 /* TranslateMessage preserves ordinary/system character class and key context. */
 u32 u_TranslateMessage(u16 ss, u16 ap)
 {
@@ -2876,7 +2891,9 @@ u32 u_TranslateMessage(u16 ss, u16 ap)
     read_msg(seg,off,&m);
     if (m.msg!=WM_KEYDOWN && m.msg!=WM_SYSKEYDOWN) return 0;
     ch=key_message_char(&m);
-    return ch && post(m.hwnd,m.msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR,ch,m.lp,m.x,m.y);
+    if (!ch || !post(m.hwnd,m.msg==WM_SYSKEYDOWN?WM_SYSCHAR:WM_CHAR,ch,m.lp,m.x,m.y)) return 0;
+    char_before_input();
+    return 1;
 }
 
 /* DispatchMessage(lpMsg) */
