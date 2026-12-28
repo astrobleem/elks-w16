@@ -16,8 +16,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = "KUGPSLB"
-ROW = re.compile(r"^\s*\{\s*([KUGPSLB]),\s*(\d+),")
+MODULES = "KUGPSLBY"
+ROW = re.compile(r"^\s*\{\s*([KUGPSLBY]),\s*(\d+),")
 BEGIN = "const struct api W16_RO_FAR api_table[] = {\n"
 
 

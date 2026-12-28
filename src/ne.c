@@ -171,6 +171,40 @@ static int modindex(const char *name)
     return -1;
 }
 
+#if W16_SELFLOAD
+/* Self-loading "A0" images (Word for Windows 1.x). Segment 1 holds the
+ * application's own real-mode loader, which writes into KERNEL's private
+ * global-heap arena. It is never run. Its segments are stored verbatim; only
+ * the relocation tables differ from NE, and they are read here directly.
+ *   segment 1: "A0", WORD table  (offset of the code relocation table)
+ *              +20h WORD         (table offset inside the data segment)
+ *   table: WORD ?, WORD special segment, WORD first segment, WORD special
+ *          entry, then {WORD entry, WORD ?} for each segment from "first".
+ *   entry & 3fffh: offset from the table of {WORD n, n * {WORD target, WORD src}} */
+static int a0_open(struct ne_module *m)
+{
+    struct ne_seg *s1 = &m->seg[0], *d = &m->seg[m->autodata - 1];
+    u32 base = (u32)s1->fileoff << m->align;
+    u8 h[0x22];
+    int e;
+    if (!s1->fileoff || s1->size < 0x40 || (s1->flags & (NES_DATA | NES_ITERATED)) || (d->flags & NES_ITERATED))
+        return W16_EUNSUPP;
+    if ((e = rd_at(m, base, h, sizeof(h), "self-loader header")))
+        return e;
+    m->a0_code = g16(h + 2);
+    m->a0_data = g16(h + 0x20);
+    if (h[0] != 'A' || h[1] != '0' || m->a0_code < 0x40 || m->a0_code >= s1->size - 8 ||
+        m->a0_data >= d->size - 8 || d->minalloc < m->a0_data) {
+        wlog("w16: %s: unknown self-loading format\n", m->path);
+        return W16_EUNSUPP;
+    }
+    m->a0_dsize = d->size;              /* the table occupies the tail of the file data */
+    d->size = d->file_size = m->a0_data;
+    vlog("w16: %s: self-loading A0 image, tables at 1:%04x and data:%04x\n", m->path, m->a0_code, m->a0_data);
+    return 0;
+}
+#endif
+
 static int ne_open_image(struct ne_module *m, const char *path, int library)
 {
     u8 h[64];
@@ -263,6 +297,11 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
         wlog("w16: %s: the linker marked this image as containing errors\n", path);
         return W16_EFORMAT;
     }
+#if W16_SELFLOAD
+    if ((m->flags & NEF_SELFLOAD) && !library && m->nseg && m->autodata && m->autodata <= m->nseg)
+        m->a0 = 1;                      /* format verified below, once the segment table is read */
+    else
+#endif
     if (m->flags & NEF_SELFLOAD) {
         wlog("w16: %s: self-loading application (custom segment loader) is not supported\n", path);
         return W16_EUNSUPP;
@@ -336,6 +375,11 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
             if (!sp->fileoff || !sp->file_size) return W16_EFORMAT;
             if ((e=iterated_data(m,sp,0))) return e;
         }
+#if W16_SELFLOAD
+        if (m->a0 && i + 1 == m->autodata)
+            ;                           /* its tail is load-time tables */
+        else
+#endif
         if (sp->size > sp->minalloc)
             sp->minalloc = sp->size;
         if ((i + 1 == m->cs) && (sp->flags & NES_DATA)) {
@@ -343,6 +387,10 @@ static int ne_open_image(struct ne_module *m, const char *path, int library)
             return W16_EFORMAT;
         }
     }
+#if W16_SELFLOAD
+    if (m->a0 && (e = a0_open(m)))
+        return e;
+#endif
     if (!(m->seg[m->autodata - 1].flags & NES_DATA)) {
         wlog("w16: %s: automatic data segment %u is a code segment\n", path, m->autodata);
         return W16_EFORMAT;
@@ -592,9 +640,21 @@ static int stable_entries(struct ne_module *m,int mode,u16 key,u16 *seg,u16 *off
             if((mode==SE_ORDINAL&&ord+i==key)||(mode==SE_SLOT&&used==key)){
                 *seg=s;*off=o;*slot=used;return 1;
             }
+            if(mode==SE_WRITE&&key&&key!=s){++used;continue;}
             if(mode==SE_WRITE){
-                if(used>=m->entrycount||!sp->paras)return -1;
+                if(used>=m->entrycount)return -1;
                 at=used*STABLE_ENTRY_BYTES;
+#if W16_SELFLOAD
+                if(m->a0&&!sp->paras){
+                    /* absent: near call to the trap jump, then the segment number */
+                    wr8(m->entryseg,at,0xe8);
+                    wr16(m->entryseg,at+1,m->entrycount*STABLE_ENTRY_BYTES-(at+3));
+                    wr16(m->entryseg,at+3,s);
+                    ++used;
+                    continue;
+                }
+#endif
+                if(!sp->paras)return -1;
                 wr8(m->entryseg,at,0xea);
                 wr16(m->entryseg,at+1,o);
                 wr16(m->entryseg,at+3,sp->sel);
@@ -615,9 +675,21 @@ static int stable_allocate(struct ne_module *m)
     if(stable_entries(m,SE_COUNT,0,&s,&o,&count)<0)return W16_ERELOC;
     if(!count)return 0;
     paras=(u16)(((u32)count*STABLE_ENTRY_BYTES+15)>>4);
+#if W16_SELFLOAD
+    if(m->a0)paras=(u16)(((u32)(count+1)*STABLE_ENTRY_BYTES+15)>>4);    /* and the trap jump */
+#endif
     if(seg_alloc(paras,&m->entryseg))return W16_ENOMEM;
     m->entrycount=count;
     fzero(m->entryseg,0,paras<<4);
+#if W16_SELFLOAD
+    if(m->a0){                          /* the trap jump follows the last stub */
+        wr8(m->entryseg,count*STABLE_ENTRY_BYTES,0xea);
+#ifndef W16_HOST
+        wr16(m->entryseg,count*STABLE_ENTRY_BYTES+1,FOFF(w16_segfault));
+        wr16(m->entryseg,count*STABLE_ENTRY_BYTES+3,FSEG(w16_segfault));
+#endif
+    }
+#endif
     m->total_bytes+=(u32)paras<<4;
     return stable_entries(m,SE_WRITE,0,&s,&o,&count)<0||count!=m->entrycount?W16_ERELOC:0;
 }
@@ -646,8 +718,14 @@ int ne_stable_callback(struct ne_module *m,u16 seg,u16 off)
     return m&&m->loaded&&m->entryseg&&seg==m->entryseg&&
            !(off%STABLE_ENTRY_BYTES)&&off/STABLE_ENTRY_BYTES<m->entrycount&&
            stable_entries(m,SE_SLOT,off/STABLE_ENTRY_BYTES,&s,&o,&slot)==1&&
+#if W16_SELFLOAD
+           ((m->a0&&!m->seg[s-1].paras&&rd8(seg,off)==0xe8&&rd16(seg,off+3)==s)||
+            (m->seg[s-1].paras&&rd8(seg,off)==0xea&&rd16(seg,off+1)==o&&
+             rd16(seg,off+3)==m->seg[s-1].sel));
+#else
            m->seg[s-1].paras&&rd8(seg,off)==0xea&&rd16(seg,off+1)==o&&
            rd16(seg,off+3)==m->seg[s-1].sel;
+#endif
 }
 #endif
 
@@ -773,6 +851,62 @@ typedef char reloc_cache_fits[(W16_SCRATCH >= 1024 + 8 * RBLOCK) ? 1 : -1];
 static u32 rpos;
 static u16 rcnt;
 
+#if W16_SELFLOAD
+static int a0_relocs(struct ne_module *m, int segi, reloc_cb cb, void *ctx)
+{
+    struct ne_seg *sp = &m->seg[segi], *ts;
+    u16 tab, lim, p, q, n, i, k, segno = (u16)(segi + 1);
+    u32 base;
+    u8 h[6], *buf = rbuf;
+    int e;
+    if (!(sp->flags & NES_RELOC))
+        return 0;
+    if (segno == m->autodata) { ts = sp; tab = m->a0_data; lim = m->a0_dsize; }
+    else { ts = &m->seg[0]; tab = m->a0_code; lim = ts->size; }
+    base = (u32)ts->fileoff << m->align;
+    if ((e = rd_at(m, base + tab, h, 6, "relocation table")))
+        return e;
+    if (segno == g16(h + 2))
+        q = 6;
+    else {
+        if (segno < g16(h + 4))
+            return W16_ERELOC;
+        q = 10 + 4 * (segno - g16(h + 4));
+    }
+    if ((u32)tab + q + 2 > lim || (e = rd_at(m, base + tab + q, h, 2, "relocation index")))
+        return W16_ERELOC;
+    p = tab + (g16(h) & 0x3fff);
+    if ((u32)p + 2 > lim || (e = rd_at(m, base + p, h, 2, "relocation count")))
+        return W16_ERELOC;
+    n = g16(h);
+    p += 2;
+    if (n > (lim - p) / 4)
+        return W16_ERELOC;
+    rmod = 0;
+    for (i = 0; i < n; i += k) {
+        k = n - i > 2 * RBLOCK ? 2 * RBLOCK : n - i;
+        if ((e = rd_at(m, base + p + 4u * i, buf, 4 * k, "relocation records")))
+            return e;
+        for (q = 0; q < k; q++) {
+            static const u8 kind[8] = { RS_SEGMENT, RS_OFFSET, RS_SEGMENT, RS_FARADDR, RS_SEGMENT, 0xff, 0xff, 0xff };
+            u16 c = g16(buf + 4 * q);
+            struct reloc r;
+            r.src = g16(buf + 4 * q + 2);
+            r.st = kind[(c >> 12) & 7];
+            if (r.st == 0xff)
+                return W16_ERELOC;
+            r.fl = ((c >> 12) & 7) == 4 ? RF_ADDITIVE : 0;
+            if (c & 0x8000) { r.fl |= RT_IMPORDINAL; r.t1 = ((c >> 9) & 7) + 1; r.t2 = c & 0x1ff; }
+            else if (c & 0x3000) { r.t1 = 0xff; r.t2 = c & 0xfff; }
+            else { r.t1 = c & 0xff; r.t2 = 0; }
+            if ((e = cb(m, segi, &r, ctx)))
+                return e;
+        }
+    }
+    return 0;
+}
+#endif
+
 static int each_reloc(struct ne_module *m, int segi, reloc_cb cb, void *ctx)
 {
     struct ne_seg *sp = &m->seg[segi];
@@ -781,6 +915,10 @@ static int each_reloc(struct ne_module *m, int segi, reloc_cb cb, void *ctx)
     u16 n, i, k;
     int e;
 
+#if W16_SELFLOAD
+    if (m->a0 && segi)                  /* segment 1 itself carries standard records */
+        return a0_relocs(m, segi, cb, ctx);
+#endif
     if (!(sp->flags & NES_RELOC))
         return 0;
     pos = ((u32)sp->fileoff << m->align) + sp->file_size;
@@ -1108,7 +1246,7 @@ static int load_segment_data(struct ne_module *m, int i)
  * "push ds; pop ax; nop" (1E 58 90) or "mov ax,ds; nop" (8C D8 90) becomes three NOPs, so the
  * caller's AX (the instance data segment) is loaded into DS by the rest of the prologue.
  * Single-data DLL exports instead load AX with their own DGROUP selector. */
-static void patch_prologues(struct ne_module *m)
+static void patch_prologues(struct ne_module *m, u16 only)
 {
     u16 p = 0, ord = 1;
     while (p + 2 <= m->ent_len) {
@@ -1122,7 +1260,7 @@ static void patch_prologues(struct ne_module *m)
             u8 b0, b1, b2;
             if (type == 0 || !(m->enttab[p] & 1))
                 continue;
-            if (ne_entry(m, ord, &s, &o) || (m->seg[s - 1].flags & NES_DATA) || (u32)o + 3 > m->seg[s - 1].size)
+            if (ne_entry(m, ord, &s, &o) || (m->seg[s - 1].flags & NES_DATA) || (only ? s != only : !m->seg[s - 1].paras) || (u32)o + 3 > m->seg[s - 1].size)
                 continue;
             sel = m->seg[s - 1].sel;
             b0 = rd8(sel, o); b1 = rd8(sel, o + 1); b2 = rd8(sel, o + 2);
@@ -1140,6 +1278,199 @@ static void patch_prologues(struct ne_module *m)
     }
 }
 
+#if W16_SELFLOAD
+/* Demand loading for A0 images. Code segments are fixed while resident and
+ * discarded, never moved. Far calls between segments and every exported
+ * address go through the entry stubs, so only return addresses and saved
+ * segment registers can name a resident segment; all live on the task stack. */
+static struct ne_module *a0_mod;
+static u16 a0_hand;                     /* round-robin discard position */
+static u16 a0_busy;                     /* segment being loaded */
+u16 a0_loads, a0_drops;
+
+static int a0_on_stack(struct ne_module *m, u16 sel)
+{
+#ifdef W16_HOST
+    (void)m; (void)sel;
+    return 0;
+#else
+    u16 p = w16_app_sp & ~1, regs = p + 28, ip, k;
+    if (w16_app_ss != m->dgroup)
+        return 1;
+    /* Odd-aligned words: Pascal pushes keep SP even, so none are expected. */
+    for (; p < m->init_sp; p += 2) {
+        u8 b[8];
+        if (rd16(m->dgroup, p) != sel)
+            continue;
+        if (p < regs)                       /* saved DS and ES of the current call */
+            return 1;
+        /* Deep stacks are full of stale words. Only a return address keeps the
+         * segment: the word below it must follow a far call or INT there. */
+        ip = rd16(m->dgroup, p - 2);
+        if (ip < 5)
+            continue;
+        for (k = 0; k < 5; k++)
+            b[k] = rd8(sel, ip - 5 + k);
+        if (b[0] == 0x9a || (b[1] == 0x0e && b[2] == 0xe8) || b[3] == 0xcd ||
+            (b[1] == 0xff && ((b[2] & 0xf8) == 0x98 || b[2] == 0x1e)) ||
+            (b[2] == 0xff && (b[3] & 0xf8) == 0x58) || (b[3] == 0xff && (b[4] & 0xf8) == 0x18))
+            return 1;
+    }
+    return 0;
+#endif
+}
+
+/* Is this segment number anywhere on the task's stack? */
+int a0_word_on_stack(u16 seg)
+{
+#ifdef W16_HOST
+    (void)seg;
+    return 0;
+#else
+    u16 p;
+    if (!a0_mod || w16_app_ss != a0_mod->dgroup)
+        return 1;
+    for (p = w16_app_sp & ~1; p < a0_mod->init_sp; p += 2)
+        if (rd16(a0_mod->dgroup, p) == seg)
+            return 1;
+    return 0;
+#endif
+}
+
+/* Free one discardable code segment that is not in use. Returns 0 if done. */
+int a0_discard(void)
+{
+    struct ne_module *m = a0_mod;
+    u16 n, i, s, o, c;
+    if (!m)
+        return -1;
+    for (n = 0; n < m->nseg; n++) {
+        struct ne_seg *sp;
+        i = a0_hand;
+        a0_hand = i + 1 < m->nseg ? i + 1 : 0;
+        sp = &m->seg[i];
+        if (!sp->paras || i == a0_busy || (sp->flags & (NES_DATA | NES_MOVEABLE)) != NES_MOVEABLE ||
+            !(sp->flags & 0xf000) || a0_on_stack(m, sp->sel))
+            continue;
+        seg_free(sp->sel);
+        handle_table_moved(sp->sel, 0);
+        m->total_bytes -= (u32)sp->paras << 4;
+        sp->paras = 0;
+        sp->sel = 0;
+        if (stable_entries(m, SE_WRITE, i + 1, &s, &o, &c) < 0)
+            return -1;
+        a0_drops++;
+        return 0;
+    }
+#if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
+    return nativeovl_discard();
+#else
+    return -1;
+#endif
+}
+
+u16 ne_code_segment(struct ne_module *m, u16 seg, u16 off)
+{
+    u16 s, o, slot;
+    if (!m || seg != m->entryseg)
+        return seg;
+    if (off % STABLE_ENTRY_BYTES || stable_entries(m, SE_SLOT, off / STABLE_ENTRY_BYTES, &s, &o, &slot) != 1 ||
+        a0_load(m, s - 1))
+        return 0;
+    return m->seg[s - 1].sel;
+}
+
+int a0_load(struct ne_module *m, u16 i)
+{
+    struct ne_seg *sp = &m->seg[i];
+    u16 paras, s, o, c;
+    int e;
+    if (sp->paras)
+        return 0;
+    a0_busy = i;
+    paras = (u16)(((u32)sp->minalloc + 15) >> 4);
+    if (seg_alloc(paras, &sp->sel)) {
+        wlog("w16: %s: no memory for segment %u (%u bytes), nothing left to discard\n", m->path, i + 1, paras << 4);
+        return W16_ENOMEM;
+    }
+    sp->paras = paras;
+    m->total_bytes += (u32)paras << 4;
+    a0_loads++;
+    if ((e = load_segment_data(m, i)) || (e = each_reloc(m, i, apply_one, 0)))
+        return e;
+    rmod = 0;
+    patch_prologues(m, i + 1);
+    if (m->entryseg && stable_entries(m, SE_WRITE, i + 1, &s, &o, &c) < 0)
+        return W16_ERELOC;
+    return 0;
+}
+
+#ifndef W16_HOST
+/* Program frame: AX BX CX DX SI DI ES DS BP x FLAGS IP; IRET needs IP CS FLAGS. */
+void W16_CDECL w16_segfault_dispatch(void)
+{
+    struct ne_module *m = a0_mod;
+    u16 ss = w16_app_ss, sp = w16_app_sp, ip = rd16(ss, sp + 22), fl = rd16(ss, sp + 20), n;
+    int e = W16_ERELOC;
+    n = m ? rd16(m->entryseg, ip) : 0;
+    if (n && n <= m->nseg)
+        e = a0_load(m, n - 1);
+    if (opt_trace)
+        wlog("w16: load segment %u at %04x (%d), from %04x:%04x\n", n, e ? 0 : m->seg[n-1].sel, e, rd16(ss, sp + 26), rd16(ss, sp + 24));
+    if (e) {
+        wlog("w16: cannot load segment %u: %s\n", n, ne_errstr(e));
+        w16_exit16(e);
+    }
+    wr16(ss, sp + 18, ip - 3);
+    wr16(ss, sp + 20, m->entryseg);
+    wr16(ss, sp + 22, fl);
+}
+#endif
+
+static int a0_start(struct ne_module *m)
+{
+    int i, e;
+    u16 d = m->autodata - 1;
+    struct ne_seg *sp = &m->seg[d];
+    w16_seg_odd = 1;
+    /* These programs grow DGROUP with GlobalReAlloc, which cannot move it here. */
+    m->a0_dused = m->dgroup_size;
+    m->dgroup_size = m->a0_dused < 0xee00 ? (m->a0_dused + 0x100f) & ~15 : 0xfff0;
+    sp->paras = (u16)(((u32)m->dgroup_size + 15) >> 4);
+    if (seg_alloc(sp->paras, &sp->sel)) {
+        wlog("w16: %s: no memory for the data segment\n", m->path);
+        sp->paras = 0;
+        return W16_ENOMEM;
+    }
+    m->dgroup = sp->sel;
+    m->total_bytes += (u32)sp->paras << 4;
+    if ((e = load_segment_data(m, d)))
+        return e;
+    /* Fixed segments first: other segments hold direct references to them. */
+    for (i = 0; i < m->nseg; i++)
+        if (!(m->seg[i].flags & (NES_DATA | NES_MOVEABLE))) {
+            struct ne_seg *f = &m->seg[i];
+            f->paras = (u16)(((u32)f->minalloc + 15) >> 4);
+            if (seg_alloc(f->paras, &f->sel)) { f->paras = 0; return W16_ENOMEM; }
+            m->total_bytes += (u32)f->paras << 4;
+            if ((e = load_segment_data(m, i)))
+                return e;
+        }
+    if ((e = stable_allocate(m)))
+        return e;
+    for (i = 0; i < m->nseg; i++)
+        if (m->seg[i].paras && (e = each_reloc(m, i, apply_one, 0)))
+            return e;
+    patch_prologues(m, 0);
+    rmod = 0;
+    a0_mod = m;
+    if ((e = a0_load(m, m->cs - 1)))
+        return e;
+    m->loaded = 1;
+    return 0;
+}
+#endif
+
 int ne_load(struct ne_module *m)
 {
     int i, e;
@@ -1149,6 +1480,10 @@ int ne_load(struct ne_module *m)
 #if W16_COMPACT_EXPORTS
     /* The post-load snapshot is never a relocation input. */
     if(m->loaded||m->compact_export_count)return W16_EUNSUPP;
+#endif
+#if W16_SELFLOAD
+    if (m->a0)
+        return a0_start(m);
 #endif
 
     for (i = 0; i < m->nseg; i++) {
@@ -1179,7 +1514,7 @@ int ne_load(struct ne_module *m)
     for (i = 0; i < m->nseg; i++)
         if ((e = each_reloc(m, i, apply_one, 0)))
             return e;
-    patch_prologues(m);
+    patch_prologues(m, 0);
     rmod = 0;
     m->loaded = 1;
 #if W16_COMPACT_EXPORTS
@@ -1211,6 +1546,9 @@ void ne_free(struct ne_module *m)
     int i;
     if (rmod == m) rmod = 0;
     m->loaded = 0;
+#if W16_SELFLOAD
+    if (a0_mod == m) a0_mod = 0;
+#endif
     for (i = 0; m->seg && i < m->nseg; i++)
         if (m->seg[i].paras) {
             seg_free(m->seg[i].sel);

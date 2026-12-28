@@ -178,11 +178,31 @@ int main(int argc, char **argv)
     }
     if (!e) e = ne_check_imports(&m);
     if (!e) e = ne_load(&m);
+#if W16_SELFLOAD
+    if (!e && m.a0) {
+        /* two rounds: every segment is loaded, discarded for later ones, and loaded again */
+        for (k = 0; k < 2 * m.nseg && !e; k++) {
+            int s = k % m.nseg, fresh = !m.seg[s].paras;
+            e = a0_load(&m, (u16)s);
+            if (!e && fresh && k < m.nseg && outdir) {
+                char path[512];
+                FILE *f;
+                sprintf(path, "%s/seg%d.bin", outdir, s + 1);
+                f = fopen(path, "wb");
+                if (!f) { perror(path); return 3; }
+                fwrite(host_mem + ((u32)m.seg[s].sel << 4), 1, (u32)m.seg[s].paras << 4, f);
+                fclose(f);
+            }
+        }
+        printf("demand loads %u, discards %u\n", a0_loads, a0_drops);
+    }
+#endif
     if (!e && outdir) {
         int s;
         char path[512];
         FILE *f;
         for (s = 0; s < m.nseg; s++) {
+            if (!m.seg[s].paras) continue;  /* demand-loaded, saved above */
             sprintf(path, "%s/seg%d.bin", outdir, s + 1);
             f = fopen(path, "wb");
             if (!f) { perror(path); return 3; }

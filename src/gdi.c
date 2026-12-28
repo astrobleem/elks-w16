@@ -46,7 +46,11 @@
 #define OBJ_PEN   1
 #define OBJ_BRUSH 2
 #define OBJ_FONT  3
+#if W16_SELFLOAD
+#define MAXOBJ 64
+#else
 #define MAXOBJ    24
+#endif
 #define NSTOCK    17
 
 struct gobj { u8 type, used, null; u16 style, width; u32 color; };   /* fonts: style = height, width = weight;
@@ -1675,6 +1679,10 @@ u32 g_GetDeviceCaps(u16 ss, u16 ap)
          * in both directions. Retain the legacy Tandy/other-mode values;
          * do not apply VGA layout scaling to 200-line displays. */
         if(si.cols==640 && si.rows==480)return 96;
+#if W16_SELFLOAD
+        /* Word sizes its lines from this. The Windows CGA driver reports 96x48. */
+        if(si.cols==640 && si.rows==200)return AW(0)==88?96:48;
+#endif
         return AW(0)==88?34:28;
     }
     }

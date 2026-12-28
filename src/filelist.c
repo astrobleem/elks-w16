@@ -5,7 +5,7 @@
 #include <sys/stat.h>
 #include "filelist.h"
 static unsigned fold(unsigned c){return c>='a'&&c<='z'?c-32:c;}
-static int matches(const char *p,const char *s)
+int filelist_matches(const char *p,const char *s)
 {
     const char *star=0,*retry=0;
     if(!strcmp(p,"*.*"))p="*";
@@ -62,7 +62,7 @@ int filelist_scan(struct filelist *l,const char *directory,const char *pattern,u
         if(lstat(path,&st)||S_ISLNK(st.st_mode))continue;
         isdir=S_ISDIR(st.st_mode);
         if(isdir){if(!(flags&0x10))continue;}
-        else if(!S_ISREG(st.st_mode)||(flags&0x8000)||!matches(pattern,e->d_name))continue;
+        else if(!S_ISREG(st.st_mode)||(flags&0x8000)||!filelist_matches(pattern,e->d_name))continue;
         if(e->d_name[0]=='.'&&!(flags&2))continue;
         if(isdir){strcpy(label,"[");strcat(label,e->d_name);strcat(label,"]");}
         else strcpy(label,e->d_name);

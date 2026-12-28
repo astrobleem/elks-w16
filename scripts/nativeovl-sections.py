@@ -13,14 +13,14 @@ import sys
 
 WHOLE={'metafile','linedda','shell','enumfont','enumobj'}
 HELPERS={'mapping':('set_pair','points'),
-         'menu':('insert_menu','append_menu','modify_menu','delete_menu','close_menu_edit'),
+         'menu':('insert_menu','insert_popup','append_menu','modify_menu','delete_menu','close_menu_edit'),
          'clipboard':('clip_name_fold','clip_name_eq'),
          'dlgtmpl':('dlg_alloc','dlg_header','dlg_next'),
          'user':('message_box','run_dialog','dialog_message','dialog_slots_available',
                  'ctl_create','wep_dialog_frame','resource_dialog','dialog_bytes','private_dialog_class')}
 
 ASSET_HELPERS={
- 'bitmap':('read_bitmap','put_rle4_pixel','bitmap_bits','bitmap_flood','flood_bit',
+ 'bitmap':('old_oem_bitmap','read_bitmap','put_rle4_pixel','bitmap_bits','bitmap_flood','flood_bit',
            'flood_row_data','flood_read_row','stretch_index','stretch_color_row',
            'stretch_mono_colors','stretch_color_pair','stretch_pair_bitmap',
            'memory_stretch_identity','dib_span','dib_long','dib_wlong',

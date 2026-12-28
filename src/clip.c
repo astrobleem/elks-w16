@@ -232,6 +232,49 @@ u32 g_CreateRectRgn(u16 ss,u16 ap)
     if(i==RGN_MAX||!(wrgn[i]=new_rect(&rect)))return 0;
     return RGN_BASE+2*i;
 }
+#if W16_SELFLOAD
+/* SetRectRgn(hRgn, left, top, right, bottom) */
+u32 g_SetRectRgn(u16 ss,u16 ap)
+{
+    int i=rgn_index(AW(8));u16 h;
+    if(i<0||!(h=(u16)g_CreateRectRgn(ss,ap)))return 0;
+    GrDestroyRegion(wrgn[i]);
+    wrgn[i]=wrgn[(h-RGN_BASE)>>1];wrgn[(h-RGN_BASE)>>1]=0;
+    return 1;
+}
+int win_region_box(u16 h,u16 *rect)
+{
+    int i=rgn_index(h);GR_RECT box;
+    if(i<0||GrGetRegionBox(wrgn[i],&box)<=MWREGION_NULL)return 0;
+    rect[0]=box.x;rect[1]=box.y;rect[2]=box.x+box.width;rect[3]=box.y+box.height;
+    return 1;
+}
+/* FillRgn(hDC, hRgn, hBrush), InvertRgn(hDC, hRgn): clip to the region, in
+ * device units, then fill its box. */
+u32 g_PatBlt(u16,u16);u32 g_SelectObject(u16,u16);u16 W16_CDECL w16_get_ds(void);
+static u32 paint_region(u16 hdc,u16 hrgn,u16 brush,u32 rop)
+{
+    struct dc *d=dc_get(hdc);int i=rgn_index(hrgn),l,t,r,b;
+    GR_RECT box;GR_REGION_ID cut;struct dcclip *saved;u16 a[7],o[2],old=0;u32 ret;
+    if(!d||i<0||GrGetRegionBox(wrgn[i],&box)<=MWREGION_NULL)return 0;
+    if(!(cut=GrNewRegion()))return 0;
+    saved=d->clip;
+    if(saved)GrIntersectRegion(cut,saved->region,wrgn[i]);
+    else GrUnionRegion(cut,wrgn[i],wrgn[i]);
+    if(saved)dc_clip_retain(saved);
+    if(!install(d,cut)){if(saved)dc_clip_drop(saved);return 0;}
+    l=box.x;t=box.y;r=l+box.width;b=t+box.height;
+    gdi_unmap_point(d,&l,&t);gdi_unmap_point(d,&r,&b);
+    if(brush){o[0]=brush;o[1]=hdc;old=(u16)g_SelectObject(w16_get_ds(),(u16)(unsigned)o);}
+    a[0]=(u16)rop;a[1]=(u16)(rop>>16);a[2]=b-t;a[3]=r-l;a[4]=t;a[5]=l;a[6]=hdc;
+    ret=g_PatBlt(w16_get_ds(),(u16)(unsigned)a);
+    if(brush){o[0]=old;g_SelectObject(w16_get_ds(),(u16)(unsigned)o);}
+    dc_clip_drop(d->clip);d->clip=saved;dc_clip_bind(d);
+    return ret;
+}
+u32 g_FillRgn(u16 ss,u16 ap){return paint_region(AW(4),AW(2),AW(0),0x00f00021UL);}
+u32 g_InvertRgn(u16 ss,u16 ap){return paint_region(AW(2),AW(0),0,0x00550009UL);}
+#endif
 /* The pinned small Nano-X pair has rectangular regions but not
  * GrNewPolygonRegion (POLYREGIONS=0). Build exact half-open integer
  * scanline intervals without drawing any pixels, then coalesce equal rows.

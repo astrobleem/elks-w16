@@ -396,6 +396,65 @@ w16_int21:
 	pop	%bp
 	iret
 
+#if W16_SELFLOAD
+// Reached from the entry stub of an absent code segment. Program stack: IP (near,
+// within the stub segment), then the caller's untouched frame. The segment is loaded
+// and the same stub, by then a far jump, runs again with every register and FLAGS kept.
+	.global w16_segfault
+w16_segfault:
+	pushf				// becomes CS below
+	push	%ax			// becomes IP
+	push	%bp
+	push	%ds
+	push	%es
+	push	%di
+	push	%si
+	push	%dx
+	push	%cx
+	push	%bx
+	push	%ax			// AX BX CX DX SI DI ES DS BP [AX] FLAGS IP
+	mov	%sp, %bp
+	mov	%ss, %bx
+	call .Lcontext_ds
+	or %si,%si
+	jnz 9f
+	jmp .Lbad_context
+9:
+	mov	%si, %ds
+	mov	w16_app_ss, %cx
+	mov	w16_app_sp, %dx
+	mov	%bx, w16_app_ss
+	mov	%bp, w16_app_sp
+	cli
+	mov	%si, %ss
+	mov	w16_ldr_sp, %sp
+	sti
+	push	%cx
+	push	%dx
+	mov	%si, %es
+	cld
+	lcall	$"w16_segfault_dispatch!"@SEG, $w16_segfault_dispatch
+	pop	%dx
+	pop	%cx
+	mov	w16_app_ss, %bx
+	mov	w16_app_sp, %bp
+	mov	%dx, w16_app_sp
+	mov	%cx, w16_app_ss
+	cli
+	mov	%bx, %ss
+	mov	%bp, %sp
+	pop	%ax
+	pop	%bx
+	pop	%cx
+	pop	%dx
+	pop	%si
+	pop	%di
+	pop	%es
+	pop	%ds
+	pop	%bp
+	iret
+#endif
+
 // KERNEL.DOS3Call: a far call with DOS register arguments; returns flags like INT 21h.
 	.global w16_dos3call
 w16_dos3call:

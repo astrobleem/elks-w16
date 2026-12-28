@@ -22,7 +22,11 @@
 #include "dib.h"
 
 /* ---------------------------------------------------------------- cursors */
+#if W16_SELFLOAD
+#define MAXCUR 20
+#else
 #define MAXCUR 8   /* four Paintbrush resources plus arrow, wait and cross */
+#endif
 static struct { u8 used, owned; GR_CURSOR_ID id; u16 resource; } cursors[MAXCUR];   /* HCURSOR_BASE + 2 * i; id 0 = the arrow */
 static u16 cur_hcur;                /* the program's current cursor, 0 = the arrow */
 static int cur_show;                /* ShowCursor count: hidden while negative */
@@ -115,6 +119,18 @@ static u16 res_cursor(const char *name, u16 id)
     GR_CURSOR_ID r;
     u16 handle;
     int i;
+#if W16_SELFLOAD
+    if (!g) {                                           /* Windows 2.x: no group directory */
+        for (i = 0; i < MAXCUR; i++)
+            if (id && cursors[i].used && cursors[i].resource == id)
+                return (u16)(HCURSOR_BASE + 2 * i);
+        d = win2_image(res_load(RT_CURSOR, name, id, &len), &len);
+        if (!d)
+            return 0;
+        cid = id;
+        goto have_image;
+    }
+#endif
     if (!g)
         return 0;
     if (glen >= 20)                                     /* first entry: WORD w, h, planes, bits, DWORD size, WORD id */
@@ -129,6 +145,9 @@ static u16 res_cursor(const char *name, u16 id)
             return (u16)(HCURSOR_BASE + 2 * i);
     if (!(d = res_load(RT_CURSOR, 0, cid, &len)))
         return 0;
+#if W16_SELFLOAD
+have_image:
+#endif
     if(len<4){free(d);return 0;}
     hx=(u16)(d[0]|(d[1]<<8));hy=(u16)(d[2]|(d[3]<<8));
     memory.data=d+4;memory.length=len-4;
@@ -363,7 +382,11 @@ void cursor_drag_end(struct drag_cursor *state)
 }
 
 /* ---------------------------------------------------------------- accelerators */
+#if W16_SELFLOAD
+#define MAXACC 4
+#else
 #define MAXACC 2
+#endif
 struct accel { u8 fl; u16 key, cmd; };          /* FVIRTKEY 1, FNOINVERT 2, FSHIFT 4, FCONTROL 8, FALT 16, last 0x80 */
 static struct { u8 used, n; struct accel e[16]; } accels[MAXACC];
 
