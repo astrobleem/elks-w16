@@ -16,7 +16,7 @@ NANOX_LIB ?= $(MWDIR)/src/lib/libnano-X-medium.a
 CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcall -Wall -Wno-unused-function \
           -I$(TOPDIR)/include -I$(TOPDIR)/libc/include -I$(TOPDIR)/elks/include \
           -I$(MWDIR)/src/include -DELKS=1 -DW16_COMPACT_LOG -DMWCONFIG_FILE='"mwconfig.elks"'
-OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
+OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o metacore.o metarec.o metaenum.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
 
 
 # Keep USER/menu helpers out of line within the native code-group limits.
@@ -129,6 +129,7 @@ kernel.o .ro/kernel.o: keynames.h
 gdi.o bitmap.o polygon.o oval.o: polygon.h
 
 api.o: api-slots.h
+metafile.o metacore.o metarec.o metaenum.o .ro/metafile.o .ro/metacore.o .ro/metarec.o .ro/metaenum.o: metafile-int.h
 
 main.o int21.o: int21.h
 

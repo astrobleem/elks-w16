@@ -25,6 +25,7 @@ samples:
 	sh test/settext/build.sh
 	sh test/idstretch/build.sh
 	sh test/nativeovl/build.sh
+	sh test/metarec/build.sh
 	sh test/coldovl/build.sh
 	sh test/assetovl/build.sh
 	sh test/docovl/build.sh
@@ -51,6 +52,7 @@ test: test-input host samples
 	./src/w16host test/settext/SETTEXT.EXE
 	./src/w16host test/idstretch/IDSTR.EXE
 	./src/w16host test/nativeovl/OVLTEST.EXE
+	./src/w16host test/metarec/METATEST.EXE
 	./src/w16host test/coldovl/COLDTEST.EXE
 	./src/w16host test/assetovl/ASSETQA.EXE
 	./src/w16host test/docovl/DOCQA.EXE

@@ -12,7 +12,7 @@ head=head.replace('*(', '*(EXCLUDE_FILE (*bitmap.o *user.o) ')
 partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
-groups=('editmulti','profile','resource','clip','bitmap_assets','fontquery','keyscan','justify','gdi')
+groups=('editmulti','profile','resource','clip','bitmap_assets','fontquery','keyscan','justify','gdi','metacore','metarec','metaenum')
 def exclusion(objs): return 'EXCLUDE_FILE ('+' '.join('*'+o+'.o' for o in objs)+')'
 far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+(('metafile',) if overlay else ())))
 near=near.replace('\t\t*('+exclusion(('bitmap','user'))+' ','\t\t*('+exclusion(('bitmap','user','ansistr','dib','metafile','windowenum','localheap')+groups)+' ')

@@ -72,7 +72,9 @@ u32 u_SetRectEmpty(u16,u16),u_IsRectEmpty(u16,u16),u_UnionRect(u16,u16);
 u32 u_CopyRect(u16,u16),u_PtInRect(u16,u16),u_IntersectRect(u16,u16);
 u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
 u32 g_SetBitmapDimension(u16,u16),g_GetBitmapDimension(u16,u16),g_CreateBitmapIndirect(u16,u16);
-u32 g_PlayMetaFile(u16,u16);
+u32 g_PlayMetaFile(u16,u16),g_CreateMetaFile(u16,u16),g_CloseMetaFile(u16,u16);
+u32 g_DeleteMetaFile(u16,u16),g_EnumMetaFile(u16,u16),g_PlayMetaFileRecord(u16,u16);
+int mf_record_api(u16,u16,u16,u32 *);
 u32 g_SetTextJustification(u16,u16),g_GetCurrentPosition(u16,u16);
 u32 g_GetTextFace(u16,u16),g_GetCharWidth(u16,u16);
 u32 g_GetObject(u16,u16),g_CreateCompatibleBitmap(u16,u16),g_SetBrushOrg(u16,u16),g_GetBrushOrg(u16,u16),g_SetPixel(u16,u16),g_GetPixel(u16,u16),g_GetDCOrg(u16,u16),g_PtVisible(u16,u16),g_LineDDA(u16,u16);
@@ -614,6 +616,11 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 7, W16_RO_STRING("ExitWindows"), 6, 0, H(u_ExitWindows) },
     { K, 36, W16_RO_STRING("GetCurrentTask"), 0, 0, H(k_GetCurrentTask) },
     { U,225,W16_RO_STRING("EnumTaskWindows"),10,0,H(u_EnumTaskWindows) },
+    { G,125,W16_RO_STRING("CreateMetaFile"),4,0,H(g_CreateMetaFile) },
+    { G,126,W16_RO_STRING("CloseMetaFile"),2,0,H(g_CloseMetaFile) },
+    { G,127,W16_RO_STRING("DeleteMetaFile"),2,0,H(g_DeleteMetaFile) },
+    { G,175,W16_RO_STRING("EnumMetaFile"),12,0,H(g_EnumMetaFile) },
+    { G,176,W16_RO_STRING("PlayMetaFileRecord"),12,0,H(g_PlayMetaFileRecord) },
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];
@@ -750,6 +757,8 @@ u32 W16_CDECL w16_api_dispatch(u16 idx)
     if (opt_trace && a->mod == MOD_GDI && a->ord == 51)
         wlog("w16: compatible bitmap dc=%04x w=%d h=%d\n", rd16(ss,sp+16), (i16)rd16(ss,sp+14), (i16)rd16(ss,sp+12));
 #endif
+    if(a->mod==MOD_GDI&&mf_record_api(a->ord,ss,(u16)(sp+12),&r)) { /* recorded */ }
+    else
 #if defined(W16_SHARED_RODATA) && !defined(W16_HOST)
     /* IA-16 6.3 may issue lcall through a far object's field with DS still
      * selecting that object. Materialize the pointer in private stack storage
