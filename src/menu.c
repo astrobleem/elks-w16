@@ -1026,7 +1026,9 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     struct menu *mn,*next;
     struct menu_item item;
     u16 i,n,base,at,cap,bytes;
-    int sub,x,k,count,closed;
+    /* Remember the popup before lookup. MDI sync may close it,
+     * leaving a highlighted title that needs to be repainted. */
+    int sub,x,k,count,closed,was_open=pop.open;
     if((flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR))||
        (append&&(flags&MF_BYPOSITION)))return 0;
     if(!(mn=menu_of(hm,&sub)) || (mn->idx>=SYSMENU && sub!=0))return 0;
@@ -1074,7 +1076,7 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     mn->t.it[at]=item;
     mn->t.n=(u8)(n+1);
     measure(mn,x);
-    menu_changed(mn);
+    if(was_open || item.parent==0xff)menu_changed(mn);
     if(closed)ready_write();
     return 1;
 }
@@ -1101,6 +1103,7 @@ static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
     struct menu *mn;
     struct menu_item *it;
     u16 i;
+    int was_open=pop.open;
     char text[sizeof(mn->t.it[0].text)];
     if(flags&~(MF_BYPOSITION|MF_CHECKED|MF_DISABLED|MF_GRAYED|MF_SEPARATOR)) return 0;
     it=find_item(hm,pos,flags,&mn);
@@ -1119,7 +1122,7 @@ static u32 modify_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off)
     it->flags=(it->flags&MF_END)|(flags&~MF_BYPOSITION);
     strcpy(it->text,text);
     measure(mn,mn->x0[0]);
-    menu_changed(mn);
+    if(was_open || it->parent==0xff)menu_changed(mn);
     return 1;
 }
 
@@ -1138,7 +1141,7 @@ static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
     struct menu_item *it;
     u8 remap[MENU_MAXITEMS];
     u16 i,k,n,base,kept=0,out=0;
-    int x,closed;
+    int x,closed,bar=pop.open;
     if(flags&~MF_BYPOSITION)return 0;
     it=find_item(h,pos,flags,&mn);
     if(!it||(!destroy_popup&&(it->flags&MF_POPUP)))return 0;
@@ -1150,6 +1153,7 @@ static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
         u8 p=mn->t.it[i].parent;
         if(p!=0xff&&(p>=i||!(mn->t.it[p].flags&MF_POPUP)))return 0;
     }
+    if(it->parent==0xff)bar=1;
     x=mn->x0[0];
     closed=close_menu_edit(mn);
     for(i=0;i<n;i++){
@@ -1163,7 +1167,7 @@ static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
     memset(mn->t.it+out,0,(n-out)*sizeof(*it));
     mn->t.n=(u8)out;mn->mdi_count=(u8)(out-kept);
     measure(mn,x);
-    menu_changed(mn);
+    if(bar)menu_changed(mn);
     if(closed)ready_write();
     return 1;
 }
@@ -1217,6 +1221,7 @@ u32 u_CheckMenuItem(u16 ss, u16 ap)
 /* EnableMenuItem(hMenu, wIDEnableItem, wEnable): previous state, or -1 */
 u32 u_EnableMenuItem(u16 ss, u16 ap)
 {
+    int was_open=pop.open;
     struct menu *mn;
     struct menu_item *it = find_item(AW(4), AW(2), AW(0), &mn);
     u16 prev;
@@ -1224,7 +1229,7 @@ u32 u_EnableMenuItem(u16 ss, u16 ap)
         return 0xFFFF;
     prev = it->flags & (MF_GRAYED | MF_DISABLED);
     it->flags = (u16)((it->flags & ~(MF_GRAYED | MF_DISABLED)) | (AW(0) & (MF_GRAYED | MF_DISABLED)));
-    menu_changed(mn);
+    if(was_open || it->parent==0xff)menu_changed(mn);
     return prev;
 }
 

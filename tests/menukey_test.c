@@ -84,7 +84,12 @@ void ready_write(void) {}
 void lat_shown(const char *what, int synced) {}
 int w16_dump_frame(const char *tag) { return 0; }
 void gdi_fg(GR_COLOR c) {}
-void gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h) {}
+static unsigned bar_fills, popup_fills;
+void gdi_fill(GR_WINDOW_ID wid, GR_COLOR c, int x, int y, int w, int h)
+{
+    if(wid==wins[0].frame)bar_fills++;
+    if(pop.open && wid==pop.wid)popup_fills++;
+}
 void gdi_usebg(int on) {}
 void gdi_text_size(const char *s, int n, GR_SIZE *w, GR_SIZE *h, GR_SIZE *b) { *w = 8 * n; *h = 10; *b = 8; }
 u32 gdi_sys_color(u16 idx) { return 0; }
@@ -301,6 +306,30 @@ int main(void)
       check(m&&m->t.n==6&&m->mdi_count==3&&sub==0,"MDI creates separator and visible/minimized children in actual submenu");
       check(m->t.it[1].id==301&&m->t.it[2].id==302&&m->x0[0]==5,"custom entries, ids and bar origin preserved");
       check(!strcmp(m->t.it[4].text,"&1 Alpha && Beta")&&m->t.it[4].flags==MF_CHECKED&&m->t.it[5].id==1001,"escaped title, current checkmark and actual child id");
+      /* Hidden submenu edits must keep metrics and flags current without
+       * painting the owner. Visible edits still need immediate feedback. */
+      bar_fills=popup_fills=0;
+      wr16(0,0,MF_GRAYED);wr16(0,2,301);wr16(0,4,h);
+      check(u_EnableMenuItem(0,0)==0 && !bar_fills && !popup_fills &&
+            (m->t.it[1].flags&MF_GRAYED),"no repaint for hidden command state");
+      wr16(0,0,0);
+      check(u_EnableMenuItem(0,0)==MF_GRAYED && !bar_fills,"hidden command reenabled");
+      strcpy((char*)fake_mem+100,"Longer caption");
+      check(modify_menu(h,301,0,301,0,100) && m->tw[1]==14*8 && !bar_fills,
+            "hidden caption is measured without a bar repaint");
+      strcpy((char*)fake_mem+100,"&Cascade");
+      check(modify_menu(h,301,0,301,0,100) && !bar_fills,"hidden caption restored");
+      wr16(0,0,MF_BYPOSITION|MF_GRAYED);wr16(0,2,0);wr16(0,4,HMENU_BASE);
+      check(u_EnableMenuItem(0,0)==0 && bar_fills,"top-level state repaints bar");
+      wr16(0,0,MF_BYPOSITION);u_EnableMenuItem(0,0);
+      check(menu_key(w,'w',MWKMOD_ALT)&&pop.open,"open popup for visible edit");
+      bar_fills=popup_fills=0;
+      wr16(0,0,MF_GRAYED);wr16(0,2,301);wr16(0,4,h);
+      check(u_EnableMenuItem(0,0)==0 && popup_fills,"visible command redraws popup");
+      strcpy(b->title,"New title");wr16(0,0,0);
+      check(u_EnableMenuItem(0,0)==MF_GRAYED && !pop.open && bar_fills,
+            "MDI update closed popup and cleared highlight");
+      strcpy(b->title,"Games");m=menu_of(h,&sub);
       check(menu_key(w,'w',MWKMOD_ALT)&&pop.open,"keyboard opens MDI Window menu");
       nposts=0;key('2',0);
       check(nposts==1&&post_msg==WM_COMMAND&&post_wp==1001&&post_hwnd==w->hwnd,"numbered child mnemonic posts existing restore/activation command");
@@ -314,6 +343,9 @@ int main(void)
       check(m->t.n==3&&!m->mdi_count&&m->t.it[2].id==302,"last child destruction removes generated separator and commands");
       a->visible=1;a->id=301;m=menu_of(h,&sub);
       check(m->t.n==3,"conflicting custom command id never duplicated");
+      bar_fills=0;strcpy((char*)fake_mem+100,"&Cascade");
+      check(insert_menu(h,0,0,305,0,100,1) && !bar_fills,"hidden append skips repaint");
+      check(delete_menu(h,305,0,1) && !bar_fills,"hidden delete skips repaint");
       a->id=1000;b->used=1;allocation_limit=1;
       /* Force growth beyond the previous two-child allocation. */
       {struct wnd *d=mkwin(5,0x110);d->parent=c->hwnd;d->id=1002;strcpy(d->title,"Third");}
