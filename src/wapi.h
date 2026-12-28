@@ -69,6 +69,7 @@
 #define BN_CLICKED       0
 #define WS_POPUP         0x80000000ul
 #define WS_TABSTOP       0x00010000ul
+#define WS_GROUP         0x00020000ul
 #define DS_MODALFRAME    0x0080
 
 /* GC mode flags added to Nano-X by nanox-w16.patch; a stock server stores them without effect */

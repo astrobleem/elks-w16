@@ -11,6 +11,7 @@ samples:
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
 	sh test/userstate/build.sh
+	sh test/ordapi/build.sh
 	sh test/focusrect/build.sh
 	sh test/taskenum/build.sh
 	sh test/apimem/build.sh
@@ -37,6 +38,7 @@ test-input:
 test: test-input host samples
 	bash tests/hosttest.sh
 	./src/w16host test/userstate/USERSTAT.EXE
+	./src/w16host test/ordapi/ORDAPI.EXE
 	./src/w16host test/focusrect/FOCUS.EXE
 	./src/w16host test/taskenum/TASKENUM.EXE
 	./src/w16host test/apimem/APIMEM.EXE
@@ -102,6 +104,7 @@ test: test-input host samples
 	python3 tests/dlgentertest.py
 	python3 tests/dlginitfocus.py
 	python3 tests/dlgtabtest.py
+	python3 tests/ordinaryapitest.py
 	python3 tests/singleeditviewtest.py
 	python3 tests/doscwdtest.py
 	python3 tests/doserrtest.py

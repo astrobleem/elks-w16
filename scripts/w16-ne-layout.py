@@ -18,7 +18,7 @@ far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+
 near=near.replace('\t\t*('+exclusion(('bitmap','user'))+' ','\t\t*('+exclusion(('bitmap','user','ansistr','dib','metafile','windowenum','localheap')+groups)+' ')
 cold={
 'bitmap':('g_SetDIBitsToDevice','g_CreateDIBitmap','g_GetObject','bitmap_text','bitmap_justification','bitmap_current_position'),
-'user':('u_IsWindow','u_IsWindowVisible','u_IsChild','u_IsWindowEnabled','u_GetWindow','u_GetWindowLong','u_GetWindowRect','u_GetParent','u_GetWindowText','u_GetWindowTextLength','u_GetActiveWindow','u_IsIconic','u_IsZoomed','u_GetDlgItem','u_GetDlgItemInt','u_GetDlgItemText','frame_press','dialog_bytes','u_DialogBoxIndirect','scroll_window','scroll_redraw','scroll_word','u_SetScrollRange','u_SetScrollPos','u_GetScrollPos','u_GetScrollRange')}
+'user':('u_IsWindow','u_IsWindowVisible','u_IsChild','u_IsWindowEnabled','u_GetWindow','u_GetWindowLong','u_GetWindowRect','u_GetParent','u_SetParent','u_GetNextDlgGroupItem','u_GetWindowText','u_GetWindowTextLength','u_GetActiveWindow','u_IsIconic','u_IsZoomed','u_GetDlgItem','u_GetDlgItemInt','u_GetDlgItemText','frame_press','dialog_bytes','u_DialogBoxIndirect','scroll_window','scroll_redraw','scroll_word','u_SetScrollRange','u_SetScrollPos','u_GetScrollPos','u_GetScrollRange')}
 # The modal open handoff is cold UI code; mode 0 has no document
 # overlay to free space in the third bank. Keep other profiles unchanged.
 if mode==0:

@@ -271,3 +271,28 @@ u32 u_GlobalDeleteAtom(u16 ss,u16 ap)
  if(!atom_read(atom-0xc000,&a)&&a.refs){a.refs--;if(!atom_write(atom-0xc000,&a))result=0;}
  unlock();return result;
 }
+
+
+/* Return the original spelling for text atoms, and the documented #decimal
+ * representation for integer atoms. Reading does not change reference counts. */
+u32 u_GlobalGetAtomName(u16 ss,u16 ap)
+{
+ struct atom a;
+ u16 atom,off,seg,max,n;
+ int ok;
+ if(ap>0xfff8u)return 0;
+ max=AW(0);off=AW(2);seg=AW(4);atom=AW(6);
+ if(!atom||(i16)max<=0||!(seg||off)||(u32)off+max>0x10000UL||
+    ((u32)seg<<4)+off+max>0x100000UL)return 0;
+ if(atom<0xc000)n=(u16)sprintf(a.name,"#%u",atom);
+ else {
+    if(atom>=0xc000u+SESSION_ATOMS||!session_directory()||lock())return 0;
+    ok=!atom_read(atom-0xc000,&a)&&a.refs;
+    unlock();if(!ok)return 0;
+    n=a.len;
+ }
+ if(n>=max)n=max-1;
+ fcopy_out(seg,off,a.name,n);
+ wr8(seg,off+n,0);
+ return n;
+}

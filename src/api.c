@@ -91,7 +91,7 @@ u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
 u32 u_GetClassName(u16,u16);
 u32 u_InSendMessage(u16,u16);
 u32 u_GetMessagePos(u16,u16),u_GetMessageTime(u16,u16);
-u32 u_GetDlgCtrlID(u16,u16),u_GetNextDlgTabItem(u16,u16);
+u32 u_GetDlgCtrlID(u16,u16),u_GetNextDlgTabItem(u16,u16),u_GetNextDlgGroupItem(u16,u16);
 u32 u_GetDlgItem(u16, u16), u_GetSystemMetrics(u16, u16), u_EnableWindow(u16, u16);
 u32 u_SetDoubleClickTime(u16,u16),u_GetDoubleClickTime(u16,u16);
 u32 u_CheckRadioButton(u16,u16), u_CheckDlgButton(u16,u16), u_IsDlgButtonChecked(u16,u16);
@@ -124,11 +124,12 @@ u32 k_GetModuleUsage(u16, u16);
 u32 k_GetModuleHandle(u16,u16),k_GetNumTasks(u16,u16),k_GetDriveType(u16,u16),k_GetCurrentTask(u16,u16);
 u32 k_GetCurPID(u16,u16);
 u32 k_GetWindowsDirectory(u16,u16),u_ExitWindows(u16,u16),k_WinExec(u16,u16);
-u32 u_GlobalAddAtom(u16,u16),u_GlobalDeleteAtom(u16,u16),u_GlobalFindAtom(u16,u16);
+u32 u_GlobalAddAtom(u16,u16),u_GlobalDeleteAtom(u16,u16),u_GlobalFindAtom(u16,u16),u_GlobalGetAtomName(u16,u16);
 u32 u_PeekMessage(u16, u16), u_PostMessage(u16, u16), u_SetCapture(u16, u16), u_ReleaseCapture(u16, u16);
 u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16);
 u32 u_SetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
+u32 u_SetParent(u16,u16);
 u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_SetActiveWindow(u16,u16);
 u32 u_GetWindowWord(u16,u16),u_SetWindowWord(u16,u16);
 u32 u_CallWindowProc(u16,u16);
@@ -163,9 +164,11 @@ u32 g_UnrealizeObject(u16, u16);
 #define P MOD_PBRUSH
 #define S MOD_SOUND
 #define L MOD_SHELL
+u32 k_ToAscii(u16,u16);
 u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
 const struct api W16_RO_FAR api_table[] = {
+    { B,4,W16_RO_STRING("ToAscii"),14,0,H(k_ToAscii) },
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
     { B,6,W16_RO_STRING("OemToAnsi"),8,0,H(k_OemToAnsi) },
     { B,129,W16_RO_STRING("VkKeyScan"),2,0,H(k_VkKeyScan) },
@@ -337,6 +340,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  89, W16_RO_STRING("CreateDialog"),     12, 0, H(u_CreateDialog) },
     { U,  90, W16_RO_STRING("IsDialogMessage"),   6, 0, H(u_IsDialogMessage) },
     { U,  91, W16_RO_STRING("GetDlgItem"),        4, 0, H(u_GetDlgItem) },
+    { U, 227, W16_RO_STRING("GetNextDlgGroupItem"), 6, 0, H(u_GetNextDlgGroupItem) },
     { U, 228, W16_RO_STRING("GetNextDlgTabItem"), 6, 0, H(u_GetNextDlgTabItem) },
     { U, 277, W16_RO_STRING("GetDlgCtrlID"),      2, 0, H(u_GetDlgCtrlID) },
     { U,  92, W16_RO_STRING("SetDlgItemText"),    8, 0, H(u_SetDlgItemText) },
@@ -572,6 +576,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 434, W16_RO_STRING("IsCharAlphaNumeric"), 2, 0, H(u_IsCharAlphaNumeric) },
     { U, 437, W16_RO_STRING("AnsiUpperBuff"), 6, 0, H(u_AnsiUpperBuff) },
     { U, 438, W16_RO_STRING("AnsiLowerBuff"), 6, 0, H(u_AnsiLowerBuff) },
+    { U, 233, W16_RO_STRING("SetParent"), 4, 0, H(u_SetParent) },
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
@@ -603,6 +608,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 268, W16_RO_STRING("GlobalAddAtom"), 4, 0, H(u_GlobalAddAtom) },
     { U, 269, W16_RO_STRING("GlobalDeleteAtom"), 2, 0, H(u_GlobalDeleteAtom) },
     { U, 270, W16_RO_STRING("GlobalFindAtom"), 4, 0, H(u_GlobalFindAtom) },
+    { U, 271, W16_RO_STRING("GlobalGetAtomName"), 8, 0, H(u_GlobalGetAtomName) },
     { K, 134, W16_RO_STRING("GetWindowsDirectory"), 6, 0, H(k_GetWindowsDirectory) },
     { K, 166, W16_RO_STRING("WinExec"), 6, 0, H(k_WinExec) },
     { U, 7, W16_RO_STRING("ExitWindows"), 6, 0, H(u_ExitWindows) },

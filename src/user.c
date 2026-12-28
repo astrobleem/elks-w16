@@ -244,6 +244,32 @@ u32 u_GetParent(u16 ss,u16 ap)
  return w?(w->parent?w->parent:((w->style&WS_POPUP)?w->owner:0)):0;
 }
 
+/* Win16 SetParent reparents an ordinary existing child without changing
+ * its parent-relative position. MDI/modal ownership stays with its manager. */
+u32 u_SetParent(u16 ss,u16 ap)
+{
+ struct wnd *w,*old,*parent;
+ GR_WINDOW_INFO info;
+ u16 previous;
+ if(ap>0xfffcu)return 0;
+ w=win_get(AW(2));parent=win_get(AW(0));
+ if(!w||!parent||w==parent||!(w->style&WS_CHILD)||w->isdialog||
+    !(old=win_get(w->parent))||w->active||old->active||parent->active||
+    old->cls==CLASS_MDICLIENT||parent->cls==CLASS_MDICLIENT||
+    window_child_of(parent,w->hwnd)||!w->frame||!parent->client)return 0;
+ previous=old->hwnd;
+ if(old==parent)return previous;
+ GrReparentWindow(w->frame,parent->client,w->x,w->y);
+ GrGetWindowInfo(w->frame,&info);
+ if(info.wid!=w->frame||info.parent!=parent->client)return 0;
+ w->parent=parent->hwnd;
+ if(w->visible) {
+    win_invalidate_all(old,1);win_invalidate_all(parent,1);
+    win_invalidate_all(w,1);
+ }
+ return previous;
+}
+
 /* Native order includes foreign windows and non-HWND frame/client surfaces.
  * Enumerate only this task's matching frame windows, without slot-order guesses. */
 static u16 window_relative(u16 hwnd,u16 cmd)
@@ -4327,6 +4353,31 @@ u32 u_GetNextDlgTabItem(u16 ss,u16 ap)
     if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
     next=dialog_tab_item(parent,ctl,prev);
     return next?next->hwnd:curr;
+}
+/* WS_GROUP starts a new sibling-order group even if that item is
+ * hidden or disabled. Group navigation does not require WS_TABSTOP. */
+u32 u_GetNextDlgGroupItem(u16 ss,u16 ap)
+{
+ struct wnd *ctl,*next=0,*wrap=0,*w;
+ u32 low=0,high=0xffffffffUL;
+ u16 parent,curr,prev,i;
+ if(ap>0xfffau)return 0;
+ parent=AW(4);curr=AW(2);prev=AW(0);ctl=win_get(curr);
+ if(!win_get(parent)||(curr&&(!ctl||ctl->parent!=parent)))return 0;
+ if(ctl)for(i=0;i<MAXWIN;i++){
+    w=&wins[i];if(!w->used||w->parent!=parent||!(w->style&WS_GROUP))continue;
+    if(w->order<=ctl->order&&w->order>low)low=w->order;
+    if(w->order>ctl->order&&w->order<high)high=w->order;
+ }
+ for(i=0;i<MAXWIN;i++){
+    w=&wins[i];
+    if(!w->used||w->parent!=parent||!w->visible||(w->style&WS_DISABLED)||
+       w->order<low||w->order>=high)continue;
+    if(!wrap||(prev?w->order>wrap->order:w->order<wrap->order))wrap=w;
+    if((!ctl||(prev?w->order<ctl->order:w->order>ctl->order))&&
+       (!next||(prev?w->order>next->order:w->order<next->order)))next=w;
+ }
+ return next?next->hwnd:wrap?wrap->hwnd:curr;
 }
 u32 u_GetDlgCtrlID(u16 ss,u16 ap)
 {
