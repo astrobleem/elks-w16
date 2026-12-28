@@ -24,7 +24,7 @@
 extern int opt_missing;
 extern int host_fail_after, host_live, w16_host_api_usage;
 const char *const usage_host =
-    "usage: w16host [-v] [-I] [-f N] [-o DIR] [-R TYPE NAME|#ID]... [-D NAME|#ID] [-M NAME|#ID] [-S ID]... [-B]\n"
+    "usage: w16host [-v] [-u] [-I] [-f N] [-o DIR] [-R TYPE NAME|#ID]... [-D NAME|#ID] [-M NAME|#ID] [-S ID]... [-B]\n"
     "               PROGRAM.EXE\n"
     "       w16host -P INIFILE SECTION KEY [VALUE|-]   (get; set; - deletes)\n"
     "  -I  print resolved built-in module IDs and ordinals during strict load\n"

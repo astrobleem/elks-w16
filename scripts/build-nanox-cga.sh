@@ -2,6 +2,7 @@
 # ELKS_KBD=scancode opts into US set-1 on stock CONFIG_KEYBOARD_SCANCODE kernels; default tty.
 # Isolated native-size CGA build. Default CGA_MODE=mono; CGA_MODE=color selects 320x200x4.
 # CGA_PAN=1 adds a 300-row virtual screen; Alt+I/J/K/L pans, Alt+H returns.
+# NANOX_REGIONS=1 opts into dynamic clipping and a separate default output.
 # CGA_VWIDTH/CGA_VHEIGHT optionally select bounded virtual dimensions (requires CGA_PAN=1).
 # TOPDIR=built-elks MWDIR=baseline-patched-microwindows sh scripts/build-nanox-cga.sh
 # NANOX_HEAP=0xfff0 selects ELKS's maximum-heap sentinel; this isolated build defaults to 8 KiB.
@@ -20,6 +21,11 @@ case "${CGA_PAN:-0}" in
     0) CGA_PAN=0 ;;
     1) CGA_PAN=1; DEFAULT_OUT="$DEFAULT_OUT-pan" ;;
     *) echo 'CGA_PAN must be 0 or 1' >&2; exit 1 ;;
+esac
+case "${NANOX_REGIONS:-0}" in
+    0) NANOX_REGIONS=0 ;;
+    1) NANOX_REGIONS=1; DEFAULT_OUT="$DEFAULT_OUT-regions" ;;
+    *) echo 'NANOX_REGIONS must be 0 or 1' >&2; exit 1 ;;
 esac
 case "$CGA_COLOR" in 1) NATIVE_WIDTH=320 ;; *) NATIVE_WIDTH=640 ;; esac
 CGA_VWIDTH=${CGA_VWIDTH:-$NATIVE_WIDTH}
@@ -122,7 +128,6 @@ if test "${W16_EPT_LOW_RAM:-0}" = 1; then
     ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-startup-fixes.sh"
 fi
 # NANOX_REGIONS=1: dynamic clipping regions in server and client, as for VGA.
-NANOX_REGIONS=${NANOX_REGIONS:-0}
 if test "$NANOX_REGIONS" = 1; then
     grep -Eq '^#define DYNAMICREGIONS[[:space:]]+0[[:space:]]' "$WORK/src/include/mwconfig.elks"
     sed -i -E 's/^#define DYNAMICREGIONS[[:space:]]+0/#define DYNAMICREGIONS      1/' "$WORK/src/include/mwconfig.elks"

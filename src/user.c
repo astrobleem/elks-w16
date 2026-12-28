@@ -2866,18 +2866,23 @@ u32 u_GetAsyncKeyState(u16 ss,u16 ap)
 
 u16 user_key_mods(void) { return key_mods; }
 
-/* Windows returns posted messages before waiting input, so a character comes
- * ahead of keys typed after it. Move the one just posted past queued input. */
+/* Posted messages are delivered before hardware input. Preserve FIFO within
+ * both classes, including messages posted before this translated character.
+ * The ring is small; shift only when a posted message follows waiting input. */
 static void char_before_input(void)
 {
-    struct qmsg *p = &queue[(qhead + qcount - 1) % QSIZE], t = *p, next;
-    int i, found = 0;
-    p = &queue[qhead];
-    for (i = qcount; i; i--) {
-        if (found |= p->input) {
-            next = *p; *p = t; t = next;
+    int i, first_input = 0;
+    for (i = 0; i < qcount; ++i) {
+        int j = i;
+        struct qmsg *p = &queue[(qhead + j) % QSIZE], m;
+        if (p->input) continue;
+        if (j > first_input) {
+            m = *p;
+            for (; j > first_input; --j)
+                queue[(qhead + j) % QSIZE] = queue[(qhead + j - 1) % QSIZE];
+            queue[(qhead + first_input) % QSIZE] = m;
         }
-        if (++p == &queue[QSIZE]) p = queue;
+        ++first_input;
     }
 }
 

@@ -34,9 +34,11 @@ struct qmsg {u16 hwnd,msg,wp;u32 lp;i16 x,y;u32 time;u8 ch,input,buttons;u16 mod
 static struct qmsg queue[QSIZE];static int qhead,qcount,kcnext,keyup_pending;
 static struct qmsg keychars[8];static u32 msgclock,keyup_lp;
 static u16 keyup_hwnd,keyup_vk,f10_default,key_mods,keyup_mods;
-static u16 args[2];static u8 ram[512];
+static u16 args[5];static u8 ram[512];
 #undef AW
 #define AW(n) args[(n)/2]
+#undef AL
+#define AL(n) ((u32)AW(n)|((u32)AW((n)+2)<<16))
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==1&&(unsigned)o+n<=sizeof(ram));return ram+o;}
 static struct wnd nodes[3];static int menus,systems,closes,intercept,callbacks;static u16 lastchar;
 int opt_verbose, opt_debugport;
@@ -44,7 +46,11 @@ void wlog(const char *f,...){(void)f;}
 struct wnd *win_get(u16 h){return h>=1&&h<=3?nodes+h-1:0;}
 static struct wnd *win_by_nx(unsigned h,int *client){*client=1;return win_get(h);}
 static int blocked(struct wnd*w){(void)w;return 0;}
-static int post(u16 h,u16 m,u16 p,u32 l,int x,int y){struct qmsg*q;assert(qcount<QSIZE);q=&queue[(qhead+qcount++)%QSIZE];memset(q,0,sizeof(*q));q->hwnd=h;q->msg=m;q->wp=p;q->lp=l;q->x=x;q->y=y;q->time=++msgclock;return 1;}
+#define WM_USER 0x0400
+static int post(u16,u16,u16,u32,int,int);
+static u32 w16_t0;
+static u32 now_ms(void){return ++msgclock;}
+static u32 pointer_message_position(void){return 0x00020001UL;}
 static int menu_sys_allows_close(struct wnd *w){(void)w;return 1;}
 int menu_key(struct wnd*w,GR_KEY ch,u32 mods){assert(w==nodes&&w->hmenu==9);assert((mods&MWKMOD_ALT)||ch==MWKEY_F10);menus++;lastchar=ch;return 1;}
 int menu_sys_open(struct wnd*w,int keyboard,u32 hilite){assert(w==nodes&&keyboard&&!hilite);systems++;return 1;}
@@ -59,7 +65,7 @@ u32 win_send(struct wnd*w,u16 msg,u16 key,u32 lp){callbacks++;if(intercept&&w==n
 keys=u[u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'):u.index('    case GR_EVENT_TYPE_BUTTON_DOWN:',u.index('    case GR_EVENT_TYPE_KEY_DOWN: {'))]
 pre='\n'.join(x for x in (root/'src/wapi.h').read_text().splitlines() if x.startswith(('#define WM_','#define WS_','#define SC_')))+'\n'+pre
 state=u[u.index('#define INPUT_KEY'):u.index('/* MSG.time is a real clock tick')]
-code=pre+state+(root/'src/keyscan.c').read_text().replace('#include "w16.h"','').split('u32 k_VkKeyScan(')[0]+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('char_before_input')+fn('u_TranslateMessage')+fn('default_system_key')
+code=pre+state+(root/'src/keyscan.c').read_text().replace('#include "w16.h"','').split('u32 k_VkKeyScan(')[0]+fn('post')+fn('u_PostMessage')+fn('valid_coords')+fn('u_GetKeyState')+fn('u_GetKeyboardState')+fn('vk_from_key')+fn('remember_key')+fn('key_message_char')+fn('dequeue')+fn('read_msg')+fn('char_before_input')+fn('u_TranslateMessage')+fn('default_system_key')
 modal_end=u.index('    case WM_KEYDOWN:                    /* the dialog manager')
 modal=u[u.rfind('    case WM_SYSKEYDOWN:',0,modal_end):modal_end]
 code+='static void modal_down(struct wnd*d,u16 key,u8 ch,u32 lp){struct{u16 msg,wp;u32 lp;u8 ch;}m={WM_SYSKEYDOWN,key,lp,ch};switch(m.msg){'+modal+'case WM_KEYDOWN:break;}}\n'
@@ -69,7 +75,65 @@ static void scankey(int type,int ch,unsigned mods,unsigned scan){GR_EVENT e;mems
 static void key(int type,int ch,unsigned mods){scankey(type,ch,mods,17);}
 static void ttykey(int type,int ch,unsigned mods){GR_EVENT e={type,{3,ch,mods,0}};event(&e);}
 static u16 state(u16 k){args[0]=k;return u_GetKeyState(0,0);}
-static void translate(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);wr16(1,78,m->x);wr16(1,80,m->y);args[0]=64;args[1]=1;assert(u_TranslateMessage(0,0));}
+static int translate_msg(struct qmsg*m){wr16(1,64,m->hwnd);wr16(1,66,m->msg);wr16(1,68,m->wp);wr32(1,70,m->lp);wr32(1,74,m->time);wr16(1,78,m->x);wr16(1,80,m->y);args[0]=64;args[1]=1;return u_TranslateMessage(0,0);}
+static void translate(struct qmsg*m){assert(translate_msg(m));}
+static void posted(u16 wp){args[0]=args[1]=0;args[2]=wp;args[3]=WM_USER;args[4]=3;assert(u_PostMessage(0,0));}
+static void expect_message(u16 msg,u16 wp)
+{
+ struct qmsg m;assert(qcount);dequeue(&m);
+ if(m.msg!=msg||m.wp!=wp)fprintf(stderr,"expected %04x/%04x, got %04x/%04x\n",msg,wp,m.msg,m.wp);
+ assert(m.msg==msg&&m.wp==wp);
+}
+static void translate_order(int head,unsigned mods)
+{
+ struct qmsg x,y;
+ u16 down=mods?WM_SYSKEYDOWN:WM_KEYDOWN,ch=mods?WM_SYSCHAR:WM_CHAR,up=mods?WM_SYSKEYUP:WM_KEYUP;
+ assert(!qcount&&!state('X')&&!state('Y'));
+ qhead=head;
+ /* Only X has left the queue when it is translated. Y is still waiting. */
+ key(GR_EVENT_TYPE_KEY_DOWN,'x',mods);key(GR_EVENT_TYPE_KEY_DOWN,'y',mods);
+ dequeue(&x);assert(x.msg==down&&x.wp=='X'&&state('X')==0x8000&&!state('Y'));
+ translate(&x);expect_message(ch,'x');assert(!state('Y'));
+ dequeue(&y);assert(y.msg==down&&y.wp=='Y'&&state('Y')==0x8000);
+ translate(&y);expect_message(ch,'y');
+ key(GR_EVENT_TYPE_KEY_UP,'x',mods);key(GR_EVENT_TYPE_KEY_UP,'y',mods);
+ expect_message(up,'X');expect_message(up,'Y');
+ assert(!qcount&&!state('X')&&!state('Y'));
+ /* Posts on either side of pending hardware must keep their original
+    order among themselves, and all precede the later translated post. */
+ qhead=head;
+ key(GR_EVENT_TYPE_KEY_DOWN,'x',mods);
+ dequeue(&x);assert(x.msg==down&&x.wp=='X');
+ posted(101);
+ key(GR_EVENT_TYPE_KEY_DOWN,'y',mods);
+ posted(102);
+ assert(post(3,WM_MBUTTONDOWN,16,0,0,0));queue_input(INPUT_MOUSE,mods,MWBUTTON_M);
+ posted(103);
+ translate(&x);
+ expect_message(WM_USER,101);expect_message(WM_USER,102);expect_message(WM_USER,103);
+ expect_message(ch,'x');assert(!state('Y')&&!state(4));
+ dequeue(&y);assert(y.msg==down&&y.wp=='Y'&&state('Y')==0x8000);
+ translate(&y);expect_message(ch,'y');assert(!state(4));
+ expect_message(WM_MBUTTONDOWN,16);assert(state(4)==0x8000);
+ assert(post(3,WM_MBUTTONDOWN+1,0,0,0,0));queue_input(INPUT_MOUSE,mods,0);
+ expect_message(WM_MBUTTONDOWN+1,0);
+ key(GR_EVENT_TYPE_KEY_UP,'x',mods);key(GR_EVENT_TYPE_KEY_UP,'y',mods);
+ expect_message(up,'X');expect_message(up,'Y');
+ assert(!qcount&&!state('X')&&!state('Y')&&!state(4));
+}
+static void translate_full(void)
+{
+ struct qmsg x;
+ int i;assert(!qcount);
+ key(GR_EVENT_TYPE_KEY_DOWN,'x',0);key(GR_EVENT_TYPE_KEY_DOWN,'y',0);
+ dequeue(&x);
+ for(i=0;i<QSIZE-1;++i)posted(200+i);
+ assert(qcount==QSIZE&&!translate_msg(&x)&&qcount==QSIZE);
+ expect_message(WM_KEYDOWN,'Y');
+ for(i=0;i<QSIZE-1;++i)expect_message(WM_USER,200+i);
+ key(GR_EVENT_TYPE_KEY_UP,'x',0);key(GR_EVENT_TYPE_KEY_UP,'y',0);
+ expect_message(WM_KEYUP,'X');expect_message(WM_KEYUP,'Y');assert(!qcount);
+}
 int main(void){struct qmsg m,c;
  assert(keyscan_us('a')==0x41&&keyscan_us('A')==0x141&&keyscan_us('!')==0x131);
  assert(keyscan_us('_')==0x1bd&&keyscan_us('+')==0x1bb&&keyscan_us('>')==0x1be);
@@ -141,7 +205,8 @@ int main(void){struct qmsg m,c;
   post_tty_keyup();dequeue(&m);
   assert(m.msg==WM_KEYUP&&m.wp==0x7b&&!state(0x7b)&&!state(0x7c)&&!keyup_pending&&!qcount);
  }
- puts("USER system keys and keyboard state: actual F1-F12 encodings, real/synthetic releases, translation, MDI default routing, interception and normal characters passed");
+ translate_order(0,0);translate_order(QSIZE-2,MWKMOD_ALT);translate_full();
+ puts("USER system keys and keyboard state: actual F1-F12 encodings, real/synthetic releases, translation, MDI default routing, interception, normal characters and posted/input FIFO ordering passed");
 }
 """
 with tempfile.TemporaryDirectory() as d:
