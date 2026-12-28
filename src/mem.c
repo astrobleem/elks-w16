@@ -175,10 +175,11 @@ u16  W16_CDECL w16_get_ds(void);
 void W16_CDECL w16_outb(u16 port, u16 val);
 
 #if W16_SELFLOAD
-/* Real-mode KERNEL places every global block at an odd paragraph, and programs
- * that keep a DefineHandleTable table tell a segment (odd) from a handle (even)
- * by that bit. Sizes are rounded to even so a run of blocks keeps its parity;
- * a block that would still start even is taken one paragraph later. */
+/* Word 1.1a can stall or leave its window blank when some of its data blocks
+ * start at an even paragraph. Not every block needs an odd address, and the
+ * exact rule is unknown, so all of them get one. Sizes are rounded to even so
+ * a run of blocks keeps its parity; a block that would still start even is
+ * taken one paragraph later. */
 #define NSHIFTED 48
 int w16_seg_odd;
 static u16 shifted[NSHIFTED];

@@ -214,7 +214,7 @@ int seg_alloc_below(u16 paras, u16 seg, u16 *lower);
 void files_set_dta(u16 seg,u16 off);
 u16 files_find(int first,u16 seg,u16 off,u16 attr);
 u8 *win2_image(u8 *d, u16 *len);        /* Windows 2.x icon/cursor -> Win3 DIB form */
-extern int w16_seg_odd;                 /* allocate at odd paragraphs, as KERNEL did */
+extern int w16_seg_odd;                 /* allocate at odd paragraphs, see mem.c */
 void handle_table_moved(u16 from, u16 to);
 u16 ne_code_segment(struct ne_module *m, u16 seg, u16 off);   /* resident segment behind a code address */
 u32 global_handle_of(u16 h);
