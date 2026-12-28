@@ -121,6 +121,15 @@ fi
 if test "${W16_EPT_LOW_RAM:-0}" = 1; then
     ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-startup-fixes.sh"
 fi
+# NANOX_REGIONS=1: dynamic clipping regions in server and client, as for VGA.
+NANOX_REGIONS=${NANOX_REGIONS:-0}
+if test "$NANOX_REGIONS" = 1; then
+    grep -Eq '^#define DYNAMICREGIONS[[:space:]]+0[[:space:]]' "$WORK/src/include/mwconfig.elks"
+    sed -i -E 's/^#define DYNAMICREGIONS[[:space:]]+0/#define DYNAMICREGIONS      1/' "$WORK/src/include/mwconfig.elks"
+    sed -i -e 's@engine/devclip1.o@engine/devclip2.o engine/devrgn.o engine/devrgn2.o@' \
+        -e 's@nanox/srvclip1.o@nanox/srvclip2.o@' "$WORK/src/Makefile.elks"
+    grep -Eq '^#define DYNAMICREGIONS[[:space:]]+1[[:space:]]' "$WORK/src/include/mwconfig.elks"
+fi
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.cga"
 # Empty PC98 is essential: upstream uses ifdef, so even CONFIG_ARCH_PC98=n selects it.
