@@ -23,6 +23,8 @@ def inspect(elf, ne):
     order=('.text','.fartext','.bitmap','.data','.sharedconst','.nativeovl')
     if '.nativeasset' in sects:order+=('.nativeasset',)
     if '.nativedoc' in sects:order+=('.nativedoc',)
+    if '.nativeedit' in sects:order+=('.nativeedit',)
+    if '.nativedlg' in sects:order+=('.nativedlg',)
     banks=[sects[k] for k in order];bases=[h[3] for h in banks]
     assert bases==[i*0x10000 for i in range(1,len(order)+1)]
     codes=[bytearray(data(h)) for h in banks[5:]];fixes=[[] for _ in codes];seen=set()
@@ -59,7 +61,7 @@ def inspect(elf, ne):
     def group(index,headerfile,prefix,metasym):
         import re
         code=codes[index];records=fixes[index]
-        header=(Path(__file__).resolve().parents[1]/'src'/headerfile).read_text()
+        header=''.join((Path(__file__).resolve().parents[1]/'src'/h).read_text() for h in headerfile.split())
         pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
         assert pairs and len(pairs)==len(set(pairs))
         meta,size=syms[metasym];assert size==12+2*len(pairs)
@@ -80,13 +82,19 @@ def inspect(elf, ne):
         print('Exact native bank',6+index,'entry offsets:',len(pairs))
         return payload_off,banklen,nfix,at
     if 'w16_native_group' in syms:
-        result.append(group(0,'nativeovl-entries.h','w16_overlay_','w16_native_group'))
+        result.append(group(0,'nativeovl-entries.h' if len(banks)==10 else 'nativeovl-entries.h nativeovl-dialog-entries.h','w16_overlay_','w16_native_group'))
         nextoff+=result[-1][1]+4*result[-1][2]
         if len(banks)>=7:
             result.append(group(1,'nativeovl-asset-entries.h','w16_asset_','w16_native_assets'))
             nextoff+=result[-1][1]+4*result[-1][2]
-        if len(banks)==8:
+        if len(banks)>=8:
             result.append(group(2,'nativeovl-doc-entries.h','w16_doc_','w16_native_doc'))
+            nextoff+=result[-1][1]+4*result[-1][2]
+        if len(banks)>=9:
+            result.append(group(3,'nativeovl-edit-entries.h','w16_edit_','w16_native_edit'))
+            nextoff+=result[-1][1]+4*result[-1][2]
+        if len(banks)==10:
+            result.append(group(4,'nativeovl-dialog-entries.h','w16_overlay_','w16_native_dialog'))
             nextoff+=result[-1][1]+4*result[-1][2]
     else:
         assert len(banks)==6

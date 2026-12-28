@@ -12,6 +12,7 @@
 enum native_entry {
 #define OVL_ENTRY(api, symbol, fail) NATIVE_##api,
 #include "nativeovl-entries.h"
+#include "nativeovl-dialog-entries.h"
 #undef OVL_ENTRY
     NATIVE_COUNT
 };
@@ -170,6 +171,7 @@ static u32 overlay_call(enum native_entry id,u16 ss,u16 ap,u16 fail)
 #define OVL_ENTRY(api, symbol, fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(NATIVE_##api,ss,ap,fail);}
 #include "nativeovl-entries.h"
+#include "nativeovl-dialog-entries.h"
 #undef OVL_ENTRY
 #else
 u32 g_PlayMetaFile(u16 ss,u16 ap)

@@ -11,13 +11,16 @@
 #define OVL_MAX_FIX 768
 #if W16_NATIVE_OVL == 4
 #include "wapi.h"
-#define OVL_BANKS 3
+#define OVL_BANKS 5
 #else
 #define OVL_BANKS 2
 #endif
 enum general_entry {
 #define OVL_ENTRY(api,symbol,fail) GENERAL_##api,
 #include "nativeovl-entries.h"
+#if W16_NATIVE_OVL != 4
+#include "nativeovl-dialog-entries.h"
+#endif
 #undef OVL_ENTRY
     GENERAL_COUNT
 };
@@ -36,6 +39,20 @@ enum doc_entry {
 #undef OVL_TYPED
     DOC_COUNT
 };
+enum edit_entry {
+#define OVL_ENTRY(api,symbol,fail) EDIT_##api,
+#define OVL_TYPED(api,symbol) EDIT_##api,
+#include "nativeovl-edit-entries.h"
+#undef OVL_ENTRY
+#undef OVL_TYPED
+    EDIT_COUNT
+};
+enum dialog_entry {
+#define OVL_ENTRY(api,symbol,fail) DIALOG_##api,
+#include "nativeovl-dialog-entries.h"
+#undef OVL_ENTRY
+    DIALOG_COUNT
+};
 #endif
 struct native_header {u32 fileoff;u16 bytes,nfix;};
 struct general_meta {struct native_header h;u16 entry[GENERAL_COUNT];u32 crc;};
@@ -49,6 +66,12 @@ volatile struct asset_meta w16_native_assets={{0xfeedfaceUL,0xffff,0xffff},{[0 .
 struct doc_meta {struct native_header h;u16 entry[DOC_COUNT];u32 crc;};
 typedef char doc_meta_size[(sizeof(struct doc_meta)==12+2*DOC_COUNT)?1:-1];
 volatile struct doc_meta w16_native_doc={{0xfeedfaceUL,0xffff,0xffff},{[0 ... DOC_COUNT-1]=0xffff},0xdeadbeefUL};
+struct edit_meta {struct native_header h;u16 entry[EDIT_COUNT];u32 crc;};
+typedef char edit_meta_size[(sizeof(struct edit_meta)==12+2*EDIT_COUNT)?1:-1];
+struct dialog_meta {struct native_header h;u16 entry[DIALOG_COUNT];u32 crc;};
+typedef char dialog_meta_size[(sizeof(struct dialog_meta)==12+2*DIALOG_COUNT)?1:-1];
+volatile struct dialog_meta w16_native_dialog={{0xfeedfaceUL,0xffff,0xffff},{[0 ... DIALOG_COUNT-1]=0xffff},0xdeadbeefUL};
+volatile struct edit_meta w16_native_edit={{0xfeedfaceUL,0xffff,0xffff},{[0 ... EDIT_COUNT-1]=0xffff},0xdeadbeefUL};
 #endif
 static char overlay_path[128];
 static u16 overlay_segments[OVL_BANKS];
@@ -120,6 +143,10 @@ static int load_bank(unsigned active)
 #if W16_NATIVE_OVL == 4
     else if(active==2){meta=&w16_native_doc.h;entries=w16_native_doc.entry;
         expected_crc=w16_native_doc.crc;count=DOC_COUNT;}
+    else if(active==3){meta=&w16_native_edit.h;entries=w16_native_edit.entry;
+        expected_crc=w16_native_edit.crc;count=EDIT_COUNT;}
+    else if(active==4){meta=&w16_native_dialog.h;entries=w16_native_dialog.entry;
+        expected_crc=w16_native_dialog.crc;count=DIALOG_COUNT;}
 #endif
     bytes=meta->bytes;nfix=meta->nfix;fileoff=meta->fileoff;
     if(w16_pm||!overlay_path[0]||!bytes||nfix>OVL_MAX_FIX||!count||count>128)goto failed;
@@ -199,8 +226,10 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
     const volatile u16 *entries;
     if(bank==0){
         if(id>=GENERAL_COUNT)return fail;
+#if W16_NATIVE_OVL != 4
         /* The existing HELP_QUIT path needs no dialog. */
         if(id==GENERAL_u_WinHelp&&rd16(ss,ap+4)==2)return 1;
+#endif
         entries=w16_native_group.entry;
     }else if(bank==1){
         if(id>=ASSET_COUNT)return fail;
@@ -210,6 +239,11 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
     }
 #if W16_NATIVE_OVL == 4
     else if(bank==2){if(id>=DOC_COUNT)return fail;entries=w16_native_doc.entry;}
+    else if(bank==3){if(id>=EDIT_COUNT)return fail;entries=w16_native_edit.entry;}
+    else if(bank==4){
+        if(id>=DIALOG_COUNT)return fail;
+        if(id==DIALOG_u_WinHelp&&rd16(ss,ap+4)==2)return 1;     /* HELP_QUIT needs no dialog */
+        entries=w16_native_dialog.entry;}
 #endif
     else return fail;
     if(load_bank(bank)){
@@ -238,6 +272,9 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
 #define OVL_ENTRY(api,symbol,fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(0,GENERAL_##api,ss,ap,fail);}
 #include "nativeovl-entries.h"
+#if W16_NATIVE_OVL != 4
+#include "nativeovl-dialog-entries.h"
+#endif
 #undef OVL_ENTRY
 #define OVL_ENTRY(api,symbol,fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(1,ASSET_##api,ss,ap,fail);}
@@ -252,40 +289,49 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
 #define OVL_TYPED(api,symbol)
 #include "nativeovl-doc-entries.h"
 #undef OVL_ENTRY
+#define OVL_ENTRY(api,symbol,fail) \
+    u32 api(u16 ss,u16 ap){return overlay_call(3,EDIT_##api,ss,ap,fail);}
+#include "nativeovl-edit-entries.h"
+#undef OVL_ENTRY
 #undef OVL_TYPED
-static u32 doc_address(unsigned id)
+#define OVL_ENTRY(api,symbol,fail) \
+    u32 api(u16 ss,u16 ap){return overlay_call(4,DIALOG_##api,ss,ap,fail);}
+#include "nativeovl-dialog-entries.h"
+#undef OVL_ENTRY
+static u32 edit_address(unsigned id)
 {
-    if(id>=DOC_COUNT||load_bank(2))return 0;
-    return ((u32)overlay_segments[2]<<16)|w16_native_doc.entry[id];
+    if(id>=EDIT_COUNT||load_bank(3))return 0;
+    return ((u32)overlay_segments[3]<<16)|w16_native_edit.entry[id];
 }
 int editmulti_init(struct wnd *w,u16 s,u16 o)
 {
-    int (*volatile f)(struct wnd *,u16,u16)=(int (*)(struct wnd *,u16,u16))doc_address(DOC_editmulti_init);
+    int (*volatile f)(struct wnd *,u16,u16)=(int (*)(struct wnd *,u16,u16))edit_address(EDIT_editmulti_init);
     return f?f(w,s,o):0;
 }
 void editmulti_free(struct wnd *w)
 {
     void (*volatile f)(struct wnd *);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *))doc_address(DOC_editmulti_free);if(f)f(w);
+    f=(void (*)(struct wnd *))edit_address(EDIT_editmulti_free);if(f)f(w);
 }
 void editmulti_paint(struct wnd *w,int focused)
 {
     void (*volatile f)(struct wnd *,int);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *,int))doc_address(DOC_editmulti_paint);if(f)f(w,focused);
+    f=(void (*)(struct wnd *,int))edit_address(EDIT_editmulti_paint);if(f)f(w,focused);
 }
 void editmulti_click(struct wnd *w,int x,int y)
 {
     void (*volatile f)(struct wnd *,int,int);
     if(!w||!w->multiedit)return;
-    f=(void (*)(struct wnd *,int,int))doc_address(DOC_editmulti_click);if(f)f(w,x,y);
+    f=(void (*)(struct wnd *,int,int))edit_address(EDIT_editmulti_click);if(f)f(w,x,y);
 }
 u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
     u32 (*volatile f)(struct wnd *,u16,u16,u32);
     if(!w||!w->multiedit)return 0;
-    f=(u32 (*)(struct wnd *,u16,u16,u32))doc_address(DOC_editmulti_message);return f?f(w,msg,wp,lp):0;
+    f=(u32 (*)(struct wnd *,u16,u16,u32))edit_address(EDIT_editmulti_message);
+    return f?f(w,msg,wp,lp):0;
 }
 #endif
 void nativeovl_finish(void)

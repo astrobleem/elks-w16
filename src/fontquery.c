@@ -2,7 +2,6 @@
 #include "wapi.h"
 #if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
 #define g_GetTextFace w16_overlay_g_GetTextFace
-#define g_GetCharWidth w16_overlay_g_GetCharWidth
 #endif
 static int span(u16 s,u16 o,u16 n)
 {return (s||o)&&(u32)o+n<=65536UL&&((u32)s<<4)+o+n<=0x100000UL;}
