@@ -118,7 +118,8 @@ def main():
             cc = build/"ia16-compact"
             cc.write_text('#!/bin/sh\nexec ia16-elf-gcc -ffunction-sections -fdata-sections -DW16_LAZY_BITMAPS "$@"\n')
             cc.chmod(0o755)
-            subprocess.run(["make", "-C", str(src), f"CC={cc}", f"TOPDIR={topdir}",
+            subprocess.run(["make", "-C", str(src), "W16_PROFILE=full",
+                            f"CC={cc}", f"TOPDIR={topdir}",
                             f"MWDIR={mwdir}", "W16_RM_CLIP=1", "W16_RM_RLE4=1",
                             "W16_RM_RESOURCE_BITMAPS=1", "W16_RM_PATTERN_BRUSH=1",
                             f"W16_RM_LARGE_WINDOWS={int(a.large_windows)}",

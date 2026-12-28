@@ -1,16 +1,20 @@
 /* Fourth native cold bank: multiline editor, dialog items, MDI, dragging and text layout. */
+#if !W16_SMALL
 OVL_ENTRY(u_DragObject, w16_edit_u_DragObject, 0)
+#endif
 OVL_ENTRY(u_EnumWindows, w16_edit_u_EnumWindows, 0)
 OVL_ENTRY(u_EnumChildWindows, w16_edit_u_EnumChildWindows, 0)
 OVL_ENTRY(u_EnumTaskWindows, w16_edit_u_EnumTaskWindows, 0)
 OVL_ENTRY(u_CreateCursor, w16_edit_u_CreateCursor, 0)
 OVL_ENTRY(u_DestroyCursorHandle, w16_edit_u_DestroyCursorHandle, 0)
+#if !W16_SMALL
 OVL_ENTRY(u_DefFrameProc, w16_edit_u_DefFrameProc, 0)
 OVL_ENTRY(u_DefMDIChildProc, w16_edit_u_DefMDIChildProc, 0)
 OVL_ENTRY(u_TranslateMDISysAccel, w16_edit_u_TranslateMDISysAccel, 0)
 OVL_ENTRY(u_GetInternalWindowPos, w16_edit_u_GetInternalWindowPos, 0)
 OVL_ENTRY(u_SetInternalWindowPos, w16_edit_u_SetInternalWindowPos, 0)
 OVL_ENTRY(u_ArrangeIconicWindows, w16_edit_u_ArrangeIconicWindows, 0)
+#endif
 OVL_ENTRY(u_GetNextDlgTabItem, w16_edit_u_GetNextDlgTabItem, 0)
 OVL_ENTRY(u_MapDialogRect, w16_edit_u_MapDialogRect, 0)
 OVL_ENTRY(u_GetDlgItemInt, w16_edit_u_GetDlgItemInt, 0)

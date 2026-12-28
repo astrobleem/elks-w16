@@ -19,11 +19,30 @@ CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcal
 OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o metacore.o metarec.o metaenum.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
 
 
+# General-purpose fixed profiles: full (default, existing API surface) or
+# small (ordinary application API subset and lazy bitmap descriptors).
+# Unlike tools/w16compact.py, this does not inspect or patch any guest.
+W16_PROFILE ?= full
+ifeq ($(W16_PROFILE),small)
+W16_SMALL := 1
+CFLAGS += -fdata-sections -DW16_LAZY_BITMAPS
+# No recording/enum entrypoints and no GDI recording hook in SMALL.
+OBJS := $(filter-out metafile.o metacore.o metarec.o metaenum.o linedda.o,$(OBJS))
+else ifeq ($(W16_PROFILE),full)
+W16_SMALL := 0
+else
+$(error W16_PROFILE must be full or small)
+endif
+CFLAGS += -DW16_SMALL=$(W16_SMALL)
+
 # Keep USER/menu helpers out of line within the native code-group limits.
 user.o menu.o: CFLAGS += -fno-inline
 
 # Optional real-mode native cold-handler overlay; ordinary image is unchanged.
 W16_NATIVE_OVL ?= 0
+ifeq ($(W16_PROFILE):$(W16_NATIVE_OVL),small:1)
+$(error W16_NATIVE_OVL=1 only supports the full metafile playback profile; use 0, 2, 3 or 4 for small)
+endif
 CFLAGS += -DW16_NATIVE_OVL=$(W16_NATIVE_OVL)
 ifneq ($(filter 1 2,$(W16_NATIVE_OVL)),)
 OBJS += nativeovl.o
@@ -31,6 +50,12 @@ endif
 ifneq ($(filter 3 4,$(W16_NATIVE_OVL)),)
 OBJS += nativeovl_multi.o
 endif
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-profile
+.PHONY: force-rm-profile
+.rm-profile: force-rm-profile
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_PROFILE)"; then \
+	  printf '%s\n' '$(W16_PROFILE)' > $@.tmp && mv $@.tmp $@; fi
+
 $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-nativeovl
 nativeovl.o .ro/nativeovl.o: nativeovl-entries.h nativeovl-dialog-entries.h
 nativeovl_multi.o .ro/nativeovl_multi.o: nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
@@ -153,12 +178,12 @@ HOSTCFLAGS = -DW16_HOST -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-
 
 host: w16host
 
-w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry
-	$(HOSTCC) $(HOSTCFLAGS) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
+w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry .rm-profile
+	$(HOSTCC) $(HOSTCFLAGS) -DW16_SMALL=$(W16_SMALL) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp .rm-nativeovl .rm-nativeovl.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp .rm-nativeovl .rm-nativeovl.tmp .rm-profile .rm-profile.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 
@@ -196,13 +221,13 @@ RO_OBJS = $(addprefix .ro/,$(OBJS))
 # valid inter-section far calls when function sections are enabled.
 $(RO_OBJS): CFLAGS += -ffunction-sections
 ifneq ($(filter 2 3 4,$(W16_NATIVE_OVL)),)
-$(RO_OBJS): ../scripts/nativeovl-sections.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
+$(RO_OBJS): ../scripts/nativeovl-sections.py ../scripts/nativeovl_profile.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
 endif
 .ro/%.o: %.c w16.h wapi.h api-slots.h int21.h launch.h taskimage.h polygon.h rasterfont-data.h
 	mkdir -p .ro
 	$(CC) $(CFLAGS) -DW16_SHARED_RODATA -DW16_LAZY_UI -c -o $@ $<
 ifneq ($(filter 2 3 4,$(W16_NATIVE_OVL)),)
-	python3 ../scripts/nativeovl-sections.py $@ $(W16_NATIVE_OVL)
+	python3 ../scripts/nativeovl-sections.py $@ $(W16_NATIVE_OVL) $(W16_PROFILE)
 endif
 .ro/%.o: %.S w16.h api-slots.h int21.h taskimage.h
 	mkdir -p .ro
@@ -224,8 +249,8 @@ w16-ro.elf: $(RO_OBJS) $(NANOX_LIB) w16-ne.ld .ro/heap
 	ne_gcc=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-libgcc-file-name); \
 	ia16-elf-ld.gold -m i386elks --gc-sections --defsym=_heap=$(W16_NE_HEAP) --defsym=_stack=0x1800 \
 	-T w16-ne.ld -Map ../build/w16-ro.map -o $@ "$$ne_crt" $(RO_OBJS) $(NANOX_LIB) "$$ne_gcc" "$$ne_libc" "$$ne_gcc"
-w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
-	python3 ../scripts/elf2w16ne.py $< $@ $(W16_NE_HEAP)
+w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py ../scripts/nativeovl_profile.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
+	python3 ../scripts/elf2w16ne.py $< $@ $(W16_NE_HEAP) $(W16_PROFILE)
 
 .PHONY: check-shared-rodata
 check-shared-rodata: w16-ro.ne

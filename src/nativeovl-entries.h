@@ -1,6 +1,8 @@
 /* Native cold API bank entries: each resident thunk retains the original guest ABI. */
+#if !W16_SMALL
 OVL_ENTRY(g_PlayMetaFile, w16_overlay_metafile, 0)
 OVL_ENTRY(g_LineDDA, w16_overlay_g_LineDDA, 0)
+#endif
 OVL_ENTRY(g_GetMapMode, w16_overlay_g_GetMapMode, 0)
 OVL_ENTRY(g_SetMapMode, w16_overlay_g_SetMapMode, 0)
 OVL_ENTRY(g_SetWindowOrg, w16_overlay_g_SetWindowOrg, 0)

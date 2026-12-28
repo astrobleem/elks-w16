@@ -5,7 +5,8 @@ import sys
 import zlib
 from pathlib import Path
 
-def inspect(elf, ne):
+def inspect(elf, ne, profile="full"):
+    assert profile in ("full","small")
     b=elf.read_bytes();a=ne.read_bytes()
     assert b[:7]==b'\x7fELF\x01\x01\x01' and a[:2]==b'MZ'
     shoff=s.unpack_from('<I',b,32)[0];esz,n,st=s.unpack_from('<HHH',b,46)
@@ -61,7 +62,21 @@ def inspect(elf, ne):
     def group(index,headerfile,prefix,metasym):
         import re
         code=codes[index];records=fixes[index]
-        header=''.join((Path(__file__).resolve().parents[1]/'src'/h).read_text() for h in headerfile.split())
+        header=''
+        for h in headerfile.split():
+            # Independently select the C-side profile declarations.
+            disabled=False
+            for line in (Path(__file__).resolve().parents[1]/'src'/h).read_text().splitlines(keepends=True):
+                if line.strip()=='#if !W16_SMALL':
+                    assert not disabled
+                    disabled=True
+                elif line.strip()=='#endif':
+                    assert disabled
+                    disabled=False
+                elif not disabled or profile=='full':
+                    assert not line.strip().startswith('#')
+                    header+=line
+            assert not disabled
         pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
         assert pairs and len(pairs)==len(set(pairs))
         meta,size=syms[metasym];assert size==12+2*len(pairs)
@@ -115,7 +130,7 @@ def inspect(elf, ne):
     return result[0] if len(result)==1 else result
 
 if __name__=='__main__':
-    if len(sys.argv) not in (3,4):raise SystemExit('usage: nativeovltest.py W16-RO.ELF W16 [EXPECTED_BANKS]')
-    result=inspect(Path(sys.argv[1]),Path(sys.argv[2]))
-    if len(sys.argv)==4:
+    if len(sys.argv) not in (3,4,5):raise SystemExit('usage: nativeovltest.py W16-RO.ELF W16 [EXPECTED_BANKS] [full|small]')
+    result=inspect(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[4] if len(sys.argv)==5 else 'full')
+    if len(sys.argv)>=4:
         assert (len(result) if isinstance(result,list) else 1)==int(sys.argv[3]), 'unexpected number of native banks'

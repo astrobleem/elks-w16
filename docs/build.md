@@ -543,6 +543,31 @@ bitmaps, using the selected pen without filling the interior. This is
 a functional emulator result, not a physical 8088 timing test.
 
 
+### General-purpose SMALL build
+
+The normal build is `W16_PROFILE=full` (the default). To build the fixed
+SMALL everyday-app profile, use the same paired Nano-X configuration:
+
+```sh
+make W16_PROFILE=small W16_NATIVE_OVL=4 TOPDIR="$TOPDIR" MWDIR="$MWDIR"
+```
+
+SMALL is not tied to a particular EXE. It keeps ordinary windows, messages,
+menus, dialog controls, text/editing, clipboard, timer/input, file and memory
+APIs, and basic GDI drawing and device-dependent bitmaps. It does not export
+metafiles, DIB transfer/creation, flood fill, LineDDA, bitmap physical
+dimensions, advanced MDI/shell drag and icon serialization, or the legacy
+GlobalNotify/GlobalLRUNewest/GetHeapSpaces/DirectResAlloc entrypoints. A
+program that needs an omitted API fails the strict import check: use FULL
+instead. SMALL allocates bitmap descriptors on demand without reducing
+the supported bitmap handle limit. Both profiles install as `w16`.
+
+The optional independent application-specific compact builder below is
+unchanged. SMALL supports native overlay modes 0, 2, 3 and 4; historical
+mode 1 specifically implements full metafile playback and is full-only.
+Change profiles with the same Make command: profile-dependent objects are
+rebuilt automatically.
+
 ### Compact TetraVex build for constrained real-mode guests
 
 `tools/w16compact.py` keeps only the Win16 imports of the supplied

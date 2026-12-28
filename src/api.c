@@ -169,6 +169,12 @@ u32 g_UnrealizeObject(u16, u16);
 u32 k_ToAscii(u16,u16);
 u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
+/* The fixed SMALL profile keeps ordinary windows, menus, dialog controls,
+ * clipboard, text, memory/file APIs, DDBs and basic raster drawing.
+ * Omitted full-only families: metafiles, DIB transfer/flood/physical bitmap
+ * dimensions/LineDDA, MDI and shell dragging/positioning, low-level icon
+ * serialization, and advanced global resource/heap notifications.
+ * The app-specific builder still sees the full table by default. */
 const struct api W16_RO_FAR api_table[] = {
     { B,4,W16_RO_STRING("ToAscii"),14,0,H(k_ToAscii) },
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
@@ -196,7 +202,9 @@ const struct api W16_RO_FAR api_table[] = {
     { G,79,W16_RO_STRING("GetDCOrg"),2,0,H(g_GetDCOrg) },
     { G,82,W16_RO_STRING("GetObject"),8,0,H(g_GetObject) },
     { G,83,W16_RO_STRING("GetPixel"),6,0,H(g_GetPixel) },
+#if !W16_SMALL
     { G,100,W16_RO_STRING("LineDDA"),16,0,H(g_LineDDA) },
+#endif
 #if W16_RM_CLIP
     { G,44,W16_RO_STRING("SelectClipRgn"),4,0,H(g_SelectClipRgn) },
     { G,47,W16_RO_STRING("CombineRgn"),8,0,H(g_CombineRgn) },
@@ -234,7 +242,9 @@ const struct api W16_RO_FAR api_table[] = {
     { K, 83, W16_RO_STRING("_lcreat"), 6, 0, H(k_lcreat) },
     { K,20,W16_RO_STRING("GlobalSize"),2,0,H(k_GlobalSize) },
     { K, 4, W16_RO_STRING("LocalInit"), 6, 0, H(k_LocalInit) },
+#if !W16_SMALL
     { K, 154, W16_RO_STRING("GlobalNotify"), 4, 0, H(k_GlobalNotify) },
+#endif
     { K,   3, W16_RO_STRING("GetVersion"),        0, 0, H(k_GetVersion) },
     { K, 13, W16_RO_STRING("LocalCompact"),2,0,H(k_LocalCompact) },
     { K,   5, W16_RO_STRING("LocalAlloc"),        4, 0, H(k_LocalAlloc) },
@@ -386,7 +396,9 @@ const struct api W16_RO_FAR api_table[] = {
     { G,  29, W16_RO_STRING("PatBlt"),           14, 0, H(g_PatBlt) },
     { G,  33, W16_RO_STRING("TextOut"),          12, 0, H(g_TextOut) },
     { G,  45, W16_RO_STRING("SelectObject"),      4, 0, H(g_SelectObject) },
+#if !W16_SMALL
     { G,123,W16_RO_STRING("PlayMetaFile"),4,0,H(g_PlayMetaFile) },
+#endif
     { G,10,W16_RO_STRING("SetTextJustification"),6,0,H(g_SetTextJustification) },
     { G,78,W16_RO_STRING("GetCurrentPosition"),2,0,H(g_GetCurrentPosition) },
     { G, 49, W16_RO_STRING("CreateBitmapIndirect"),4,0,H(g_CreateBitmapIndirect) },
@@ -420,7 +432,9 @@ const struct api W16_RO_FAR api_table[] = {
     { G,97,W16_RO_STRING("GetWindowOrg"),2,0,H(g_GetWindowOrg) },
     { G,95,W16_RO_STRING("GetViewportOrg"),2,0,H(g_GetViewportOrg) },
     { K,97,W16_RO_STRING("GetTempFileName"),12,0,H(k_GetTempFileName) },
+#if !W16_SMALL
     { K, 164, W16_RO_STRING("GlobalLRUNewest"), 2, 0, H(k_GlobalLRUNewest) },
+#endif
     /* Paintbrush imports. Entries marked API_MISSING are for -u diagnostics:
      * these terminate if executed; ordinary loads reject them. */
     { G,3,W16_RO_STRING("SetMapMode"),4,0,H(g_SetMapMode) },
@@ -460,16 +474,20 @@ const struct api W16_RO_FAR api_table[] = {
     { G, 153, W16_RO_STRING("CreateIC"), 16, 0, H(g_CreateIC) },
     /* Discardability permits reclamation; retain these owned pixels until DeleteObject. */
     { G, 156, W16_RO_STRING("CreateDiscardableBitmap"), 6, 0, H(g_CreateCompatibleBitmap) },
+#if !W16_SMALL
     { G, 162, W16_RO_STRING("GetBitmapDimension"),2,0,H(g_GetBitmapDimension) },
     { G, 163, W16_RO_STRING("SetBitmapDimension"), 6, 0, H(g_SetBitmapDimension) },
+#endif
     { G, 360, W16_RO_STRING("CREATEPALETTE"), 4, 0, H(g_CreatePalette) },
     { G, 363, W16_RO_STRING("GETPALETTEENTRIES"), 10, 0, H(g_GetPaletteEntries) },
     { G, 366, W16_RO_STRING("UPDATECOLORS"), 0, API_MISSING, 0 },
     { G, 370, W16_RO_STRING("GETNEARESTPALETTEINDEX"), 6, 0, H(g_GetNearestPaletteIndex) },
+#if !W16_SMALL
     { G, 372, W16_RO_STRING("ExtFloodFill"), 12, 0, H(g_ExtFloodFill) },
     { G, 440, W16_RO_STRING("SetDIBits"), 18, 0, H(g_SetDIBits) },
     { G, 441, W16_RO_STRING("GetDIBits"), 18, 0, H(g_GetDIBits) },
     { G, 443, W16_RO_STRING("SetDIBitsToDevice"), 28, 0, H(g_SetDIBitsToDevice) },
+#endif
     { K,  50, W16_RO_STRING("GetProcAddress"), 6, 0, H(k_GetProcAddress) },
     { K, 74, W16_RO_STRING("OpenFile"), 10, 0, H(k_OpenFile) },
     { K, 81, W16_RO_STRING("_lclose"), 2, 0, H(k_lclose) },
@@ -568,10 +586,14 @@ const struct api W16_RO_FAR api_table[] = {
     { K, 115, W16_RO_STRING("OutputDebugString"), 4, API_RAW, 0 },
     /* These bind only with -u and terminate if called. */
     { L, 22, W16_RO_STRING("ShellAbout"), 12, 0, H(sh_ShellAbout) },
+#if !W16_SMALL
     { G, 442, W16_RO_STRING("CreateDIBitmap"), 20, 0, H(g_CreateDIBitmap) },
+#endif
     { U, 50, W16_RO_STRING("FindWindow"), 8, 0, H(u_FindWindow) },
 
+#if !W16_SMALL
     { U, 447, W16_RO_STRING("DefMDIChildProc"), 10, 0, H(u_DefMDIChildProc) },
+#endif
     { K, 157, W16_RO_STRING("GetCurPID"), 4, API_RAW, H(k_GetCurPID) },
     { U, 432, W16_RO_STRING("AnsiLower"), 4, 0, H(u_AnsiLower) },
     { U, 433, W16_RO_STRING("IsCharAlpha"), 2, 0, H(u_IsCharAlpha) },
@@ -581,7 +603,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 233, W16_RO_STRING("SetParent"), 4, 0, H(u_SetParent) },
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
+#if !W16_SMALL
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
+#endif
     { K, 47, W16_RO_STRING("GetModuleHandle"), 4, 0, H(k_GetModuleHandle) },
     { K, 136, W16_RO_STRING("GetDriveType"), 2, 0, H(k_GetDriveType) },
     { K, 152, W16_RO_STRING("GetNumTasks"), 0, 0, H(k_GetNumTasks) },
@@ -590,6 +614,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 104, W16_RO_STRING("MessageBeep"), 2, 0, H(u_MessageBeep) },
     { U, 188, W16_RO_STRING("SetSysModalWindow"), 2, 0, H(u_SetSysModalWindow) },
     { U, 189, W16_RO_STRING("GetSysModalWindow"), 0, 0, H(u_GetSysModalWindow) },
+#if !W16_SMALL
     { U, 464, W16_RO_STRING("DragObject"), 12, 0, H(u_DragObject) },
     { U, 170, W16_RO_STRING("ArrangeIconicWindows"), 2, 0, H(u_ArrangeIconicWindows) },
     { U, 460, W16_RO_STRING("GetInternalWindowPos"), 10, 0, H(u_GetInternalWindowPos) },
@@ -597,15 +622,22 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 445, W16_RO_STRING("DefFrameProc"), 12, 0, H(u_DefFrameProc) },
     { U, 462, W16_RO_STRING("CalcChildScroll"), 4, 0, H(u_CalcChildScroll) },
     { U, 463, W16_RO_STRING("ScrollChildren"), 10, 0, H(u_ScrollChildren) },
+#endif
     { U, 267, W16_RO_STRING("ShowScrollBar"), 6, 0, H(u_ShowScrollBar) },
+#if !W16_SMALL
     { K, 138, W16_RO_STRING("GetHeapSpaces"), 2, 0, H(k_GetHeapSpaces) },
     { K, 168, W16_RO_STRING("DirectResAlloc"), 6, 0, H(k_DirectResAlloc) },
+#endif
     { U, 406, W16_RO_STRING("CreateCursor"), 18, 0, H(u_CreateCursor) },
+#if !W16_SMALL
     { U, 408, W16_RO_STRING("CreateCursorIconIndirect"), 14, 0, H(u_CreateCursorIconIndirect) },
+#endif
     { U, 458, W16_RO_STRING("DestroyCursor"), 2, 0, H(u_DestroyCursorHandle) },
+#if !W16_SMALL
     { U, 459, W16_RO_STRING("DumpIcon"), 16, 0, H(u_DumpIcon) },
     { U, 456, W16_RO_STRING("LoadIconHandler"), 4, 0, H(u_LoadIconHandler) },
     { U, 455, W16_RO_STRING("GetIconId"), 6, 0, H(u_GetIconId) },
+#endif
     { U, 457, W16_RO_STRING("DestroyIcon"), 2, 0, H(u_DestroyIcon) },
     { U, 268, W16_RO_STRING("GlobalAddAtom"), 4, 0, H(u_GlobalAddAtom) },
     { U, 269, W16_RO_STRING("GlobalDeleteAtom"), 2, 0, H(u_GlobalDeleteAtom) },
@@ -616,11 +648,13 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 7, W16_RO_STRING("ExitWindows"), 6, 0, H(u_ExitWindows) },
     { K, 36, W16_RO_STRING("GetCurrentTask"), 0, 0, H(k_GetCurrentTask) },
     { U,225,W16_RO_STRING("EnumTaskWindows"),10,0,H(u_EnumTaskWindows) },
+#if !W16_SMALL
     { G,125,W16_RO_STRING("CreateMetaFile"),4,0,H(g_CreateMetaFile) },
     { G,126,W16_RO_STRING("CloseMetaFile"),2,0,H(g_CloseMetaFile) },
     { G,127,W16_RO_STRING("DeleteMetaFile"),2,0,H(g_DeleteMetaFile) },
     { G,175,W16_RO_STRING("EnumMetaFile"),12,0,H(g_EnumMetaFile) },
     { G,176,W16_RO_STRING("PlayMetaFileRecord"),12,0,H(g_PlayMetaFileRecord) },
+#endif
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];
@@ -757,8 +791,10 @@ u32 W16_CDECL w16_api_dispatch(u16 idx)
     if (opt_trace && a->mod == MOD_GDI && a->ord == 51)
         wlog("w16: compatible bitmap dc=%04x w=%d h=%d\n", rd16(ss,sp+16), (i16)rd16(ss,sp+14), (i16)rd16(ss,sp+12));
 #endif
+#if !W16_SMALL
     if(a->mod==MOD_GDI&&mf_record_api(a->ord,ss,(u16)(sp+12),&r)) { /* recorded */ }
     else
+#endif
 #if defined(W16_SHARED_RODATA) && !defined(W16_HOST)
     /* IA-16 6.3 may issue lcall through a far object's field with DS still
      * selecting that object. Materialize the pointer in private stack storage

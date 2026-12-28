@@ -57,6 +57,7 @@ test: test-input host samples
 	./src/w16host test/assetovl/ASSETQA.EXE
 	./src/w16host test/docovl/DOCQA.EXE
 	python3 tests/apiprofiletest.py
+	python3 tests/smallprofiletest.py
 	python3 tests/winminecputest.py
 	python3 tests/winmineshiftstest.py
 	python3 tests/winmine8088test.py

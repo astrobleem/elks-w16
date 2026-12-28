@@ -10,6 +10,7 @@ import re
 import struct as s
 import subprocess
 import sys
+from nativeovl_profile import read_entries
 
 WHOLE={'metafile','linedda','shell','enumfont','enumobj'}
 HELPERS={'mapping':('set_pair','points'),
@@ -29,7 +30,7 @@ ASSET_HELPERS={
  'icon':('image_from_dib','image_copy'),
 }
 
-def rename(path,mode=2):
+def rename(path,mode=2,profile="full"):
     b=path.read_bytes()
     if b[:7]!=b'\x7fELF\x01\x01\x01' or s.unpack_from('<HH',b,16)!=(1,3):
         raise ValueError('expected IA16 ELF32 relocatable')
@@ -38,7 +39,7 @@ def rename(path,mode=2):
     sections=[s.unpack_from('<10I',b,off+i*esz) for i in range(n)]
     h=sections[st];pool=b[h[4]:h[4]+h[5]]
     src=Path(__file__).resolve().parents[1]/'src'
-    defs=(src/'nativeovl-entries.h').read_text();dialog_defs=(src/'nativeovl-dialog-entries.h').read_text()
+    defs=read_entries(src/'nativeovl-entries.h',profile);dialog_defs=read_entries(src/'nativeovl-dialog-entries.h',profile)
     entry=r'^OVL_ENTRY\([A-Za-z_0-9]+, (w16_overlay_[A-Za-z_0-9]+), [0-9]+\)$'
     names=set(re.findall(entry,defs,re.M));dialogs=set(re.findall(entry,dialog_defs,re.M))
     if not dialogs:raise ValueError('dialog entry definitions missing')
@@ -47,23 +48,30 @@ def rename(path,mode=2):
     if not names:raise ValueError('cold entry definitions missing')
     assets=set()
     if mode>=3:
-        defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-asset-entries.h').read_text()
+        defs=read_entries(src/'nativeovl-asset-entries.h',profile)
         assets=set(re.findall(r'^OVL_ENTRY\([A-Za-z_0-9]+, (w16_asset_[A-Za-z_0-9]+), [0-9]+\)$',defs,re.M))
         if not assets:raise ValueError('asset entry definitions missing')
     docs=set()
     if mode==4:
-        defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-doc-entries.h').read_text()
+        defs=read_entries(src/'nativeovl-doc-entries.h',profile)
         docs=set(re.findall(r'^OVL_(?:ENTRY|TYPED)\([A-Za-z_0-9]+, (w16_doc_[A-Za-z_0-9]+)(?:, [0-9]+)?\)$',defs,re.M))
         if not docs:raise ValueError('document entry definitions missing')
     edits=set()
     if mode==4:
-        defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-edit-entries.h').read_text()
+        defs=read_entries(src/'nativeovl-edit-entries.h',profile)
         edits=set(re.findall(r'^OVL_(?:ENTRY|TYPED)\([A-Za-z_0-9]+, (w16_edit_[A-Za-z_0-9]+)(?:, [0-9]+)?\)$',defs,re.M))
         if not edits:raise ValueError('editor entry definitions missing')
     doc_helpers={'kernel':('profile_int','profile_string','private_ini','write_settings'),
                  'ansistr':('case30','case_string30','case_buffer30','alpha30','codepage_string'),
                  'files':('new_handle','access_mode','transfer')}
     doc_whole={'profile'};edit_whole={'editmulti','drag','windowenum','textlayout'}
+    if profile=='small':edit_whole.remove('drag')
+    asset_helpers=ASSET_HELPERS.get(path.stem,())
+    if profile=="small" and path.stem=="bitmap":
+        omitted=('bitmap_flood','flood_bit','flood_row_data','flood_read_row',
+                 'dib_span','dib_long','dib_wlong','bitmap_dib_transfer','bitmap_dib',
+                 'dib_dimensions','dib_device_bitmap')
+        asset_helpers=tuple(fn for fn in asset_helpers if fn not in omitted)
     selected=[];piece={}
     for h in sections:
         name=pool[h[0]:pool.index(0,h[0])].decode()
@@ -73,7 +81,7 @@ def rename(path,mode=2):
             match=True
         else:
             match=any(name.startswith('.fartext.s.'+fn+'.') for fn in names|dialogs)
-        asset=mode>=3 and any(name.startswith('.fartext.s.'+fn+'.') for fn in assets|set(ASSET_HELPERS.get(path.stem,())))
+        asset=mode>=3 and any(name.startswith('.fartext.s.'+fn+'.') for fn in assets|set(asset_helpers))
         doc=mode==4 and (
             (path.stem in doc_whole and (name.startswith(('.fartext.','.farrodata.')) or name in ('.fartext','.farrodata'))) or
             any(name.startswith('.fartext.s.'+fn+'.') for fn in docs|set(doc_helpers.get(path.stem,()))))
@@ -95,7 +103,7 @@ def rename(path,mode=2):
     subprocess.run(cmd+[str(path)],check=True)
 
 if __name__=='__main__':
-    if len(sys.argv) not in (2,3):raise SystemExit('usage: nativeovl-sections.py OBJECT [2|3|4]')
-    mode=int(sys.argv[2]) if len(sys.argv)==3 else 2
+    if len(sys.argv) not in (2,3,4):raise SystemExit('usage: nativeovl-sections.py OBJECT [2|3|4] [full|small]')
+    mode=int(sys.argv[2]) if len(sys.argv)>=3 else 2
     if mode not in (2,3,4):raise SystemExit('bad native bank mode')
-    rename(Path(sys.argv[1]),mode)
+    rename(Path(sys.argv[1]),mode,sys.argv[3] if len(sys.argv)==4 else 'full')

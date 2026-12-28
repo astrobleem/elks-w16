@@ -2,6 +2,8 @@
 """Convert the linked W16 ELF layout to fixed native ELKS OS/2 NE."""
 import struct as s,sys,zlib
 from pathlib import Path
+from nativeovl_profile import read_entries
+profile=sys.argv[4] if len(sys.argv)>4 else "full"
 def need(ok,msg):
  if not ok:raise SystemExit(msg)
 b=Path(sys.argv[1]).read_bytes();need(b[:7]==b'\x7fELF\x01\x01\x01','not ELF32 little endian')
@@ -113,7 +115,7 @@ if overlay:
  need(all(y>=x+2 for x,y in zip(places,places[1:])),'overlapping overlay relocation words')
  def group_payload(index,records,headername,prefix,metaname):
   import re
-  header=''.join((Path(__file__).resolve().parents[1]/'src'/h).read_text() for h in headername.split())
+  header=''.join(read_entries(Path(__file__).resolve().parents[1]/'src'/h,profile) for h in headername.split())
   pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
   need(0<len(pairs)<=128 and len(pairs)==len(set(pairs)),'cold API entry definitions invalid')
   entries=[]

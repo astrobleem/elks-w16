@@ -65,7 +65,7 @@ def copy_sources(work):
         n for n in names if (n != "Makefile" and Path(n).suffix not in
             (".c", ".h", ".S")) or n == "rasterfont-data.h"])
     (work / "scripts").mkdir()
-    for name in ("w16-link-layout.sh", "w16-ne-layout.py", "elf2w16ne.py",
+    for name in ("w16-link-layout.sh", "w16-ne-layout.py", "elf2w16ne.py", "nativeovl_profile.py",
                  "pack-rasterfont.py"):
         shutil.copy2(ROOT / "scripts" / name, work / "scripts" / name)
 
@@ -117,7 +117,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="w16-profile-") as td:
         work = Path(td)
         prepare(work, [p.resolve() for p in args.programs], args.regions)
-        subprocess.run(["make", "-C", str(work / "src"),
+        subprocess.run(["make", "-C", str(work / "src"), "W16_PROFILE=full",
                         "W16_RM_CLIP=" + flags,
                         "W16_RM_RLE4=" + flags,
                         "W16_RM_RESOURCE_BITMAPS=" + flags,
