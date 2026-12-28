@@ -571,10 +571,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 433, W16_RO_STRING("IsCharAlpha"), 2, 0, H(u_IsCharAlpha) },
     { U, 434, W16_RO_STRING("IsCharAlphaNumeric"), 2, 0, H(u_IsCharAlphaNumeric) },
     { U, 437, W16_RO_STRING("AnsiUpperBuff"), 6, 0, H(u_AnsiUpperBuff) },
-#if !W16_RM_CLIP
-    /* The region profile already uses all existing API slots. */
     { U, 438, W16_RO_STRING("AnsiLowerBuff"), 6, 0, H(u_AnsiLowerBuff) },
-#endif
     { U, 46, W16_RO_STRING("GetParent"), 2, 0, H(u_GetParent) },
     { U, 262, W16_RO_STRING("GetWindow"), 4, 0, H(u_GetWindow) },
     { U, 451, W16_RO_STRING("TranslateMDISysAccel"), 6, 0, H(u_TranslateMDISysAccel) },
