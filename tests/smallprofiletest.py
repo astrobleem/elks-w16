@@ -69,8 +69,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if f.is_file() and (f.name=="Makefile" or f.suffix in (".c",".h",".S")):
             shutil.copyfile(f,src/f.name)
     def host(profile):
-        subprocess.run(["make","-s","-C",str(src),"host",f"W16_PROFILE={profile}"],
-                       check=True,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        args=["make","-s","-C",str(src),"host",f"W16_PROFILE={profile}"]
+        if profile=="lean":args.append("W16_NATIVE_OVL=4")
+        subprocess.run(args,check=True,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         return src/"w16host"
     def check(loader, sample, want, flags=()):
         path=root/"test"/sample
@@ -90,6 +91,9 @@ with tempfile.TemporaryDirectory() as tmp:
         check(loader,sample,13)
         check(loader,sample,13,("-u",))
     check(host("full"),"metarec/METATEST.EXE",0)
+    lean=host("lean")
+    for sample in ("metarec/METATEST.EXE","nativeovl/OVLTEST.EXE","assetovl/ASSETQA.EXE","ordapi/ORDAPI.EXE"):
+        check(lean,sample,0)
     check(host("small"),"nativeovl/OVLTEST.EXE",13)
 
-print(f"SMALL: {len(full_rows)} -> {len(small_rows)} table rows, 31 omitted APIs absent by name and ordinal even with diagnostics, 10 ordinary NE samples, full/small switch and strict refusal passed")
+print(f"SMALL: {len(full_rows)} -> {len(small_rows)} table rows, 31 omitted APIs absent by name and ordinal even with diagnostics, 10 ordinary NE samples, full/lean/small switch and strict refusal passed")

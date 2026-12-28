@@ -6,7 +6,7 @@ import zlib
 from pathlib import Path
 
 def inspect(elf, ne, profile="full"):
-    assert profile in ("full","small")
+    assert profile in ("full","small","lean")
     b=elf.read_bytes();a=ne.read_bytes()
     assert b[:7]==b'\x7fELF\x01\x01\x01' and a[:2]==b'MZ'
     shoff=s.unpack_from('<I',b,32)[0];esz,n,st=s.unpack_from('<HHH',b,46)
@@ -65,18 +65,18 @@ def inspect(elf, ne, profile="full"):
         header=''
         for h in headerfile.split():
             # Independently select the C-side profile declarations.
-            disabled=False
+            condition=None
             for line in (Path(__file__).resolve().parents[1]/'src'/h).read_text().splitlines(keepends=True):
-                if line.strip()=='#if !W16_SMALL':
-                    assert not disabled
-                    disabled=True
+                if line.strip() in ('#if !W16_SMALL', '#if W16_LEAN'):
+                    assert condition is None
+                    condition=line.strip()
                 elif line.strip()=='#endif':
-                    assert disabled
-                    disabled=False
-                elif not disabled or profile=='full':
+                    assert condition is not None
+                    condition=None
+                elif condition is None or (condition=='#if !W16_SMALL' and profile!='small') or (condition=='#if W16_LEAN' and profile=='lean'):
                     assert not line.strip().startswith('#')
                     header+=line
-            assert not disabled
+            assert condition is None
         pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
         assert pairs and len(pairs)==len(set(pairs))
         meta,size=syms[metasym];assert size==12+2*len(pairs)
@@ -130,7 +130,7 @@ def inspect(elf, ne, profile="full"):
     return result[0] if len(result)==1 else result
 
 if __name__=='__main__':
-    if len(sys.argv) not in (3,4,5):raise SystemExit('usage: nativeovltest.py W16-RO.ELF W16 [EXPECTED_BANKS] [full|small]')
+    if len(sys.argv) not in (3,4,5):raise SystemExit('usage: nativeovltest.py W16-RO.ELF W16 [EXPECTED_BANKS] [full|small|lean]')
     result=inspect(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[4] if len(sys.argv)==5 else 'full')
     if len(sys.argv)>=4:
         assert (len(result) if isinstance(result,list) else 1)==int(sys.argv[3]), 'unexpected number of native banks'

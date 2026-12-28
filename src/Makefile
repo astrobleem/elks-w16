@@ -28,10 +28,14 @@ W16_SMALL := 1
 CFLAGS += -fdata-sections -DW16_LAZY_BITMAPS
 # No recording/enum entrypoints and no GDI recording hook in SMALL.
 OBJS := $(filter-out metafile.o metacore.o metarec.o metaenum.o linedda.o,$(OBJS))
+else ifeq ($(W16_PROFILE),lean)
+# Full API catalog with lazy descriptors and more metafile cold entries.
+W16_SMALL := 0
+CFLAGS += -DW16_LEAN=1 -DW16_LAZY_BITMAPS
 else ifeq ($(W16_PROFILE),full)
 W16_SMALL := 0
 else
-$(error W16_PROFILE must be full or small)
+$(error W16_PROFILE must be full, lean or small)
 endif
 CFLAGS += -DW16_SMALL=$(W16_SMALL)
 
@@ -40,6 +44,11 @@ user.o menu.o: CFLAGS += -fno-inline
 
 # Optional real-mode native cold-handler overlay; ordinary image is unchanged.
 W16_NATIVE_OVL ?= 0
+ifeq ($(W16_PROFILE),lean)
+ifneq ($(W16_NATIVE_OVL),4)
+$(error W16_PROFILE=lean requires W16_NATIVE_OVL=4)
+endif
+endif
 ifeq ($(W16_PROFILE):$(W16_NATIVE_OVL),small:1)
 $(error W16_NATIVE_OVL=1 only supports the full metafile playback profile; use 0, 2, 3 or 4 for small)
 endif

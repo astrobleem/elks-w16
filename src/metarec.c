@@ -1,6 +1,10 @@
 /* Memory metafile DCs record only the bounded, real WMF GDI subset.
  * No filename recording or unsupported graphics API is substituted. */
 #include "metafile-int.h"
+#if W16_LEAN && !defined(W16_HOST)
+#define g_CreateMetaFile w16_overlay_g_CreateMetaFile
+#define g_CloseMetaFile w16_overlay_g_CloseMetaFile
+#endif
 #define MBASE 0x0d00
 #define MRECS 4
 #define CAP 4096

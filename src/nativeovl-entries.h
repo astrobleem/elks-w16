@@ -37,3 +37,11 @@ OVL_ENTRY(g_GetPaletteEntries, w16_overlay_g_GetPaletteEntries, 0)
 OVL_ENTRY(g_RectVisible, w16_overlay_g_RectVisible, 0)
 OVL_ENTRY(u_DlgDirList, w16_overlay_u_DlgDirList, 0)
 OVL_ENTRY(u_DlgDirSelect, w16_overlay_u_DlgDirSelect, 0)
+
+#if W16_LEAN
+OVL_ENTRY(g_CreateMetaFile, w16_overlay_g_CreateMetaFile, 0)
+OVL_ENTRY(g_CloseMetaFile, w16_overlay_g_CloseMetaFile, 0)
+OVL_ENTRY(g_DeleteMetaFile, w16_overlay_g_DeleteMetaFile, 0)
+OVL_ENTRY(g_EnumMetaFile, w16_overlay_g_EnumMetaFile, 0)
+OVL_ENTRY(g_PlayMetaFileRecord, w16_overlay_g_PlayMetaFileRecord, 0)
+#endif

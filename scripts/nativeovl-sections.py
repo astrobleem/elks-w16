@@ -72,12 +72,13 @@ def rename(path,mode=2,profile="full"):
                  'dib_span','dib_long','dib_wlong','bitmap_dib_transfer','bitmap_dib',
                  'dib_dimensions','dib_device_bitmap')
         asset_helpers=tuple(fn for fn in asset_helpers if fn not in omitted)
+    whole=WHOLE | ({'metacore','metaenum'} if profile=='lean' else set())
     selected=[];piece={}
     for h in sections:
         name=pool[h[0]:pool.index(0,h[0])].decode()
         if name.startswith(('.nativecold.','.nativeasset.','.nativedoc.','.nativeedit.','.nativedlg.')):
             raise ValueError('already transformed input: '+str(path))
-        if path.stem in WHOLE and (name.startswith('.fartext.') or name.startswith('.farrodata.') or name in ('.fartext','.farrodata')):
+        if path.stem in whole and (name.startswith('.fartext.') or name.startswith('.farrodata.') or name in ('.fartext','.farrodata')):
             match=True
         else:
             match=any(name.startswith('.fartext.s.'+fn+'.') for fn in names|dialogs)
@@ -103,7 +104,7 @@ def rename(path,mode=2,profile="full"):
     subprocess.run(cmd+[str(path)],check=True)
 
 if __name__=='__main__':
-    if len(sys.argv) not in (2,3,4):raise SystemExit('usage: nativeovl-sections.py OBJECT [2|3|4] [full|small]')
+    if len(sys.argv) not in (2,3,4):raise SystemExit('usage: nativeovl-sections.py OBJECT [2|3|4] [full|small|lean]')
     mode=int(sys.argv[2]) if len(sys.argv)>=3 else 2
     if mode not in (2,3,4):raise SystemExit('bad native bank mode')
     rename(Path(sys.argv[1]),mode,sys.argv[3] if len(sys.argv)==4 else 'full')

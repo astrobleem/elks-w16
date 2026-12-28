@@ -2,6 +2,11 @@
  * handle table. Playback of the current, unmodified record can be requested
  * by the callback; it may instead skip that record or end enumeration. */
 #include "metafile-int.h"
+#if W16_LEAN && !defined(W16_HOST)
+#define g_DeleteMetaFile w16_overlay_g_DeleteMetaFile
+#define g_EnumMetaFile w16_overlay_g_EnumMetaFile
+#define g_PlayMetaFileRecord w16_overlay_g_PlayMetaFileRecord
+#endif
 #define RECOFF (NM*2)
 struct enumeration {
     struct enumeration *prev;
