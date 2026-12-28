@@ -12,12 +12,12 @@ def name(h):return names[h[0]:names.index(0,h[0])].decode()
 def contents(h):
  need(h[4]+h[5]<=len(b),'section exceeds ELF file')
  return bytes(h[5]) if h[1]==8 else b[h[4]:h[4]+h[5]]
-sec={name(h):h for h in sections};required={'.text','.fartext','.bitmap','.data','.bss','.rel.dyn'};allowed=required|{'.sharedconst','.nativeovl','.nativeasset','.nativedoc'}
+sec={name(h):h for h in sections};required={'.text','.fartext','.bitmap','.data','.bss','.rel.dyn'};allowed=required|{'.sharedconst','.nativeovl','.nativeasset','.nativedoc','.nativeedit','.nativedlg'}
 for h in sections:
  need(not(h[2]&2 and h[5]) or name(h) in allowed,'unhandled allocated section '+name(h))
 for nm in required:need(sum(name(h)==nm for h in sections)==1,'missing or duplicate '+nm)
 need(sum(name(h)=='.sharedconst' for h in sections)<=1,'duplicate shared constant section')
-need(all(sum(name(h)==nm for h in sections)<=1 for nm in ('.nativeovl','.nativeasset','.nativedoc')),'duplicate native cold section')
+need(all(sum(name(h)==nm for h in sections)<=1 for nm in ('.nativeovl','.nativeasset','.nativedoc','.nativeedit','.nativedlg')),'duplicate native cold section')
 for h in sections:need(h[1] not in (4,9) or not h[5] or name(h)=='.rel.dyn','unhandled relocation section '+name(h))
 code=[sec[x] for x in ['.text','.fartext','.bitmap']];d=sec['.data'];z=sec['.bss']
 need(d[3]+d[5]==z[3],'non-contiguous near data/BSS')
@@ -40,6 +40,16 @@ if doc_section:need(doc,'empty native document bank')
 if doc:
  need(asset and not(doc_section[2]&1) and doc_section[3]==0x80000,'invalid third native bank')
  groups.append(doc_section)
+edit_section=sec.get('.nativeedit');edit=bool(edit_section and edit_section[5])
+if edit_section:need(edit,'empty native editor bank')
+if edit:
+ need(doc and not(edit_section[2]&1) and edit_section[3]==0x90000,'invalid fourth native bank')
+ groups.append(edit_section)
+dlg_section=sec.get('.nativedlg');dlg=bool(dlg_section and dlg_section[5])
+if dlg_section:need(dlg,'empty native dialog bank')
+if dlg:
+ need(edit and not(dlg_section[2]&1) and dlg_section[3]==0xa0000,'invalid fifth native bank')
+ groups.append(dlg_section)
 blobs=[bytearray(contents(h)) for h in groups];bases=[h[3] for h in groups]
 minimum=[len(x) for x in blobs];minimum[3]+=z[5];heap=int(sys.argv[3],0) if len(sys.argv)>3 else 0x2800;stack=0x1800
 need(0<heap<=0xfff0 and heap%16==0,'invalid near heap size')
@@ -49,7 +59,7 @@ for i in range(len(groups)):
 need(minimum[3]+heap+stack+1024<=0xfff0,'near data/heap/stack/argv budget exceeded')
 need(code[0][3]<=entry<code[0][3]+code[0][5],'entry outside first code group')
 data_segment_references=0
-fix=[[] for _ in blobs];seen=set();ovfix=[];assetfix=[];docfix=[];r=sec['.rel.dyn'];need(r[1]==9 and r[9]==8 and r[5]%8==0,'bad relocation section')
+fix=[[] for _ in blobs];seen=set();ovfix=[];assetfix=[];docfix=[];editfix=[];dlgfix=[];r=sec['.rel.dyn'];need(r[1]==9 and r[9]==8 and r[5]%8==0,'bad relocation section')
 for at in range(r[4],r[4]+r[5],8):
  address,info=s.unpack_from('<II',b,at);need(info==48,'unsupported dynamic relocation '+str(info))
  places=[i for i,base in enumerate(bases) if base<=address and address+2<=base+len(blobs[i])]
@@ -61,9 +71,9 @@ for at in range(r[4],r[4]+r[5],8):
   if target==bases[3]:data_segment_references+=1
   fix[i].append(s.pack('<BBHBBH',2,0,place,bases.index(target)+1,0,0))
  else:
-  need((overlay and i==resident_count) or (asset and i==resident_count+1) or (doc and i==resident_count+2),'unexpected nonresident relocation')
+  need((overlay and i==resident_count) or (asset and i==resident_count+1) or (doc and i==resident_count+2) or (edit and i==resident_count+3) or (dlg and i==resident_count+4),'unexpected nonresident relocation')
   need(bases.index(target)<resident_count or bases.index(target)==i,'cold bank relocation directly references another unloaded bank')
-  (ovfix if i==resident_count else assetfix if i==resident_count+1 else docfix).append(s.pack('<HBB',place,bases.index(target)+1,0))
+  (ovfix if i==resident_count else assetfix if i==resident_count+1 else docfix if i==resident_count+2 else editfix if i==resident_count+3 else dlgfix).append(s.pack('<HBB',place,bases.index(target)+1,0))
  s.pack_into('<H',blobs[i],place,0xffff)
 # Sharing native text is enabled only when no absolute DS selector occurs.
 # Keep every normal relocation above; incompatible images still run privately.
@@ -103,7 +113,7 @@ if overlay:
  need(all(y>=x+2 for x,y in zip(places,places[1:])),'overlapping overlay relocation words')
  def group_payload(index,records,headername,prefix,metaname):
   import re
-  header=(Path(__file__).resolve().parents[1]/'src'/headername).read_text()
+  header=''.join((Path(__file__).resolve().parents[1]/'src'/h).read_text() for h in headername.split())
   pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
   need(0<len(pairs)<=128 and len(pairs)==len(set(pairs)),'cold API entry definitions invalid')
   entries=[]
@@ -123,7 +133,7 @@ if overlay:
   print('Native cold API entries:',len(entries))
   return payload
  if grouped:
-  payload=group_payload(count,ovfix,'nativeovl-entries.h','w16_overlay_',b'w16_native_group')
+  payload=group_payload(count,ovfix,'nativeovl-entries.h' if dlg else 'nativeovl-entries.h nativeovl-dialog-entries.h','w16_overlay_',b'w16_native_group')
  else:
   need(b'w16_overlay_metafile' in symbols and b'w16_native_meta' in symbols,'native overlay symbols absent')
   ev,esz=symbols[b'w16_overlay_metafile'];mv,ms=symbols[b'w16_native_meta']
@@ -149,6 +159,20 @@ if overlay:
   payload=group_payload(count+2,docfix,'nativeovl-doc-entries.h','w16_doc_',b'w16_native_doc')
   image+=payload
   print('Native document bank:',len(blobs[count+2]),'bytes,',len(docfix),'relocations, stored outside resident NE segments')
+ if edit:
+  need(grouped and b'w16_native_edit' in symbols and len(editfix)<=768 and len(blobs[count+3])+len(editfix)*4<=0xfff0,'invalid native editor bank metadata or extent')
+  places4=sorted(s.unpack_from('<H',record)[0] for record in editfix)
+  need(all(y>=x+2 for x,y in zip(places4,places4[1:])),'overlapping editor relocation words')
+  payload=group_payload(count+3,editfix,'nativeovl-edit-entries.h','w16_edit_',b'w16_native_edit')
+  image+=payload
+  print('Native editor bank:',len(blobs[count+3]),'bytes,',len(editfix),'relocations, stored outside resident NE segments')
+ if dlg:
+  need(grouped and b'w16_native_dialog' in symbols and len(dlgfix)<=768 and len(blobs[count+4])+len(dlgfix)*4<=0xfff0,'invalid native dialog bank metadata or extent')
+  places5=sorted(s.unpack_from('<H',record)[0] for record in dlgfix)
+  need(all(y>=x+2 for x,y in zip(places5,places5[1:])),'overlapping dialog relocation words')
+  payload=group_payload(count+4,dlgfix,'nativeovl-dialog-entries.h','w16_overlay_',b'w16_native_dialog')
+  image+=payload
+  print('Native dialog bank:',len(blobs[count+4]),'bytes,',len(dlgfix),'relocations, stored outside resident NE segments')
 s.pack_into('<HH',image,2,len(image)%512,(len(image)+511)//512)
 out=Path(sys.argv[2]);out.write_bytes(image);out.chmod(0o755)
 print('NE code:',minimum[:3],'data/BSS:',len(blobs[3]),z[5],'fixups:',[len(x) for x in fix[:count]],'heap/stack:',heap,stack,'shared constants:',minimum[4:count])

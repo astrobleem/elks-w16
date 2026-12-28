@@ -1,0 +1,13 @@
+/* Menus and dialogs: a fifth bank with W16_NATIVE_OVL=4, part of the first bank otherwise. */
+OVL_ENTRY(u_InsertMenu, w16_overlay_u_InsertMenu, 0)
+OVL_ENTRY(u_AppendMenu, w16_overlay_u_AppendMenu, 0)
+OVL_ENTRY(u_ModifyMenu, w16_overlay_u_ModifyMenu, 0)
+OVL_ENTRY(u_DeleteMenu, w16_overlay_u_DeleteMenu, 0)
+OVL_ENTRY(u_ChangeMenu, w16_overlay_u_ChangeMenu, 0)
+OVL_ENTRY(u_DialogBoxIndirect, w16_overlay_u_DialogBoxIndirect, 65535)
+OVL_ENTRY(u_DialogBox, w16_overlay_u_DialogBox, 65535)
+OVL_ENTRY(u_CreateDialog, w16_overlay_u_CreateDialog, 0)
+OVL_ENTRY(u_MessageBox, w16_overlay_u_MessageBox, 0)
+OVL_ENTRY(u_IsDialogMessage, w16_overlay_u_IsDialogMessage, 0)
+OVL_ENTRY(sh_ShellAbout, w16_overlay_sh_ShellAbout, 0)
+OVL_ENTRY(u_WinHelp, w16_overlay_u_WinHelp, 0)

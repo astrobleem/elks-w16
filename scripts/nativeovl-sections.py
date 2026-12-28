@@ -11,7 +11,7 @@ import struct as s
 import subprocess
 import sys
 
-WHOLE={'metafile','rect','linedda','shell','enumfont','enumobj'}
+WHOLE={'metafile','linedda','shell','enumfont','enumobj'}
 HELPERS={'mapping':('set_pair','points'),
          'menu':('insert_menu','append_menu','modify_menu','delete_menu','close_menu_edit'),
          'clipboard':('clip_name_fold','clip_name_eq'),
@@ -37,8 +37,13 @@ def rename(path,mode=2):
     if esz!=40 or not 0<st<n or off+n*esz>len(b):raise ValueError('bad section table')
     sections=[s.unpack_from('<10I',b,off+i*esz) for i in range(n)]
     h=sections[st];pool=b[h[4]:h[4]+h[5]]
-    defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-entries.h').read_text()
-    names=set(re.findall(r'^OVL_ENTRY\([A-Za-z_0-9]+, (w16_overlay_[A-Za-z_0-9]+), [0-9]+\)$',defs,re.M))
+    src=Path(__file__).resolve().parents[1]/'src'
+    defs=(src/'nativeovl-entries.h').read_text();dialog_defs=(src/'nativeovl-dialog-entries.h').read_text()
+    entry=r'^OVL_ENTRY\([A-Za-z_0-9]+, (w16_overlay_[A-Za-z_0-9]+), [0-9]+\)$'
+    names=set(re.findall(entry,defs,re.M));dialogs=set(re.findall(entry,dialog_defs,re.M))
+    if not dialogs:raise ValueError('dialog entry definitions missing')
+    if path.stem in ('menu','dlgtmpl','user'):dialogs|=set(HELPERS[path.stem])
+    else:names|=set(HELPERS.get(path.stem,()))
     if not names:raise ValueError('cold entry definitions missing')
     assets=set()
     if mode>=3:
@@ -50,27 +55,36 @@ def rename(path,mode=2):
         defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-doc-entries.h').read_text()
         docs=set(re.findall(r'^OVL_(?:ENTRY|TYPED)\([A-Za-z_0-9]+, (w16_doc_[A-Za-z_0-9]+)(?:, [0-9]+)?\)$',defs,re.M))
         if not docs:raise ValueError('document entry definitions missing')
+    edits=set()
+    if mode==4:
+        defs=(Path(__file__).resolve().parents[1]/'src/nativeovl-edit-entries.h').read_text()
+        edits=set(re.findall(r'^OVL_(?:ENTRY|TYPED)\([A-Za-z_0-9]+, (w16_edit_[A-Za-z_0-9]+)(?:, [0-9]+)?\)$',defs,re.M))
+        if not edits:raise ValueError('editor entry definitions missing')
     doc_helpers={'kernel':('profile_int','profile_string','private_ini','write_settings'),
                  'ansistr':('case30','case_string30','case_buffer30','alpha30','codepage_string'),
                  'files':('new_handle','access_mode','transfer')}
-    doc_whole={'editmulti','profile','drag','windowenum','textlayout'}
+    doc_whole={'profile'};edit_whole={'editmulti','drag','windowenum','textlayout'}
     selected=[];piece={}
     for h in sections:
         name=pool[h[0]:pool.index(0,h[0])].decode()
-        if name.startswith(('.nativecold.','.nativeasset.','.nativedoc.')):
+        if name.startswith(('.nativecold.','.nativeasset.','.nativedoc.','.nativeedit.','.nativedlg.')):
             raise ValueError('already transformed input: '+str(path))
         if path.stem in WHOLE and (name.startswith('.fartext.') or name.startswith('.farrodata.') or name in ('.fartext','.farrodata')):
             match=True
         else:
-            match=any(name.startswith('.fartext.s.'+fn+'.') for fn in names|set(HELPERS.get(path.stem,())))
+            match=any(name.startswith('.fartext.s.'+fn+'.') for fn in names|dialogs)
         asset=mode>=3 and any(name.startswith('.fartext.s.'+fn+'.') for fn in assets|set(ASSET_HELPERS.get(path.stem,())))
         doc=mode==4 and (
             (path.stem in doc_whole and (name.startswith(('.fartext.','.farrodata.')) or name in ('.fartext','.farrodata'))) or
             any(name.startswith('.fartext.s.'+fn+'.') for fn in docs|set(doc_helpers.get(path.stem,()))))
-        if sum((bool(match),bool(asset),bool(doc)))>1:raise ValueError('multiply selected cold section: '+name)
-        if not(match or asset or doc):continue
+        edit=mode==4 and not doc and (
+            (path.stem in edit_whole and (name.startswith(('.fartext.','.farrodata.')) or name in ('.fartext','.farrodata'))) or
+            any(name.startswith('.fartext.s.'+fn+'.') for fn in edits))
+        if sum((bool(match),bool(asset),bool(doc),bool(edit)))>1:raise ValueError('multiply selected cold section: '+name)
+        if not(match or asset or doc or edit):continue
         if h[1]!=1 or h[2]&1 or not h[2]&2:raise ValueError('unexpected cold section flags: '+name)
-        namespace='.nativedoc' if doc else '.nativeasset' if asset else '.nativecold'
+        dlg=mode==4 and (path.stem=='shell' or any(name.startswith('.fartext.s.'+fn+'.') for fn in dialogs))
+        namespace='.nativeedit' if edit else '.nativedoc' if doc else '.nativeasset' if asset else '.nativedlg' if dlg else '.nativecold'
         if name.endswith(('!','$','&')):piece.setdefault((namespace,name[:-1]),set()).add(name[-1])
         selected.append((name,namespace))
     if any(edges!={'!','$','&'} for edges in piece.values()):raise ValueError('incomplete IA16 section markers in '+str(path))

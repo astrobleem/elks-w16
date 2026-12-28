@@ -32,8 +32,8 @@ ifneq ($(filter 3 4,$(W16_NATIVE_OVL)),)
 OBJS += nativeovl_multi.o
 endif
 $(OBJS) $(addprefix .ro/,$(OBJS)): .rm-nativeovl
-nativeovl.o .ro/nativeovl.o: nativeovl-entries.h
-nativeovl_multi.o .ro/nativeovl_multi.o: nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
+nativeovl.o .ro/nativeovl.o: nativeovl-entries.h nativeovl-dialog-entries.h
+nativeovl_multi.o .ro/nativeovl_multi.o: nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
 .PHONY: force-nativeovl
 .rm-nativeovl: force-nativeovl
 	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_NATIVE_OVL)"; then \
@@ -168,7 +168,7 @@ rasterfont-data.h: $(MWDIR)/src/fonts/compiled/winFreeSansSerif11x13.c ../script
 	mv $@.tmp $@
 
 # Native NE layout, derived from the IA16 medium-model linker layout.
-w16-ne.ld: w16-medium.ld ../scripts/w16-ne-layout.py nativeovl-entries.h nativeovl-asset-entries.h .rm-nativeovl
+w16-ne.ld: w16-medium.ld ../scripts/w16-ne-layout.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h .rm-nativeovl
 	python3 ../scripts/w16-ne-layout.py $< $(W16_NATIVE_OVL) > $@.tmp
 	mv $@.tmp $@
 
@@ -195,7 +195,7 @@ RO_OBJS = $(addprefix .ro/,$(OBJS))
 # valid inter-section far calls when function sections are enabled.
 $(RO_OBJS): CFLAGS += -ffunction-sections
 ifneq ($(filter 2 3 4,$(W16_NATIVE_OVL)),)
-$(RO_OBJS): ../scripts/nativeovl-sections.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
+$(RO_OBJS): ../scripts/nativeovl-sections.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
 endif
 .ro/%.o: %.c w16.h wapi.h api-slots.h int21.h launch.h taskimage.h polygon.h rasterfont-data.h
 	mkdir -p .ro
@@ -223,7 +223,7 @@ w16-ro.elf: $(RO_OBJS) $(NANOX_LIB) w16-ne.ld .ro/heap
 	ne_gcc=$$($(CC) -mcmodel=medium -mregparmcall -melks-libc -print-libgcc-file-name); \
 	ia16-elf-ld.gold -m i386elks --gc-sections --defsym=_heap=$(W16_NE_HEAP) --defsym=_stack=0x1800 \
 	-T w16-ne.ld -Map ../build/w16-ro.map -o $@ "$$ne_crt" $(RO_OBJS) $(NANOX_LIB) "$$ne_gcc" "$$ne_libc" "$$ne_gcc"
-w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h
+w16-ro.ne: w16-ro.elf ../scripts/elf2w16ne.py nativeovl-entries.h nativeovl-dialog-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h
 	python3 ../scripts/elf2w16ne.py $< $@ $(W16_NE_HEAP)
 
 .PHONY: check-shared-rodata

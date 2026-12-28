@@ -13,8 +13,8 @@
 #if W16_NATIVE_OVL == 4 && !defined(W16_HOST)
 #define u_LoadAccelerators w16_doc_u_LoadAccelerators
 #define u_TranslateAccelerator w16_doc_u_TranslateAccelerator
-#define u_CreateCursor w16_doc_u_CreateCursor
-#define u_DestroyCursorHandle w16_doc_u_DestroyCursorHandle
+#define u_CreateCursor w16_edit_u_CreateCursor
+#define u_DestroyCursorHandle w16_edit_u_DestroyCursorHandle
 #endif
 #if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
 #define u_WinHelp w16_overlay_u_WinHelp

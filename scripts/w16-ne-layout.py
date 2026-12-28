@@ -100,6 +100,18 @@ if mode==4:
    KEEP(*(".nativedoc.*&"))
    . = ALIGN(0x10);
  }
+ .nativeedit 0x90000 : {
+   KEEP(*(".nativeedit.*!"))
+   KEEP(*(".nativeedit.*$" ".nativeedit.*[^&]"))
+   KEEP(*(".nativeedit.*&"))
+   . = ALIGN(0x10);
+ }
+ .nativedlg 0xa0000 : {
+   KEEP(*(".nativedlg.*!"))
+   KEEP(*(".nativedlg.*$" ".nativedlg.*[^&]"))
+   KEEP(*(".nativedlg.*&"))
+   . = ALIGN(0x10);
+ }
 """
 anchor='\n\t.rel.dyn :'
 if tail.count(anchor)!=1:raise SystemExit('unexpected relocation section')
@@ -112,3 +124,7 @@ if overlay: print('ASSERT (SIZEOF (.nativeovl) <= 0xfff0, "W16 native overlay ex
 if mode>=3: print('ASSERT (SIZEOF (.nativeasset) <= 0xfff0, "W16 native asset overlay exceeds ELKS limit");')
 
 if mode==4: print('ASSERT (SIZEOF (.nativedoc) <= 0xfff0, "W16 native document overlay exceeds ELKS limit");')
+
+if mode==4: print('ASSERT (SIZEOF (.nativeedit) <= 0xfff0, "W16 native editor overlay exceeds ELKS limit");')
+
+if mode==4: print('ASSERT (SIZEOF (.nativedlg) <= 0xfff0, "W16 native dialog overlay exceeds ELKS limit");')
