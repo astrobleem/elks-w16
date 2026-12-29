@@ -37,7 +37,8 @@ def ne_imports(path):
 
     flags = word(ne+0x0c)
     shift = word(ne+0x32) or 9
-    if flags & 8 or shift > 15 or b[ne+0x36] != 2:
+    # Match ne_load: early Windows linkers can leave the target OS unset.
+    if flags & 8 or shift > 15 or b[ne+0x36] not in (0, 2):
         raise ValueError(f"{path}: not a supported real-mode Windows NE file")
     resident = name(ne+word(ne+0x26))
     segs, refs, names = (ne+word(ne+i) for i in (0x22, 0x28, 0x2a))

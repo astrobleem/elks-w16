@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the host census against named, ordinal, and conditional NE fixups."""
 import pathlib
+import runpy
 import struct
 import subprocess
 import sys
@@ -31,6 +32,25 @@ with tempfile.TemporaryDirectory() as directory:
             str(root/'src/api.c'), '--exports', str(directory), '--detail']
     default = subprocess.check_output(argv+[str(fixture)], text=True)
     clipped = subprocess.check_output(argv+['--rm-clip', str(fixture)], text=True)
+    # The compact reader also needs a resident module name.
+    read = runpy.run_path(str(root/'tools/w16compact.py'))['ne_imports']
+    struct.pack_into('<H', exe, 0x40 + 0x26, 0x90)
+    exe[0xd0:0xd5] = b'\x04TEST'
+    for target in (0, 2):
+        exe[0x40 + 0x36] = target
+        fixture.write_bytes(exe)
+        assert read(fixture) == ('TEST', False, {('USER', 'CALLWINDOWPROC'),
+            ('GDI', 22), ('DEMO', 4), ('DEMO', 'RUNDEMO')})
+    for target, flags in ((1, 0), (3, 0), (0, 8)):
+        exe[0x40 + 0x36] = target
+        struct.pack_into('<H', exe, 0x40 + 0x0c, flags)
+        fixture.write_bytes(exe)
+        try:
+            read(fixture)
+        except ValueError as error:
+            assert 'not a supported real-mode' in str(error)
+        else:
+            raise AssertionError((target, flags))
 assert 'not built in (3 of 4)' in default and 'DEMO.4, DEMO.RunDemo, GDI.22' in default, default
 assert 'not built in (2 of 4)' in clipped and 'DEMO.4, DEMO.RunDemo' in clipped, clipped
 print('W16 census: named and ordinal fixups, external DLL, and clip profiles passed')
