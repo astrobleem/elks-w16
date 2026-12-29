@@ -289,6 +289,26 @@ static void object_check(u16 b,int w,int h,int depth){
  assert(!output[110]&&!output[111]&&!output[112]&&!output[113]&&output[114]==0xa5);
 }
 
+static void mono_ddb_resource_test(void){
+ struct bitmap *b;u16 handle;int last_read;
+ bitmap_shutdown();clean();
+ memset(args,0,sizeof args);memset(resource,0,sizeof resource);
+ /* 17 pixels require four bytes per row. Distinguish orientation and bit order. */
+ wordput(0,2);wordput(4,17);wordput(6,2);wordput(8,4);wordput(10,0x0101);
+ resource[16]=0x80;resource[22]=0x80;length=24;
+ readcount=0;handle=load();assert(handle);last_read=readcount;
+ b=&BITMAP(bi(handle));assert(b->w==17&&b->h==2&&b->stride==4&&b->bpp==1);
+ assert(bitmap_index(b,0,0)&&!bitmap_index(b,16,0));
+ assert(!bitmap_index(b,0,1)&&bitmap_index(b,16,1));
+ assert(bitmap_delete(handle)==1);clean();
+ readcount=0;readfail=last_read;assert(!load());readfail=0;clean();
+ segfail=1;assert(!load());segfail=0;clean();
+ length=23;assert(!load());length=24;
+ wordput(8,2);assert(!load());wordput(8,4);
+ wordput(10,0x0401);assert(!load());wordput(10,0x0101);
+ wordput(12,1);assert(!load());wordput(12,0);
+ wordput(4,257);wordput(8,34);length=84;assert(!load());clean();
+}
 static void old_arrow_test(void){
  static const int heights[]={200,350,480},ws[]={23,20,15},hs[]={9,13,15};
  int j,x,y,w,h,dark;
@@ -1472,7 +1492,7 @@ static void tall_atlas_test(void)
  clean();
 }
 int main(int argc,char**argv){
- old_arrow_test();menu_bitmap_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
+ mono_ddb_resource_test();old_arrow_test();menu_bitmap_test();library_bitmap_test();byte_bitmap_abi_test();tall_atlas_test();copy_color_row_tests();wide_copy_and_solid_span_tests();
 #if W16_RM_RESOURCE_BITMAPS
  asset_test();asset_uniform_mask_test();empty_eto_test();glyph_eto_test();memory_identity_stretch_test();resource_sprite_test();dib_batch_fixture_test();copy_packed_rows_test();stretch_identity_display_fixtures();mapped_stretch_test();return 0;
 #endif
