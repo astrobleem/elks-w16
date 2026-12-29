@@ -22,6 +22,7 @@ cold={
 # The modal open handoff is cold UI code; mode 0 has no document
 # overlay to free space in the third bank. Keep other profiles unchanged.
 if mode==0:
+    cold['user']=tuple(n for n in cold['user'] if n!='u_GetWindowLong')
     cold['user']+=('modal_edit_handoff','char_before_input','u_EndDialog','u_DlgDirList')
     cold['user']+=('window_dc','u_GetDC','u_ReleaseDC','u_BeginPaint','u_EndPaint')
     # All resident in mode 0: keep the mapped-copy additions inside the
@@ -37,6 +38,13 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
     near=near.replace(comment,comment+'\n'+''.join('        *clip.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
         ('region_poly_bands','g_CreatePolygonRgn')),1)
     near=near.replace(comment,comment+'\n        *bitmap.o(".fartext.s.memory_copy_region.*%s")\n'%suffix,1)
+    if mode==0:
+        # The ordinary directory resolver grew to validate path kind;
+        # retain every existing group limit by placing this one helper
+        # in the first resident bank (no overlay or handler changes).
+        near=near.replace(comment,comment+'\n        *user.o(".fartext.s.list_directory.*%s")\n'%suffix,1)
+        # The expanded window data query fits in the first resident bank.
+        near=near.replace(comment,comment+'\n        *user.o(".fartext.s.u_GetWindowLong.*%s")\n'%suffix,1)
     # Present only in the opt-in compact export build; default layout unchanged.
     near=near.replace(comment,comment+'\n        *ne.o(".fartext.s.collect_exports.*%s")\n'%suffix,1)
     far=far.replace(comment,comment+'\n'+''.join('        *%s.o(".fartext.s.%s.*%s")\n'%(obj,n,suffix) for obj,names in cold.items() for n in names),1)

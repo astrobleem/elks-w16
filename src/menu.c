@@ -33,12 +33,18 @@
 #define u_AppendMenu w16_overlay_u_AppendMenu
 #define u_ModifyMenu w16_overlay_u_ModifyMenu
 #define u_DeleteMenu w16_overlay_u_DeleteMenu
+#define u_RemoveMenu w16_overlay_u_RemoveMenu
 #define u_ChangeMenu w16_overlay_u_ChangeMenu
 #endif
 
 #define MAXMENU 2
 #define SYSMENU MAXMENU       /* first window-owned system menu slot */
 #define MENU_SLOTS (SYSMENU + MAXWIN)
+/* A removed popup remains a live root in the bounded original slot, with
+ * its already issued handle/token. It is not part of the visible menu bar. */
+#define MENU_DETACHED 0xfe
+#define MENU_ROOT_LIVE 1
+#define MENU_RETAINED 2
 struct menu {
     u8   used, idx;
     u16  hwnd;
@@ -70,6 +76,7 @@ static struct {
 } pop;
 
 static struct menu *mdi_sync(struct menu *mn);
+static int menu_descendant(struct menu *mn,int k,int sub);
 static void close_popup(int redraw);
 
 /* Resource popups keep their original, unique 1-based token in id.
@@ -95,6 +102,7 @@ static struct menu *menu_of(u16 h, int *sub)
         return 0;
     *sub = r ? popup_index(menus[mi],r/2) : -1;
     if(r&&*sub<0)return 0;
+    if(!(menus[mi]->used&MENU_ROOT_LIVE)&&(!r||menu_descendant(menus[mi],*sub,-1)))return 0;
     return mdi_sync(menus[mi]);
 }
 
@@ -198,7 +206,7 @@ static int mdi_entry(struct menu *mn,u16 base,u16 ordinal,struct menu_item *it)
  u16 k,n,j,h;int checked,separator,number;struct wnd *w;
  memset(it,0,sizeof(*it));
  for(k=0;k<base;k++) {
-  if(!(mn->t.it[k].flags&MF_POPUP))continue;
+  if(!(mn->t.it[k].flags&MF_POPUP)||!menu_descendant(mn,k,-1))continue;
   h=menu_popup_handle(mn,k);separator=0;number=0;
   for(n=0;(w=mdi_menu_child(h,n,&checked))!=0;n++) {
    /* A custom command with this id must retain its meaning. */
@@ -234,7 +242,7 @@ static struct menu *mdi_sync(struct menu *mn)
 {
  u16 base=mn->t.n-mn->mdi_count,n=0,count,bytes;int changed=0,x=mn->x0[0];
  struct menu_item it;struct menu *next;
- if(mn->idx>=SYSMENU)return mn;
+ if(mn->idx>=SYSMENU||!(mn->used&MENU_ROOT_LIVE))return mn;
  while(base+n<MENU_MAXITEMS&&mdi_entry(mn,base,n,&it)) {
   if(n>=mn->mdi_count||memcmp(&it,&mn->t.it[base+n],sizeof(it)))changed=1;
   n++;
@@ -315,7 +323,7 @@ u16 menu_load(struct wnd *w, const char *name, u16 id)
         scr_w = si.cols;
         scr_h = si.rows;
     }
-    mn->used = 1;
+    mn->used = MENU_ROOT_LIVE;
     mn->hwnd = 0;
     if(w) {
         mn->hwnd=w->hwnd;
@@ -377,8 +385,12 @@ void menu_free(u16 h)
 {
     int sub;
     struct menu *mn = menu_of(h, &sub);
-    if (mn && sub < 0)
-        mn->used = 0;
+    if(mn&&sub<0){
+        /* The existing used byte tracks bar and retained-root ownership.
+         * Detached roots remain until task exit; menu_of refuses all
+         * retired attached handles. No new allocation or handle range. */
+        mn->used&=MENU_RETAINED;mn->hwnd=0;mn->t.n-=mn->mdi_count;mn->mdi_count=0;
+    }
 }
 
 void menu_census(u16 *n)
@@ -642,7 +654,7 @@ static struct menu *system_menu(struct wnd *w)
     i=sys_index(w);
     if(USED(i))return menus[i];
     if(!(mn=slot(i,2)))return 0;
-    mn->used=1;mn->hwnd=w->hwnd;mn->t.n=2;
+    mn->used=MENU_ROOT_LIVE;mn->hwnd=w->hwnd;mn->t.n=2;
     mn->t.it[0].flags=MF_POPUP;mn->t.it[0].id=1;
     mn->t.it[0].parent=0xff;
     mn->t.it[1]=close_item;
@@ -939,13 +951,15 @@ u32 u_GetSubMenu(u16 ss, u16 ap)
  * indices always precede children even after insertion/compaction. */
 static int menu_descendant(struct menu *mn,int k,int sub)
 {
-    if(sub<0)return 1;
-    while(k>sub){
-        int p=mn->t.it[k].parent;
-        if(p==0xff||p>=k)return 0;
+    while(k>=0){
+        int p;
+        if(k==sub)return 1;
+        p=mn->t.it[k].parent;
+        if(p==0xff)return sub<0;
+        if(p==MENU_DETACHED||p>=k)return 0;
         k=p;
     }
-    return k==sub;
+    return 0;
 }
 
 static int menu_position(struct menu *mn,int sub,u16 idpos,u16 flags)
@@ -1089,9 +1103,19 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     }
     x=mn->x0[0];
     if(n==mn->capacity){
+        /* Reserve one spare only when an application already needs growth.
+         * The old menu stays live until the new allocation succeeds.
+         * Under pressure, fall back to the exact required capacity. */
         cap=n+1;
+        if(cap<MENU_MAXITEMS)cap++;
         bytes=sizeof(*mn)+cap*(sizeof(item)+6*sizeof(i16));
-        if(!(next=calloc(1,bytes)))return 0;
+        next=calloc(1,bytes);
+        if(!next&&cap>n+1){
+            cap=n+1;
+            bytes=sizeof(*mn)+cap*(sizeof(item)+6*sizeof(i16));
+            next=calloc(1,bytes);
+        }
+        if(!next)return 0;
         *next=*mn;next->capacity=cap;next->t.it=(struct menu_item*)(next+1);
         memcpy(next->t.it,mn->t.it,n*sizeof(item));
         next->x0=(i16*)(next->t.it+cap);next->x1=next->x0+cap;
@@ -1101,7 +1125,7 @@ static u32 insert_menu(u16 hm,u16 pos,u16 flags,u16 id,u16 seg,u16 off,int appen
     closed=close_menu_edit(mn);
     if(next!=mn){menus[mn->idx]=next;free(mn);mn=next;}
     for(i=0;i<n;i++)
-        if(mn->t.it[i].parent!=0xff&&mn->t.it[i].parent>=at)mn->t.it[i].parent++;
+        if(mn->t.it[i].parent!=0xff&&mn->t.it[i].parent!=MENU_DETACHED&&mn->t.it[i].parent>=at)mn->t.it[i].parent++;
     if(at<n)memmove(mn->t.it+at+1,mn->t.it+at,(n-at)*sizeof(item));
     mn->t.it[at]=item;
     mn->t.n=(u8)(n+1);
@@ -1169,8 +1193,8 @@ u32 u_ModifyMenu(u16 ss,u16 ap)
 
 /* Delete a command, separator or an entire owned popup subtree. The
  * parent-index remap is computed in parent-before-child order. Deleted popup
- * tokens are never assigned to a new item in this loaded menu. RemoveMenu's
- * detached popup ownership is deliberately still unsupported. */
+ * tokens are never assigned to a new item in this loaded menu. RemoveMenu
+ * preserves a popup subtree instead of destroying it. */
 static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
 {
     struct menu *mn;
@@ -1180,23 +1204,32 @@ static u32 delete_menu(u16 h,u16 pos,u16 flags,int destroy_popup)
     int x,closed,bar=pop.open;
     if(flags&~MF_BYPOSITION)return 0;
     it=find_item(h,pos,flags,&mn);
-    if(!it||(!destroy_popup&&(it->flags&MF_POPUP)))return 0;
+    if(!it)return 0;
     if(mn->idx>=SYSMENU && h!=menu_popup_handle(mn,0))return 0;
     n=mn->t.n;base=n-mn->mdi_count;k=it-mn->t.it;
     if(k>=base)return 0; /* generated MDI entries belong to the client */
     /* Refuse before any mutation if the internal nesting is inconsistent. */
     for(i=0;i<n;i++){
         u8 p=mn->t.it[i].parent;
-        if(p!=0xff&&(p>=i||!(mn->t.it[p].flags&MF_POPUP)))return 0;
+        if(p==MENU_DETACHED){if(i>=base||!(mn->t.it[i].flags&MF_POPUP))return 0;}
+        else if(p!=0xff&&(p>=i||!(mn->t.it[p].flags&MF_POPUP)))return 0;
     }
     if(it->parent==0xff)bar=1;
     x=mn->x0[0];
+    if(!destroy_popup&&(it->flags&MF_POPUP)){
+        /* No detached system menu or app-owned mutation of generated MDI
+         * rows; preserve the existing menu capacity and ownership boundary. */
+        if(mn->idx>=SYSMENU)return 0;
+        for(i=base;i<n;i++)if(menu_descendant(mn,i,k))return 0;
+        closed=close_menu_edit(mn);it->parent=MENU_DETACHED;mn->used|=MENU_RETAINED;
+        measure(mn,x);if(bar)menu_changed(mn);if(closed)ready_write();return 1;
+    }
     closed=close_menu_edit(mn);
     for(i=0;i<n;i++){
         u8 p=mn->t.it[i].parent;
-        if(i==k||(p!=0xff&&remap[p]==0xff)){remap[i]=0xff;continue;}
+        if(i==k||(p!=0xff&&p!=MENU_DETACHED&&remap[p]==0xff)){remap[i]=0xff;continue;}
         remap[i]=(u8)out;mn->t.it[out]=mn->t.it[i];
-        if(p!=0xff)mn->t.it[out].parent=remap[p];
+        if(p!=0xff&&p!=MENU_DETACHED)mn->t.it[out].parent=remap[p];
         if(i<base)kept++;
         out++;
     }
@@ -1213,8 +1246,13 @@ u32 u_DeleteMenu(u16 ss,u16 ap)
     return ap<=0xfffau?delete_menu(AW(4),AW(2),AW(0),1):0;
 }
 
+u32 u_RemoveMenu(u16 ss,u16 ap)
+{
+    return ap<=0xfffau?delete_menu(AW(4),AW(2),AW(0),0):0;
+}
+
 /* Win16 ChangeMenu compatibility. The old insert form edits the same
- * owned string/separator tree; detached popup ownership remains refused. */
+ * owned string/separator tree. Remove uses the same retained-popup path. */
 u32 u_ChangeMenu(u16 ss,u16 ap)
 {
     u16 h,id,pos,flags,op;

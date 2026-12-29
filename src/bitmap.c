@@ -5,13 +5,11 @@
 #include "wapi.h"
 #if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
 #define u_LoadBitmap w16_asset_u_LoadBitmap
-#define g_GetObject w16_asset_g_GetObject
 #define g_SetBitmapDimension w16_asset_g_SetBitmapDimension
 #define g_CreateBitmapIndirect w16_asset_g_CreateBitmapIndirect
 #define g_GetBitmapDimension w16_asset_g_GetBitmapDimension
 #define g_SetStretchBltMode w16_asset_g_SetStretchBltMode
 #define g_StretchBlt w16_asset_g_StretchBlt
-#define g_SetDIBits w16_asset_g_SetDIBits
 #define g_GetDIBits w16_asset_g_GetDIBits
 #define g_CreateDIBitmap w16_asset_g_CreateDIBitmap
 #define g_SetDIBitsToDevice w16_asset_g_SetDIBitsToDevice
@@ -1539,87 +1537,115 @@ static u32 dib_long(u16 s,u16 o)
 {return (u32)rd16(s,o)|((u32)rd16(s,o+2)<<16);}
 static void dib_wlong(u16 s,u16 o,u32 v)
 {wr16(s,o,(u16)v);wr16(s,o+2,(u16)(v>>16));}
-static u32 bitmap_dib_transfer(u16 hdc,u16 hb,u16 start,u16 count,
-                               u16 bs,u16 bo,u16 is,u16 io,u16 usage,int get)
+/* The read and write handlers share all checked header, palette and
+ * scan-band geometry. Only GetDIBits emits metadata/pixels; its output
+ * code can remain in the existing asset overlay. */
+struct dib_scan {u16 size,depth,colors,step,stride,count;};
+static struct bitmap *dib_target(u16 hdc,u16 hb,u16 is,u16 io,struct dib_scan *scan)
 {
- int i=bi(hb),core,query;struct bitmap*b;
- u32 size,w,h,colors,stride,bytes,rgb;u16 depth,step,x,y,row,at,j;
- u8 map[16],v,index,shift,entry[4];u16 pal=0;struct dc*dc;
- GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
- if(i<0||(!dc_get(hdc)&&di(hdc)<0)||usage>1||(get&&usage)||!dib_span(is,io,4))return 0;
- b=&BITMAP(i);size=dib_long(is,io);core=size==12;
- if((size!=40&&!core)||!dib_span(is,io,size))return 0;
- depth=rd16(is,io+(core?10:14));query=get&&!bs&&!bo&&!depth;
- if(query){
-  if(core){wr16(is,io+4,b->w);wr16(is,io+6,b->h);wr16(is,io+8,1);wr16(is,io+10,b->bpp);}
-  else{
-   dib_wlong(is,io+4,b->w);dib_wlong(is,io+8,b->h);wr16(is,io+12,1);wr16(is,io+14,b->bpp);
-   dib_wlong(is,io+16,0);dib_wlong(is,io+20,(u32)(((b->w*b->bpp+31)/32)*4)*b->h);
-   dib_wlong(is,io+24,0);dib_wlong(is,io+28,0);dib_wlong(is,io+32,1U<<b->bpp);dib_wlong(is,io+36,0);
-  }return b->h;
- }
+ int i=bi(hb);u32 size;
+ if(i<0||(!dc_get(hdc)&&di(hdc)<0)||!dib_span(is,io,4))return 0;
+ size=dib_long(is,io);
+ if((size!=40&&size!=12)||!dib_span(is,io,size))return 0;
+ scan->size=(u16)size;scan->depth=rd16(is,io+(size==12?10:14));
+ return &BITMAP(i);
+}
+static int dib_layout(struct bitmap *b,u16 is,u16 io,u16 bs,u16 bo,
+                      u16 start,u16 count,u16 usage,int get,struct dib_scan *scan)
+{
+ int core=scan->size==12;u16 depth=scan->depth;u32 w,h,colors,stride,bytes;
  if(depth!=1&&depth!=4)return 0;
  w=core?rd16(is,io+4):dib_long(is,io+4);h=core?rd16(is,io+6):dib_long(is,io+8);
  if(w!=b->w||h!=b->h||rd16(is,io+(core?8:12))!=1||(!core&&dib_long(is,io+16)))return 0;
  if(get&&depth!=b->bpp)return 0;
  colors=core?1U<<depth:dib_long(is,io+32);if(!colors)colors=1U<<depth;
- if(colors>(1U<<depth))return 0;step=usage?2:core?3:4;
+ if(colors>(1U<<depth))return 0;
+ scan->step=usage?2:core?3:4;
  /* Get emits the complete native palette, not a silently truncated table. */
  if(get)colors=1U<<depth;
- if(!dib_span(is,io,size+colors*step))return 0;
+ if(!dib_span(is,io,scan->size+colors*scan->step))return 0;
  stride=((w*depth+31)/32)*4;
  if(start>=h)return 0;if(count>h-start)count=(u16)(h-start);
  bytes=stride*count;
  if((bs||bo)&&!dib_span(bs,bo,bytes))return 0;
  if(!get&&(!count||(!bs&&!bo)))return 0;
- if(get){
-  for(j=0;j<colors;j++){
-   rgb=bitmap_rgb(b,j);at=io+(u16)size+j*step;
-   wr8(is,at,(u8)(rgb>>16));wr8(is,at+1,(u8)(rgb>>8));wr8(is,at+2,(u8)rgb);if(!core)wr8(is,at+3,0);
-  }
-  if(!core){dib_wlong(is,io+20,stride*h);dib_wlong(is,io+32,colors);}
-  if(!bs&&!bo)return b->h;
- }else{
-  if(usage){
-   dc=dc_get(hdc);pal=dc?dc->palette:memory[di(hdc)].palette;
-   memset(p,0,sizeof(*p));GrGetSystemPalette(p);
-  }
-  for(j=0;j<colors;j++){
-   at=io+(u16)size+j*step;
-   if(usage){
-    if(!palette_entry(pal,rd16(is,at),entry))return 0;
-    if(entry[3]&2){u16 k=entry[0]|((u16)entry[1]<<8);
-     if(k>=p->count)return 0;rgb=(u32)p->palette[k].r|((u32)p->palette[k].g<<8)|((u32)p->palette[k].b<<16);
-    }else rgb=(u32)entry[0]|((u32)entry[1]<<8)|((u32)entry[2]<<16);
-   }else rgb=((u32)rd8(is,at)<<16)|((u32)rd8(is,at+1)<<8)|rd8(is,at+2);map[j]=bitmap_nearest(b,rgb);
-  }
-  /* Validate every source index before modifying any destination pixel. */
-  for(y=0;y<count;y++)for(x=0;x<w;x++){
-   v=rd8(bs,bo+(u16)((u32)y*stride)+x/(8/depth));shift=depth==1?7-(x&7):(x&1)?0:4;
-   if(((v>>shift)&((1U<<depth)-1))>=colors)return 0;
-  }
+ scan->colors=(u16)colors;scan->stride=(u16)stride;scan->count=count;
+ return 1;
+}
+static u32 bitmap_dib_transfer(u16 hdc,u16 hb,u16 start,u16 count,
+                               u16 bs,u16 bo,u16 is,u16 io,u16 usage)
+{
+ struct dib_scan scan;struct bitmap*b;
+ u32 rgb;u16 x,y,row,at,j,depth;
+ u8 map[16],v,shift,entry[4];u16 pal=0;struct dc*dc;
+ GR_PALETTE*p=(GR_PALETTE*)w16_scratch;
+ if(usage>1||!(b=dib_target(hdc,hb,is,io,&scan))||
+    !dib_layout(b,is,io,bs,bo,start,count,usage,0,&scan))return 0;
+ depth=scan.depth;count=scan.count;
+ if(usage){
+  dc=dc_get(hdc);pal=dc?dc->palette:memory[di(hdc)].palette;
+  memset(p,0,sizeof(*p));GrGetSystemPalette(p);
  }
- if(!get&&!bitmap_writable(b))return 0;
+ for(j=0;j<scan.colors;j++){
+  at=io+scan.size+j*scan.step;
+  if(usage){
+   if(!palette_entry(pal,rd16(is,at),entry))return 0;
+   if(entry[3]&2){u16 k=entry[0]|((u16)entry[1]<<8);
+    if(k>=p->count)return 0;rgb=(u32)p->palette[k].r|((u32)p->palette[k].g<<8)|((u32)p->palette[k].b<<16);
+   }else rgb=(u32)entry[0]|((u32)entry[1]<<8)|((u32)entry[2]<<16);
+  }else rgb=((u32)rd8(is,at)<<16)|((u32)rd8(is,at+1)<<8)|rd8(is,at+2);
+  map[j]=bitmap_nearest(b,rgb);
+ }
+ /* Validate every source index before modifying any destination pixel. */
+ for(y=0;y<count;y++)for(x=0;x<b->w;x++){
+  v=rd8(bs,bo+(u16)((u32)y*scan.stride)+x/(8/depth));shift=depth==1?7-(x&7):(x&1)?0:4;
+  if(((v>>shift)&((1U<<depth)-1))>=scan.colors)return 0;
+ }
+ if(!bitmap_writable(b))return 0;
  for(y=0;y<count;y++){
-  row=b->h-1-start-y;at=bo+(u16)((u32)y*stride);
-  if(get){
-   /* Zero alignment and unused tail bits, then pack high nibble/bit first. */
-   for(j=0;j<stride;j++)wr8(bs,at+j,0);
-   for(x=0;x<w;x++){
-    j=at+x/(8/depth);shift=depth==1?7-(x&7):(x&1)?0:4;
-    index=bitmap_index(b,x,row);wr8(bs,j,rd8(bs,j)|(index<<shift));
-   }
-  }else for(x=0;x<w;x++){
+  row=b->h-1-start-y;at=bo+(u16)((u32)y*scan.stride);
+  for(x=0;x<b->w;x++){
    v=rd8(bs,at+x/(8/depth));shift=depth==1?7-(x&7):(x&1)?0:4;
    bitmap_put(b,x,row,map[(v>>shift)&((1U<<depth)-1)]);
   }
  }
  return count;
 }
-static u32 bitmap_dib(u16 ss,u16 ap,int get)
-{return bitmap_dib_transfer(AW(16),AW(14),AW(12),AW(10),AW(8),AW(6),AW(4),AW(2),AW(0),get);}
-u32 g_SetDIBits(u16 ss,u16 ap){return bitmap_dib(ss,ap,0);}
-u32 g_GetDIBits(u16 ss,u16 ap){return bitmap_dib(ss,ap,1);}
+u32 g_SetDIBits(u16 ss,u16 ap)
+{return bitmap_dib_transfer(AW(16),AW(14),AW(12),AW(10),AW(8),AW(6),AW(4),AW(2),AW(0));}
+u32 g_GetDIBits(u16 ss,u16 ap)
+{
+ u16 hdc=AW(16),hb=AW(14),start=AW(12),count=AW(10),bs=AW(8),bo=AW(6),is=AW(4),io=AW(2),usage=AW(0);
+ struct bitmap*b;struct dib_scan scan;
+ u16 x,y,row,at,j,depth;u8 index,shift;u32 rgb;
+ if(usage||!(b=dib_target(hdc,hb,is,io,&scan)))return 0;
+ if(!bs&&!bo&&!scan.depth){
+  if(scan.size==12){wr16(is,io+4,b->w);wr16(is,io+6,b->h);wr16(is,io+8,1);wr16(is,io+10,b->bpp);}
+  else{
+   dib_wlong(is,io+4,b->w);dib_wlong(is,io+8,b->h);wr16(is,io+12,1);wr16(is,io+14,b->bpp);
+   dib_wlong(is,io+16,0);dib_wlong(is,io+20,(u32)(((b->w*b->bpp+31)/32)*4)*b->h);
+   dib_wlong(is,io+24,0);dib_wlong(is,io+28,0);dib_wlong(is,io+32,1U<<b->bpp);dib_wlong(is,io+36,0);
+  }return b->h;
+ }
+ if(!dib_layout(b,is,io,bs,bo,start,count,usage,1,&scan))return 0;
+ depth=scan.depth;count=scan.count;
+ for(j=0;j<scan.colors;j++){
+  rgb=bitmap_rgb(b,j);at=io+scan.size+j*scan.step;
+  wr8(is,at,(u8)(rgb>>16));wr8(is,at+1,(u8)(rgb>>8));wr8(is,at+2,(u8)rgb);if(scan.size!=12)wr8(is,at+3,0);
+ }
+ if(scan.size!=12){dib_wlong(is,io+20,(u32)scan.stride*b->h);dib_wlong(is,io+32,scan.colors);}
+ if(!bs&&!bo)return b->h;
+ for(y=0;y<count;y++){
+  row=b->h-1-start-y;at=bo+(u16)((u32)y*scan.stride);
+  /* Zero alignment and unused tail bits, then pack high nibble/bit first. */
+  for(j=0;j<scan.stride;j++)wr8(bs,at+j,0);
+  for(x=0;x<b->w;x++){
+   j=at+x/(8/depth);shift=depth==1?7-(x&7):(x&1)?0:4;
+   index=bitmap_index(b,x,row);wr8(bs,j,rd8(bs,j)|(index<<shift));
+  }
+ }
+ return count;
+}
 
 /* CreateDIBitmap produces a device-colour DDB. lpHeader and lpInfo can differ;
  * the former supplies dimensions, the latter supplies the initialization data.
@@ -1655,7 +1681,7 @@ u32 g_CreateDIBitmap(u16 ss,u16 ap)
  u16 width,height,hdc=AW(18),usage=AW(0);u32 init=AL(10);int i;
  if(usage>1||(init!=0&&init!=4)||!dib_dimensions(AW(16),AW(14),&width,&height))return 0;
  i=dib_device_bitmap(hdc,width,height);if(i<0)return 0;
- if(init==4&&bitmap_dib_transfer(hdc,BBASE+2*i,0,height,AW(8),AW(6),AW(4),AW(2),usage,0)!=height){
+ if(init==4&&bitmap_dib_transfer(hdc,BBASE+2*i,0,height,AW(8),AW(6),AW(4),AW(2),usage)!=height){
   release_bitmap(i);return 0;
  }
  return BBASE+2*i;
@@ -1683,7 +1709,7 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
  if(sy+hh>bottom)hh=bottom-sy;
  if(hh<=0||!clip_axis(&dx,&sx,&ww,dw,width)||!clip_axis(&dy,&sy,&hh,dh,height))return 0;
  i=dib_device_bitmap(hdc,width,height);if(i<0)return 0;s=&BITMAP(i);
- if(bitmap_dib_transfer(hdc,BBASE+2*i,start,count,AW(8),AW(6),AW(4),AW(2),AW(0),0)!=count){
+ if(bitmap_dib_transfer(hdc,BBASE+2*i,start,count,AW(8),AW(6),AW(4),AW(2),AW(0))!=count){
   release_bitmap(i);return 0;
  }
  if(dm>=0){

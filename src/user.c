@@ -38,7 +38,6 @@
 #define u_SetDlgItemText w16_edit_u_SetDlgItemText
 #endif
 #if W16_NATIVE_OVL >= 3 && !defined(W16_HOST)
-#define u_LoadIcon w16_asset_u_LoadIcon
 #define u_LoadIconHandler w16_asset_u_LoadIconHandler
 #define u_CopyIcon w16_asset_u_CopyIcon
 #define u_GetIconId w16_asset_u_GetIconId
@@ -46,11 +45,10 @@
 #if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
 #define u_DialogBoxIndirect w16_overlay_u_DialogBoxIndirect
 #define u_DialogBox w16_overlay_u_DialogBox
+#define u_DialogBoxParam w16_overlay_u_DialogBoxParam
 #define u_CreateDialog w16_overlay_u_CreateDialog
 #define u_MessageBox w16_overlay_u_MessageBox
 #define u_IsDialogMessage w16_overlay_u_IsDialogMessage
-#define u_DlgDirList w16_overlay_u_DlgDirList
-#define u_DlgDirSelect w16_overlay_u_DlgDirSelect
 #endif
 #include "launch.h"
 #include "filelist.h"
@@ -75,6 +73,7 @@ static struct wnd *mdi_child(struct wnd *);
 static int mdi_activate(struct wnd *,u16);
 static void mdi_release(struct wnd *);
 static u16 set_focus(struct wnd *);
+static int window_enable(struct wnd *,int);
 /* Sparse normal/icon geometry: ordinary windows allocate no placement record. */
 struct placement {
  struct placement *next;u16 hwnd;GR_WINDOW_ID frame;
@@ -307,6 +306,23 @@ static u32 window_proc_value(struct wnd*w)
     return w->ctl&&!w->procseg ? W16_NATIVE_CONTROL_PROC(w->ctl) :
                                  ((u32)w->procseg<<16)|w->procoff;
 }
+/* Extra WORDs and DWORDs overlap the same class-owned byte storage.
+ * Win16 permits unaligned offsets, but the complete value must fit. */
+static int window_extra_span(struct wnd *w,i16 index,u16 bytes)
+{
+    return index>=0 && w->extra && w->cls>=0 && w->cls<MAXCLASS &&
+        classes[w->cls].cbwndextra>=bytes &&
+        (u16)index<=classes[w->cls].cbwndextra-bytes;
+}
+static u32 window_extra_long(struct wnd *w,i16 index,int set,u32 value)
+{
+    u8 *p;u32 old;
+    if(!window_extra_span(w,index,4))return 0;
+    p=w->extra+(u16)index;
+    old=(u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);
+    if(set){p[0]=(u8)value;p[1]=(u8)(value>>8);p[2]=(u8)(value>>16);p[3]=(u8)(value>>24);}
+    return old;
+}
 /* GWL_STYLE and GWL_WNDPROC are DWORD values even in 16-bit Windows.
  * A style write alone does not move, resize or recreate the native frame. */
 u32 u_GetWindowLong(u16 ss,u16 ap)
@@ -316,7 +332,7 @@ u32 u_GetWindowLong(u16 ss,u16 ap)
     w=win_get(AW(2)); index=(i16)AW(0); if(!w) return 0;
     if(index==-16) return w->style;
     if(index==-4) return window_proc_value(w);
-    return 0;
+    return window_extra_long(w,index,0,0);
 }
 u32 u_SetWindowLong(u16 ss,u16 ap)
 {
@@ -330,7 +346,7 @@ u32 u_SetWindowLong(u16 ss,u16 ap)
         if(!task_callback_instance((u16)(v>>16),(u16)v))return 0;
         w->procoff=(u16)v; w->procseg=(u16)(v>>16);return old;
     }
-    return 0;
+    return window_extra_long(w,index,1,v);
 }
 
 /* Window words: nonnegative byte offsets address class-owned extra storage.
@@ -346,8 +362,7 @@ static u32 window_word(u16 ss,u16 ap,int set)
     else if(index==-12) field=&w->id;
     else if(index==-8 && !set) return w->parent?w->parent:w->owner;
     if(field) {old=*field; if(set)*field=value; return old;}
-    if(index<0 || !w->extra || w->cls<0 || w->cls>=MAXCLASS ||
-       classes[w->cls].cbwndextra<2 || (u16)index>classes[w->cls].cbwndextra-2) return 0;
+    if(!window_extra_span(w,index,2))return 0;
     old=w->extra[index]|((u16)w->extra[index+1]<<8);
     if(set) {w->extra[index]=(u8)value; w->extra[index+1]=(u8)(value>>8);}
     return old;
@@ -3661,7 +3676,7 @@ static int private_dialog_class(const struct dlg_tmpl *t,u16 procoff,u16 procseg
 }
 #endif
 
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless, u32 init_param, int param_modal
 #if PRIVATE_MODELESS_CLASS
     , int cls
 #endif
@@ -3670,7 +3685,7 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
 /* Both resource and movable templates pass one checked stream to the dialog manager. */
 static u16 __attribute__((noinline,noclone))
 dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
-             u16 hinst, u16 owner, int modeless, int allow_menu)
+             u16 hinst, u16 owner, int modeless, int allow_menu, u32 init_param, int param_modal)
 {
     u16 k, pos;
     struct dlg_tmpl *tmpl;
@@ -3700,7 +3715,7 @@ dialog_bytes(u8 *res, u16 len, const char *name, u16 procoff, u16 procseg,
     if (tmpl->menu[0] && !allow_menu) goto bad;
     if (tmpl->menu[0])
         wlog("w16: DialogBox: dialog menu %s ignored (dialog menus are not supported)\n", tmpl->menu);
-    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, owner, modeless
+    return run_dialog(tmpl, &stream, name[0] ? name : "#", procoff, procseg, hinst, 0, 0, owner, modeless, init_param, param_modal
 #if PRIVATE_MODELESS_CLASS
         , cls
 #endif
@@ -3711,13 +3726,14 @@ bad:
     return 0xffff;
 }
 /* DialogBox(hInstance, lpTemplateName, hWndParent, lpDialogFunc): modal dialog from a DIALOG resource */
-static u16 resource_dialog(u16 ss, u16 ap, int modeless)
+static u16 resource_dialog(u16 ss, u16 ap, int modeless,u32 init_param,int param_modal)
 {
     u16 procoff = AW(0), procseg = AW(2), noff = AW(6), nseg = AW(8), hinst = AW(10);
     char name[34];
     u16 id, len;
     u8 *res;
 
+    if(param_modal && AW(4) && !win_get(AW(4)))return 0xffff;
     res_name(noff, nseg, name, &id);
     res = res_load_module(hinst ? task_instance_module(hinst) : w16_mod,
                           RT_DIALOG, name, id, &len);
@@ -3725,7 +3741,7 @@ static u16 resource_dialog(u16 ss, u16 ap, int modeless)
         wlog("w16: DialogBox: dialog resource %s%s not found\n", name[0] ? name : "#", name[0] ? "" : "(ordinal)");
         return 0xFFFF;
     }
-    return dialog_bytes(res, len, name, procoff, procseg, hinst, AW(4), modeless, 1);
+    return dialog_bytes(res, len, name, procoff, procseg, hinst, AW(4), modeless, 1, init_param, param_modal);
 }
 
 /* Windows 3.0 modal indirect takes a global handle, not LPSTR.
@@ -3746,19 +3762,26 @@ u32 u_DialogBoxIndirect(u16 ss, u16 ap)
     }
     fcopy_in(res, (u16)(ptr >> 16), (u16)ptr, (u16)n);
     global_unlock(h);
-    return dialog_bytes(res, (u16)n, "memory", AW(0), AW(2), AW(8), 0, 0, 0);
+    return dialog_bytes(res, (u16)n, "memory", AW(0), AW(2), AW(8), 0, 0, 0, 0, 0);
 }
 
 u32 u_DialogBox(u16 ss, u16 ap)
 {
-    return ap > 0xfff4u ? 0xffffu : resource_dialog(ss, ap, 0);
+    return ap > 0xfff4u ? 0xffffu : resource_dialog(ss, ap, 0, 0, 0);
+}
+
+/* The extra DWORD is the exact WM_INITDIALOG lParam, before the older
+ * four Pascal arguments on the guest stack. */
+u32 u_DialogBoxParam(u16 ss,u16 ap)
+{
+    return ap > 0xfff0u ? 0xffffu : resource_dialog(ss, (u16)(ap+4), 0, AL(0), 1);
 }
 
 u32 u_CreateDialog(u16 ss, u16 ap)
 {
     u16 h;
     if (ap > 0xfff4u || (AW(4) && !win_get(AW(4)))) return 0;
-    h = resource_dialog(ss, ap, 1);
+    h = resource_dialog(ss, ap, 1, 0, 0);
     return h == 0xffffu ? 0 : h;
 }
 
@@ -3825,7 +3848,7 @@ u16 message_box(const char *text, const char *caption, u16 type)
         it->id = 0xFFF0 + icon;
         vlog("w16: MessageBox icon %u\n", icon);
     }
-    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd, 0
+    r = run_dialog(tmpl, 0, "MessageBox", 0, 0, w16_mod->dgroup, 1, text, focus_hwnd, 0, 0, 0
 #if PRIVATE_MODELESS_CLASS
         , -1
 #endif
@@ -4013,19 +4036,19 @@ static void modal_edit_handoff(struct wnd *d,u16 old,u32 old_order,u16 target)
 /* Consume the template. Return a modeless HWND immediately, or run the
  * modal loop and return EndDialog's result. For a message box text0 replaces
  * the first control's text. */
-static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless
+static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const char *name, u16 procoff, u16 procseg, u16 hinst, int pixels, const char *text0, u16 owner, int modeless, u32 init_param, int param_modal
 #if PRIVATE_MODELESS_CLASS
     , int cls
 #endif
     )
 {
-    u16 hfocus = 0, htab = 0, k, prev_modal, prev_owner, hwnd, leaving=0;
+    u16 hfocus = 0, htab = 0, k, prev_modal=0, prev_owner=0, hwnd, leaving=0, own=0;
     GR_WINDOW_ID frame;
     struct wnd *d, *w, *parent = 0;
     struct dlg_item item;
     struct qmsg m;
     int b, cap, W, H, x, y;
-    u32 r, dialog_order, leaving_order=0;
+    u32 r, dialog_order, leaving_order=0, own_order=0;
 
     if(modeless && (tmpl->style&WS_CHILD)){
         parent=win_get(owner);
@@ -4138,8 +4161,24 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
        fallback when no eligible control exists and MessageBox's default. */
     if (!pixels && htab) hfocus = htab;
     hwnd = d->hwnd; frame = d->frame; dialog_order=d->order;
-    r = win_send(d, WM_INITDIALOG, hfocus, 0);
-    if (win_get(hwnd)!=d || d->frame!=frame || d->order!=dialog_order) return 0xffff;
+    /* DialogBoxParam has the documented synchronous modal-owner lifecycle:
+     * disabled before WM_INITDIALOG, re-enabled before WM_DESTROY. Keep the
+     * nested prior modal, and never use a handle after a reentrant callback
+     * destroyed or replaced its window. The older entrypoints retain their
+     * existing focus/message behavior. */
+    if(param_modal){
+        own=d->owner;
+        prev_owner=modal_owner;prev_modal=modal_hwnd;
+        modal_owner=own;modal_hwnd=hwnd;
+        w=win_get(own);
+        if(w){own_order=w->order;window_enable(w,0);}
+        if(win_get(hwnd)!=d||d->frame!=frame||d->order!=dialog_order){r=0xffff;goto end_param_missing;}
+    }
+    r = win_send(d, WM_INITDIALOG, hfocus, init_param);
+    if (win_get(hwnd)!=d || d->frame!=frame || d->order!=dialog_order) {
+        if(param_modal){r=0xffff;goto end_param_missing;}
+        return 0xffff;
+    }
     if (modeless) {
         if (!d->visible && (d->style & WS_VISIBLE)) {
             GrMapWindow(d->client);
@@ -4163,15 +4202,18 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         }
         return hwnd;
     }
+    if(param_modal&&d->ended)goto end_modal;
     w=win_get(focus_hwnd);
     if(!pixels&&r&&hfocus&&w&&w->visible&&w->multiedit&&window_child_of(w,owner)&&
        w->ctl==CTL_EDIT&&!w->procseg&&!w->procoff){
         leaving=w->hwnd;leaving_order=w->order;
     }
     if((pixels || r) && hfocus) focus_hwnd=hfocus;
-    prev_owner = modal_owner; modal_owner = owner;
-    prev_modal = modal_hwnd;
-    modal_hwnd = d->hwnd;
+    if(!param_modal){
+        prev_owner = modal_owner; modal_owner = owner;
+        prev_modal = modal_hwnd;
+        modal_hwnd = d->hwnd;
+    }
     GrMapWindow(d->client);
     GrMapWindow(d->frame);
     w=win_get(focus_hwnd);
@@ -4200,9 +4242,16 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
         } else
             dispatch(m.hwnd, m.msg, m.wp, m.lp);    /* other windows of the program keep running */
     }
+end_modal:
     modal_hwnd = prev_modal; modal_owner = prev_owner;
-    if(win_get(hwnd)!=d||d->order!=dialog_order){r=0xffff;goto restore_focus;}
-    r = d->result;
+    if(win_get(hwnd)!=d||d->order!=dialog_order){r=0xffff;goto end_param_owner;}
+    r=d->result;
+end_param_owner:
+    if(param_modal){
+        w=win_get(own);
+        if(w&&w->order==own_order)window_enable(w,1);
+    }
+    if(win_get(hwnd)!=d||d->order!=dialog_order)goto restore_focus;
     vlog("w16: dialog ended with result %u\n", (u16)r);
     win_send(d, WM_DESTROY, 0, 0);
     if(win_get(hwnd)!=d||d->order!=dialog_order)goto restore_focus;
@@ -4212,16 +4261,25 @@ static u16 run_dialog(struct dlg_tmpl *tmpl, struct dlg_stream *stream, const ch
     purge(d->hwnd);
     free_controls(d->hwnd);
     d->used = 0;
+    goto restore_focus;
+end_param_missing:
+    modal_hwnd=prev_modal;modal_owner=prev_owner;
+    w=win_get(own);if(w&&w->order==own_order)window_enable(w,1);
 restore_focus:
     {                                   /* the keyboard goes back to the program's window */
         struct wnd *o = win_get(focus_hwnd);
-        if (!o || o->isdialog || o->ctl)
+        if(param_modal){
+            w=win_get(own);
+            if(w&&w->order==own_order&&w->visible&&!blocked(w))o=w;
+            else if((w=win_get(prev_modal))&&w->visible&&!blocked(w))o=w;
+        }
+        if (!o || (o->isdialog&&!param_modal) || o->ctl)
             for (k = 0, o = 0; k < MAXWIN; k++)
                 if (wins[k].used && !wins[k].ctl && !wins[k].isdialog && wins[k].visible) {
                     o = &wins[k];
                     break;
                 }
-        if (o)
+        if (o&&(!param_modal||(o->visible&&!blocked(o))))
             GrSetFocus(o->client);
     }
     ready_write();                      /* the dialog's buttons are gone; menus are clickable again */
@@ -4261,11 +4319,9 @@ u32 u_EndDialog(u16 ss, u16 ap)
     return 1;
 }
 
-/* EnableWindow(hWnd, enable) returns whether the window was disabled. */
-u32 u_EnableWindow(u16 ss, u16 ap)
+/* EnableWindow's existing behavior is shared by the real modal protocol. */
+static int window_enable(struct wnd *w,int enable)
 {
-    struct wnd *w = win_get(AW(2));
-    int enable = AW(0) != 0;
     int was_disabled;
     if (!w)
         return 0;
@@ -4288,6 +4344,11 @@ u32 u_EnableWindow(u16 ss, u16 ap)
         win_send(w, WM_ENABLE, enable, 0);
     }
     return was_disabled;
+}
+
+u32 u_EnableWindow(u16 ss,u16 ap)
+{
+    return window_enable(win_get(AW(2)), AW(0)!=0);
 }
 
 /* CheckDlgButton(hDlg, id, check) and IsDlgButtonChecked(hDlg, id). */
@@ -4664,16 +4725,36 @@ u32 u_SendDlgItemMessage(u16 ss,u16 ap)
 static int list_directory(struct wnd *w,char *spec,u16 flags,int change)
 {
     char dir[124],pattern[124],path[124];char *p,*last=0;
-    for(p=spec;*p;p++)if(*p=='/'||*p=='\\'||*p==':')last=p;
-    if(last){strcpy(pattern,last+1);p=last+1;*p=0;strcpy(dir,spec);}
-    else {strcpy(pattern,spec);dir[0]=0;}
-    if(!pattern[0])strcpy(pattern,"*.*");
-    if(files_directory(dir,path,change))return -1;
+    int wildcard=0,n;
+    for(p=spec;*p;p++){
+        if(*p=='/'||*p=='\\'||*p==':')last=p;
+        if(*p=='*'||*p=='?')wildcard=1;
+    }
+    if(change&&!wildcard){
+        /* DlgDirList, unlike LB_DIR, accepts a bare directory but not an
+         * ordinary filename. Resolve first, leaving the caller's path and
+         * old list untouched on failure. Win3 rewrites directory-only paths
+         * to *.*; a nonroot trailing separator leaves an empty file mask. */
+        if(!*spec||files_directory(spec,path,1))return -1;
+        p=spec;
+        if(p[0]&&p[1]==':')p+=2;
+        if(last&&last>p&&!last[1]&&(*last=='/'||*last=='\\'))pattern[0]=0;
+        else strcpy(pattern,"*.*");
+    }else{
+        if(last){strcpy(pattern,last+1);n=last+1-spec;memcpy(dir,spec,n);dir[n]=0;}
+        else {strcpy(pattern,spec);dir[0]=0;}
+        if(!pattern[0])strcpy(pattern,"*.*");
+        if(files_directory(dir,path,change))return -1;
+    }
     strcpy(spec,pattern);
     if(!w)return 0; /* DlgDirList: zero list ID changes path only. */
+    if(change)filelist_clear(w->list);
     if((flags&0x10)&&strcmp(path,".")&&filelist_add(w->list,"[..]",1)<0)return -2;
     if((flags&0x4000)&&filelist_add(w->list,"[-c-]",1)<0)return -2;
-    return filelist_scan(w->list,path,pattern,flags);
+    /* An empty mask after a directory separator lists no regular files;
+       explicitly requested directory/drive entries still participate. */
+    n=filelist_scan(w->list,path,pattern,flags);
+    return change&&n<0?-2:n;
 }
 static u32 list_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
 {
@@ -4721,9 +4802,9 @@ u32 u_DlgDirList(u16 ss,u16 ap)
     struct wnd *w=id?find_ctl(dlg,id):0,*t=label?find_ctl(dlg,label):0;char spec[124],path[128];
     if((id?(!w||!w->list):!win_get(dlg))||!seg||(u32)off+sizeof(spec)>65536UL||((u32)seg<<4)+off+sizeof(spec)>0x100000UL)return 0;
     fstrncpy_in(spec,seg,off,sizeof(spec));
-    if(!id&&!spec[0])return 0;
-    if(w)filelist_clear(w->list);
-    if(list_directory(w,spec,flags,1)<0){if(w){filelist_clear(w->list);paint_control(w);}return 0;}
+    if(!spec[0])return 0;
+    {int result=list_directory(w,spec,flags,1);
+     if(result<0){if(w&&result==-2){filelist_clear(w->list);paint_control(w);}return 0;}}
     fcopy_out(seg,off,spec,strlen(spec)+1);if(w)paint_control(w);
     if(t){files_directory_label(path);strncpy(t->title,path,100-1);t->title[100-1]=0;paint_control(t);}
     return 1;

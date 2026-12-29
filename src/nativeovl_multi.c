@@ -233,8 +233,6 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
         entries=w16_native_group.entry;
     }else if(bank==1){
         if(id>=ASSET_COUNT)return fail;
-        /* Stock icons without backing images are refused by the real handler. */
-        if(id==ASSET_u_LoadIcon&&(ap>0xfffau||!rd16(ss,ap+4)))return 0;
         entries=w16_native_assets.entry;
     }
 #if W16_NATIVE_OVL == 4

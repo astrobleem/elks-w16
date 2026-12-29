@@ -51,6 +51,43 @@ code+=r'''int main(void){struct wnd*w=&wins[1];struct filelist l;char out[128];u
  wr16(0x1000,0,105);wr16(0x1000,2,256);wr16(0x1000,4,0x2000);wr16(0x1000,6,HWND_BASE);
  assert(!u_DlgDirSelect(0x1000,0));assert(!strcmp((char*)host_ptr(0x2000,256,10),"color.BMP"));
  wins[2].used=1;wins[2].ctl=CTL_STATIC;wins[2].parent=HWND_BASE;wins[2].id=602;
+ /* Genuine Win3 DlgDirList distinguishes a bare regular filename from a
+    directory/wildcard. Failed path queries preserve the previous list,
+    selection, label and caller buffer; a successful directory resets it. */
+ f=creat("Pictures/inner.BMP",0600);assert(f>=0);close(f);
+ wr16(0x1000,0,0);wr16(0x1000,2,602);wr16(0x1000,4,105);wr16(0x1000,6,0);wr16(0x1000,8,0x2000);wr16(0x1000,10,HWND_BASE);
+ strcpy((char*)host_ptr(0x2000,0,124),"C:\\*.BMP");
+ assert(u_DlgDirList(0x1000,0)==1&&l.count==1&&!strcmp(wins[2].title,"C:\\"));
+ assert(list_message(w,0x407,0,0)==0);
+ {const char *bad[]={"color.BMP","C:\\color.BMP","missing.BMP","C:\\Missing\\*.BMP",""};
+  for(i=0;i<sizeof(bad)/sizeof(bad[0]);i++){
+   strcpy((char*)host_ptr(0x2000,0,124),bad[i]);
+   assert(u_DlgDirList(0x1000,0)==0);
+   assert(!strcmp((char*)host_ptr(0x2000,0,124),bad[i])&&!strcmp(wins[2].title,"C:\\"));
+   assert(l.count==1&&l.selected==0&&!strcmp(l.text[0],"color.BMP"));
+  }}
+ strcpy((char*)host_ptr(0x2000,0,124),"Pictures");
+ assert(u_DlgDirList(0x1000,0)==1&&!strcmp((char*)host_ptr(0x2000,0,124),"*.*")&&!strcmp(wins[2].title,"C:\\Pictures"));
+ assert(l.count==1&&!strcmp(l.text[0],"inner.BMP")&&l.selected==-1);
+ strcpy((char*)host_ptr(0x2000,0,124),"C:");
+ assert(u_DlgDirList(0x1000,0)==1&&!strcmp((char*)host_ptr(0x2000,0,124),"*.*")&&l.count==1&&!strcmp(wins[2].title,"C:\\Pictures"));
+ strcpy((char*)host_ptr(0x2000,0,124),"C:\\Pictures\\");
+ assert(u_DlgDirList(0x1000,0)==1&&!*(char*)host_ptr(0x2000,0,124)&&l.count==0&&!strcmp(wins[2].title,"C:\\Pictures"));
+ wr16(0x1000,0,0xc010);
+ strcpy((char*)host_ptr(0x2000,0,124),"C:\\Pictures\\");
+ assert(u_DlgDirList(0x1000,0)==1&&!*(char*)host_ptr(0x2000,0,124));
+ assert(l.count==2&&!strcmp(l.text[0],"[-c-]")&&!strcmp(l.text[1],"[..]"));
+ wr16(0x1000,0,0);
+ strcpy((char*)host_ptr(0x2000,0,124),"C:\\*.BMP");
+ assert(u_DlgDirList(0x1000,0)==1&&l.count==1&&!strcmp(l.text[0],"color.BMP"));
+ wr16(0x1000,4,0);
+ strcpy((char*)host_ptr(0x2000,0,124),"Pictures");
+ assert(u_DlgDirList(0x1000,0)==1&&!strcmp((char*)host_ptr(0x2000,0,124),"*.*")&&!strcmp(wins[2].title,"C:\\Pictures"));
+ assert(l.count==1&&!strcmp(l.text[0],"color.BMP"));
+ strcpy((char*)host_ptr(0x2000,0,124),"C:\\");
+ assert(u_DlgDirList(0x1000,0)==1&&!strcmp((char*)host_ptr(0x2000,0,124),"*.*")&&!strcmp(wins[2].title,"C:\\"));
+ assert(l.count==1&&!strcmp(l.text[0],"color.BMP"));
+
  wr16(0x1000,0,0);wr16(0x1000,2,602);wr16(0x1000,4,0);wr16(0x1000,6,0);wr16(0x1000,8,0x2000);wr16(0x1000,10,HWND_BASE);
  strcpy((char*)host_ptr(0x2000,0,124),"Pictures\\*.ico");
  assert(u_DlgDirList(0x1000,0)==1);

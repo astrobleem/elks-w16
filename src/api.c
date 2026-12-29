@@ -30,7 +30,7 @@ u32 u_AnsiLower(u16,u16),u_AnsiUpper(u16,u16),u_AnsiUpperBuff(u16,u16),u_AnsiLow
 u32 u_lstrcmpi(u16,u16),u_lstrcmp(u16,u16),u_AnsiNext(u16,u16),u_AnsiPrev(u16,u16);
 u32 u_InvertRect(u16,u16), u_DrawFocusRect(u16,u16);
 u32 u_AppendMenu(u16,u16),u_GetSystemMenu(u16,u16),u_ChangeMenu(u16,u16);
-u32 u_InsertMenu(u16,u16),u_DeleteMenu(u16,u16);
+u32 u_InsertMenu(u16,u16),u_DeleteMenu(u16,u16),u_RemoveMenu(u16,u16);
 u32 u_HiliteMenuItem(u16,u16),u_EnumWindows(u16,u16),u_EnumChildWindows(u16,u16),u_EnumTaskWindows(u16,u16);
 u32 u_GetMenuString(u16,u16),u_ModifyMenu(u16,u16),u_GetMenuState(u16,u16);
 u32 u_GetMenuItemCount(u16,u16);
@@ -89,7 +89,7 @@ u32 g_CreateBrushIndirect(u16,u16);
 u32 g_CreateSolidBrush(u16, u16), g_DeleteObject(u16, u16), g_GetStockObject(u16, u16);
 u32 k_GetWinFlags(u16, u16), k_LockSegment(u16, u16), k_UnlockSegment(u16, u16), k_MakeProcInstance(u16, u16);
 u32 k_FreeProcInstance(u16, u16), u_DialogBox(u16, u16), u_EndDialog(u16, u16), u_SetDlgItemText(u16, u16);
-u32 u_DialogBoxIndirect(u16, u16);
+u32 u_DialogBoxIndirect(u16, u16),u_DialogBoxParam(u16,u16);
 u32 u_CreateDialog(u16,u16), u_IsDialogMessage(u16,u16);
 u32 u_MapDialogRect(u16,u16), u_GetDialogBaseUnits(u16,u16);
 u32 u_GetClassName(u16,u16);
@@ -347,6 +347,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U,  81, W16_RO_STRING("FillRect"),          8, 0, H(u_FillRect) },
     { U,  87, W16_RO_STRING("DialogBox"),        12, 0, H(u_DialogBox) },
     { U, 218, W16_RO_STRING("DialogBoxIndirect"),10, 0, H(u_DialogBoxIndirect) },
+    { U, 239, W16_RO_STRING("DialogBoxParam"),16, 0, H(u_DialogBoxParam) },
     { U,  88, W16_RO_STRING("EndDialog"),         4, 0, H(u_EndDialog) },
     { U, 101, W16_RO_STRING("SendDlgItemMessage"), 12, 0, H(u_SendDlgItemMessage) },
     { U, 102, W16_RO_STRING("AdjustWindowRect"), 10, 0, H(u_AdjustWindowRect) },
@@ -568,6 +569,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 402, W16_RO_STRING("GETPRIORITYCLIPBOARDFORMAT"), 6, 0, H(u_GetPriorityClipboardFormat) },
     { U, 410, W16_RO_STRING("InsertMenu"), 12, 0, H(u_InsertMenu) },
     { U, 413, W16_RO_STRING("DeleteMenu"), 6, 0, H(u_DeleteMenu) },
+    { U, 412, W16_RO_STRING("RemoveMenu"), 6, 0, H(u_RemoveMenu) },
     { U, 153, W16_RO_STRING("ChangeMenu"), 12, 0, H(u_ChangeMenu) },
     { U, 411, W16_RO_STRING("AppendMenu"), 10, 0, H(u_AppendMenu) },
     { U, 414, W16_RO_STRING("ModifyMenu"), 12, 0, H(u_ModifyMenu) },

@@ -13,9 +13,8 @@ import sys
 from nativeovl_profile import read_entries
 
 WHOLE={'metafile','linedda','shell','enumfont','enumobj'}
-HELPERS={'mapping':('set_pair','points'),
+HELPERS={'mapping':('points',),
          'menu':('insert_menu','append_menu','modify_menu','delete_menu','close_menu_edit'),
-         'clipboard':('clip_name_fold','clip_name_eq'),
          'dlgtmpl':('dlg_alloc','dlg_header','dlg_next'),
          'user':('message_box','run_dialog','dialog_message','dialog_slots_available',
                  'ctl_create','wep_dialog_frame','resource_dialog','dialog_bytes','private_dialog_class')}
@@ -24,10 +23,9 @@ ASSET_HELPERS={
  'bitmap':('read_bitmap','put_rle4_pixel','bitmap_bits','bitmap_flood','flood_bit',
            'flood_row_data','flood_read_row','stretch_color_row',
            'stretch_mono_colors','stretch_color_pair','stretch_pair_bitmap',
-           'memory_stretch_identity','dib_span','dib_long','dib_wlong',
-           'bitmap_dib_transfer','bitmap_dib','dib_dimensions','dib_device_bitmap'),
+           'memory_stretch_identity','dib_wlong','dib_dimensions','dib_device_bitmap'),
  'dib':('dib_open',),
- 'icon':('image_from_dib','image_copy'),
+ 'icon':('image_copy',),
 }
 
 def rename(path,mode=2,profile="full"):
@@ -69,8 +67,7 @@ def rename(path,mode=2,profile="full"):
     asset_helpers=ASSET_HELPERS.get(path.stem,())
     if profile=="small" and path.stem=="bitmap":
         omitted=('bitmap_flood','flood_bit','flood_row_data','flood_read_row',
-                 'dib_span','dib_long','dib_wlong','bitmap_dib_transfer','bitmap_dib',
-                 'dib_dimensions','dib_device_bitmap')
+                 'dib_wlong','dib_dimensions','dib_device_bitmap')
         asset_helpers=tuple(fn for fn in asset_helpers if fn not in omitted)
     whole=WHOLE | ({'metacore','metaenum'} if profile=='lean' else set())
     selected=[];piece={}

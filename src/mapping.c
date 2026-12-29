@@ -4,7 +4,6 @@
 #if W16_NATIVE_OVL >= 2 && !defined(W16_HOST)
 #define g_GetMapMode w16_overlay_g_GetMapMode
 #define g_SetMapMode w16_overlay_g_SetMapMode
-#define g_SetWindowOrg w16_overlay_g_SetWindowOrg
 #define g_SetViewportOrg w16_overlay_g_SetViewportOrg
 #define g_SetWindowExt w16_overlay_g_SetWindowExt
 #define g_SetViewportExt w16_overlay_g_SetViewportExt

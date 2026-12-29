@@ -16,9 +16,7 @@
 #define u_GetClipboardData w16_overlay_u_GetClipboardData
 #define u_CountClipboardFormats w16_overlay_u_CountClipboardFormats
 #define u_EnumClipboardFormats w16_overlay_u_EnumClipboardFormats
-#define u_IsClipboardFormatAvailable w16_overlay_u_IsClipboardFormatAvailable
 #define u_GetPriorityClipboardFormat w16_overlay_u_GetPriorityClipboardFormat
-#define u_RegisterClipboardFormat w16_overlay_u_RegisterClipboardFormat
 #define u_GetClipboardFormatName w16_overlay_u_GetClipboardFormatName
 #endif
 #include <stdlib.h>
