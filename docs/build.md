@@ -595,6 +595,48 @@ VGA server and launcher, validates all five native cold banks for the
 selected profile, and stages the same filenames for each profile. Alternative
 packages replace one another rather than installing three runtimes in parallel.
 
+### Memory metafile support
+
+Full and Lean implement the same eight ordinary Win16 memory-metafile
+entrypoints: `CreateMetaFile`, `CloseMetaFile`, `PlayMetaFile`,
+`EnumMetaFile`, `PlayMetaFileRecord`, `GetMetaFileBits`, `SetMetaFileBits`
+and `DeleteMetaFile`. Use a NULL filename for recording. The supported
+in-memory stream is a validated standard WMF (header type 1, versions
+0x0100 and 0x0300), not an image conversion or a compressed data format.
+Supported records are lines, rectangles, ellipses, stock or basic
+pen/brush creation and selection/deletion, foreground/background color,
+background mode and ROP2. Enumeration callbacks can inspect, skip, stop
+and play the unmodified current record.
+
+Build with the default `W16_PROFILE=full W16_NATIVE_OVL=0` for the
+ordinary resident runtime, or `W16_PROFILE=full W16_NATIVE_OVL=4` for the
+compact Full runtime. `W16_PROFILE=lean W16_NATIVE_OVL=4` retains the same
+metafile API coverage and places the seven recording, enumeration and
+bits/lifecycle entrypoint handlers in the existing native cold bank 6
+along with playback. Ordinary application calls are unchanged. If that
+bank is not already loaded, the first call needing it loads its code
+from the W16 executable. Loaded banks stay resident until task exit; the
+metafile data is separate, ordinary conventional global memory.
+Historical Full-only overlay mode 1 moves playback into a single cold
+bank; it is not needed for metafile support. Small omits the entire
+family and rejects imports by either name or ordinal even with missing-
+import diagnostics enabled.
+
+Recording is limited to four concurrent metafile DCs and 4 KiB per
+recording. The bounded playback parser accepts up to 256 records and 12
+object creations within a valid memory handle (maximum 0xfff0 bytes).
+File/filename WMF operations, compressed backing, EMF and arbitrary
+unimplemented records are outside this subset. Moving native API code into
+a cold bank does not compress the recorded WMF bytes or use EMS/XMS.
+
+The [METATEST source example](../test/metarec/METATEST.C) exercises
+recording, callback enumeration, record playback and refusal/cleanup;
+[METABIT](../test/metabit/METABIT.C) checks the original and an independent
+copy of its raw memory WMF, handle identity and deletion. METABIT passed
+in native real-mode ELKS emulation on both Full and Lean, with both
+24x24 drawings matching every expected pixel and clean return to the
+shell. This does not establish arbitrary WMF file compatibility.
+
 ### Compact TetraVex build for constrained real-mode guests
 
 `tools/w16compact.py` keeps only the Win16 imports of the supplied

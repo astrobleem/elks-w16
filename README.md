@@ -4,7 +4,7 @@
 
 W16 is a native Win16 compatibility layer. It loads Windows NE executables, implements a growing subset of the Windows API, and uses Nano-X for graphics and input.
 
-[Install with EPT](#install) · [Screenshots](docs/gallery.md) · [Build from source](docs/build.md) · [Technical guide](docs/technical.md)
+[Install with EPT](#install) · [Windows metafiles](#windows-metafiles) · [Screenshots](docs/gallery.md) · [Build from source](docs/build.md) · [Technical guide](docs/technical.md)
 
 <a href="docs/screenshots/w16-pinball-vga.png"><img src="docs/screenshots/w16-pinball-vga.png" width="640" alt="Wonderland Royal Pinball running under W16 on ELKS in 640×480 VGA"></a>
 
@@ -28,9 +28,9 @@ The ordinary `w16` package is Full. W16 source also builds two fixed, lower-memo
 
 | Profile | API coverage | EPT package |
 | :--- | :--- | :--- |
-| Full (default) | All implemented Win16 APIs | `w16` |
-| Lean | Same API coverage as Full; less resident memory using native cold banks and lazy bitmap descriptors | `w16lean` |
-| Small | Everyday windows, dialog, text, file/memory and basic GDI APIs; some specialized APIs omitted | `w16small` |
+| Full (default) | All implemented Win16 APIs, including memory metafiles | `w16` |
+| Lean | Same API coverage as Full, including memory metafiles; less resident memory using native cold banks and lazy bitmap descriptors | `w16lean` |
+| Small | Everyday windows, dialog, text, file/memory and basic GDI APIs; metafiles and other specialized APIs omitted | `w16small` |
 
 The alternative EPT recipes are nightly-only until a release containing these profiles is tagged and the stable recipes are enabled. Once the package appears in `ept list -n`, install just one:
 
@@ -52,6 +52,20 @@ Type `w16` at the ELKS prompt to open the graphical program browser.
 - F2 shows mounted drives; Backspace goes up a folder; Tab edits the path; Esc cancels.
 - Run an EXE directly with `w16 /path/to/program.exe`.
 - Type `pinball` to launch the included game. Space starts/plunges, A/L operate the flippers, P pauses and Alt+F4 quits.
+
+## Windows metafiles
+
+**W16 supports an in-memory subset of the standard Windows Metafile (WMF) format.** A Win16 application can record a drawing once, retain its GDI commands and replay the drawing into a window or bitmap instead of storing a raster image. This is part of ordinary graphics compatibility for applications that compose and reuse vector drawings.
+
+- `CreateMetaFile(NULL)` and `CloseMetaFile` record an in-memory drawing.
+- `PlayMetaFile` replays supported records; `EnumMetaFile` and `PlayMetaFileRecord` let an application inspect, skip, stop or play the unmodified current record.
+- `GetMetaFileBits` and `SetMetaFileBits` expose or accept validated standard memory WMF bytes through the existing global-memory handle; `DeleteMetaFile` releases it.
+
+Supported records include straight lines, rectangles, ellipses, stock and basic pens/brushes, and drawing color and mode settings. The original [METABIT example](test/metabit/METABIT.C) was tested in real-mode ELKS emulation with Full and Lean: the original recording and a separately copied raw WMF both replayed with exact expected pixels, and both handles were released cleanly.
+
+Use **Full** (default, `W16_PROFILE=full W16_NATIVE_OVL=0`) or **Lean** (`W16_PROFILE=lean W16_NATIVE_OVL=4`) for applications that import metafile APIs. In Lean, applications make the same calls. Playback and the seven additional metafile entrypoint handlers are in native cold bank 6; W16 loads that code from its own executable on first use of the bank and retains it until the task exits. The WMF data itself remains ordinary owned memory, not EMS/XMS storage or compressed data. Small deliberately omits all eight metafile entrypoints, so an application importing them fails the strict import check. See [build flags and limits](docs/build.md#memory-metafile-support).
+
+This is not a general WMF file viewer or converter: filename-backed creation, file-based `GetMetaFile` and `CopyMetaFile`, unsupported WMF records, compressed metafile backing and Enhanced Metafiles (EMF) are not implemented.
 
 ## Display and memory
 

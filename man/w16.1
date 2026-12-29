@@ -42,6 +42,21 @@ as an alternative to Full. Both use real-mode native overlays and
 do not require EMS. The packages replace each other and install the
 same w16 and pinball commands. Return to stable Full with
 .B ept install w16.
+.SH METAFILES
+Full and Lean support an in-memory subset of standard Windows Metafile
+(WMF) records: lines, rectangles, ellipses, basic pens/brushes and drawing
+color/mode settings. Applications can record with CreateMetaFile(NULL)
+and CloseMetaFile, replay with PlayMetaFile, enumerate or play the
+unmodified current record with EnumMetaFile and PlayMetaFileRecord,
+access validated raw bytes with GetMetaFileBits and SetMetaFileBits,
+and release the handle with DeleteMetaFile.
+.PP
+Use W16_PROFILE=full (default) or W16_PROFILE=lean with
+W16_NATIVE_OVL=4 at build time. Lean loads metafile handler code on
+demand and retains it until task exit; WMF data remains ordinary
+memory. Small omits all eight APIs.
+File-based WMF operations, arbitrary record types, compressed backing
+and Enhanced Metafiles (EMF) are not implemented.
 .SH DISPLAY
 W16 uses an existing Nano-X session if available. Otherwise it
 detects the display and starts a matching server.
