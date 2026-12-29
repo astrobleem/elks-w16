@@ -37,6 +37,7 @@ u32 u_GetMenuItemCount(u16,u16);
 u32 g_EnumFonts(u16,u16);
 u32 g_CreateIC(u16,u16),g_EnumObjects(u16,u16);
 u32 k_GlobalAlloc(u16,u16), k_GlobalFree(u16,u16), k_GlobalReAlloc(u16,u16), k_GlobalSize(u16,u16);
+u32 k_GlobalHandle(u16,u16);
 u32 k_GetTempDrive(u16,u16),k_GetTempFileName(u16,u16);
 u32 k_OpenFile(u16,u16),k_lclose(u16,u16),k_lread(u16,u16),k_lcreat(u16,u16),k_llseek(u16,u16),k_lopen(u16,u16),k_lwrite(u16,u16);
 u32 k_LocalInit(u16,u16),k_LocalReAlloc(u16,u16),k_LocalCompact(u16,u16);
@@ -131,7 +132,7 @@ u32 k_GetWindowsDirectory(u16,u16),u_ExitWindows(u16,u16),k_WinExec(u16,u16);
 u32 u_GlobalAddAtom(u16,u16),u_GlobalDeleteAtom(u16,u16),u_GlobalFindAtom(u16,u16),u_GlobalGetAtomName(u16,u16);
 u32 u_PeekMessage(u16, u16), u_PostMessage(u16, u16), u_SetCapture(u16, u16), u_ReleaseCapture(u16, u16);
 u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16), u_AdjustWindowRect(u16,u16);
-u32 u_SetClassWord(u16,u16);
+u32 u_SetClassWord(u16,u16),u_GetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
 u32 u_SetParent(u16,u16);
 u32 u_GetParent(u16,u16),u_GetWindow(u16,u16),u_SetActiveWindow(u16,u16);
@@ -665,6 +666,8 @@ const struct api W16_RO_FAR api_table[] = {
     { U,147,W16_RO_STRING("SetClipboardViewer"),2,0,H(u_SetClipboardViewer) },
     { U,148,W16_RO_STRING("GetClipboardViewer"),0,0,H(u_GetClipboardViewer) },
     { U,149,W16_RO_STRING("ChangeClipboardChain"),4,0,H(u_ChangeClipboardChain) },
+    { U,129,W16_RO_STRING("GetClassWord"),4,0,H(u_GetClassWord) },
+    { K,21,W16_RO_STRING("GlobalHandle"),2,0,H(k_GlobalHandle) },
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];

@@ -1538,7 +1538,7 @@ int main(int argc,char**argv){
  assert(foreground==77&&mode==3);assert(surface[4*100+12]==0xaaaaaaaa);
  assert(!blit(d,0,0,0,0,3,3,0));assert(!blit(d,0,0,0,0,0,3,0x00cc0020));
  assert(blit(d,150,0,0,0,3,3,0x00cc0020));
- args[9]=d;args[0]=0xc6;args[1]=0x88;assert(!g_BitBlt(0,0)); /* memory AND unsupported */
+ args[9]=d;args[0]=0xc6;args[1]=0x88;assert(g_BitBlt(0,0)); /* fully clipped memory AND is a no-op */
 
  /* Both source and destination clipping preserve translation for both formats. */
  for(k=1;k<=4;k+=3){
@@ -1706,6 +1706,7 @@ int main(int argc,char**argv){
    for(n=0;n<10000;n++)assert(surface[n]==(u32)(n%16));
    assert(mode==3&&foreground==77);
    capability=0x2000;assert(!blit(d,0,0,0,0,5,5,0x00660046));
+   assert(!blit(d,0,0,0,0,5,5,0x00ee0086));
    for(n=0;n<10000;n++)assert(surface[n]==(u32)(n%16));
    if(k==4){
     assert(blit(d,-3,98,1,14,10,5,0x008800c6));
@@ -1721,13 +1722,13 @@ int main(int argc,char**argv){
 
  /* Memory copies use a pre-copy oracle for every overlap direction. */
  for(k=1;k<=4;k+=3){
-  int dx,dy,sx,sy,op;u32 ops[]={0x00cc0020,0x00220326,0x00660046,0xe20746};u8 before[17*11],expected[17*11];
+  int dx,dy,sx,sy,op;u32 ops[]={0x00cc0020,0x00220326,0x00660046,0xe20746,0x008800c6,0x00ee0086};u8 before[17*11],expected[17*11];
   setup(17,11,k);b=load();d=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
   memory[di(d)].brush=1;testbrush.style=0;testbrush.color=bitmap_rgb(&BITMAP(bi(b)),1);
-  for(op=0;op<4;op++)for(dx=0;dx<5;dx++)for(dy=0;dy<5;dy++)for(sx=0;sx<5;sx++)for(sy=0;sy<5;sy++){
+  for(op=0;op<6;op++)for(dx=0;dx<5;dx++)for(dy=0;dy<5;dy++)for(sx=0;sx<5;sx++)for(sy=0;sy<5;sy++){
    for(y=0;y<11;y++)for(x=0;x<17;x++){u8 v=(x+3*y)&(k==1?1:15);bitmap_put(&BITMAP(bi(b)),x,y,v);before[y*17+x]=v;}
    memcpy(expected,before,sizeof before);
-   for(y=0;y<6;y++)for(x=0;x<12;x++){u8 sv=before[(sy+y)*17+sx+x],dv=before[(dy+y)*17+dx+x];expected[(dy+y)*17+dx+x]=op==0?sv:op==1?(dv&~sv):op==2?(sv^dv):((sv&1)|((~sv)&dv));}
+   for(y=0;y<6;y++)for(x=0;x<12;x++){u8 sv=before[(sy+y)*17+sx+x],dv=before[(dy+y)*17+dx+x];expected[(dy+y)*17+dx+x]=op==0?sv:op==1?(dv&~sv):op==2?(sv^dv):op==3?((sv&1)|((~sv)&dv)):op==4?(sv&dv):(sv|dv);}
    assert(memblit(d,d,dx,dy,sx,sy,12,6,ops[op]));
    for(y=0;y<11;y++)for(x=0;x<17;x++)assert(bitmap_index(&BITMAP(bi(b)),x,y)==expected[y*17+x]);
   }
@@ -1789,14 +1790,20 @@ int main(int argc,char**argv){
  }
 
  {u8 saved[32];memcpy(saved,rams[BITMAP(bi(target)).bank[0]-1],32);
- assert(!memblit(e,d,0,0,0,0,16,4,0x008800c6));assert(!memblit(e,d,0,0,0,0,16,4,0x001100a6));
+ /* A fully clipped request is a successful no-op; unsupported ROP and
+  * invalid source/destination handles fail without touching storage. */
+ assert(memblit(e,d,16,4,0,0,16,4,0x008800c6));
+ assert(memblit(e,d,16,4,0,0,16,4,0x00ee0086));
+ assert(!memblit(e,d,0,0,0,0,16,4,0x001100a6));
+ assert(!memblit(e,0,0,0,0,0,16,4,0x008800c6));
+ assert(!memblit(0,d,0,0,0,0,16,4,0x00ee0086));
  assert(!memcmp(saved,rams[BITMAP(bi(target)).bank[0]-1],32));}
  }
  /* Selection ROPs convert source pixels before operating on destination
   * bits. Exercise mono expansion, reverse background matching, and clipping. */
  for(k=0;k<2;k++){
-  int op;u32 ops[]={0x00220326,0x00660046};
-  for(op=0;op<2;op++){
+  int op;u32 ops[]={0x00220326,0x00660046,0x008800c6,0x00ee0086};
+  for(op=0;op<4;op++){
    u16 target;struct bitmap *sb,*tb;
    setup(16,4,k?4:1);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b));
    target=bitmap_create(16,4,1,k?1:4,0,0);assert(target&&bitmap_select(e,target));
@@ -1809,12 +1816,12 @@ int main(int argc,char**argv){
    assert(memblit(e,d,-2,-1,0,0,16,4,ops[op]));
    for(y=0;y<4;y++)for(x=0;x<16;x++){
     int dv=(x+y)&(k?1:15),sv=k?((x+2)==3):((x&1)?3:1);
-    int expected=x<14&&y<3?(op?(sv^dv):(dv&~sv)):dv;
+    int expected=x<14&&y<3?(op==0?(dv&~sv):op==1?(sv^dv):op==2?(sv&dv):(sv|dv)):dv;
     assert(bitmap_index(tb,x,y)==expected);
    }
   }
  }
- puts("Selection DSna/SRCINVERT overlap, mono conversion and clipped phase passed");
+ puts("Selection DSna/SRCINVERT/SRCAND/SRCPAINT overlap, mono conversion and clipped phase passed");
  /* Color->color remaps through owned RGB palettes, nearest tie is first. */
  setup(16,1,4);b=load();d=dcnew();e=dcnew();assert(bitmap_select(d,b)==DEFAULT_BITMAP);
  {u16 target=compatible(9,16,1);struct bitmap*s=&BITMAP(bi(b)),*t=&BITMAP(bi(target));
@@ -1823,6 +1830,14 @@ int main(int argc,char**argv){
  t->palette[k].r=(15-k)*10;t->palette[k].g=t->palette[k].b=0;bitmap_put(s,k,0,k);}
  assert(memblit(e,d,0,0,0,0,16,1,0x00cc0020));
  for(k=0;k<16;k++)assert(bitmap_index(t,k,0)==15-k);
+ {int src,dst,op;u32 ops[]={0x008800c6UL,0x00ee0086UL};
+  for(op=0;op<2;op++)for(src=0;src<16;src++)for(dst=0;dst<16;dst++){
+   bitmap_put(t,0,0,dst);
+   assert(memblit(e,d,0,0,src,0,1,1,ops[op]));
+   assert(bitmap_index(t,0,0)==(op?((15-src)|dst):((15-src)&dst)));
+  }
+  puts("Memory SRCAND/SRCPAINT: all 512 remapped source/destination index pairs passed");
+ }
  assert(bitmap_setpixel(e,0,0,145)==150&&bitmap_index(t,0,0)==0);
  }
  bitmap_shutdown();clean();d=dcnew();
@@ -1875,6 +1890,7 @@ int main(int argc,char**argv){
   for(y=0;y<11;y++)for(x=0;x<19;x++)assert(bitmap_index(target,x+2,y+3)==15-((5+x+3*(7+y))&15));
   assert(seglive==1);segfail=0;
   capture_calls=0;assert(!memblit(d,9,0,0,0,0,3,3,0x008800c6)&&!capture_calls);
+ assert(!memblit(d,9,0,0,0,0,3,3,0x00ee0086)&&!capture_calls);
  }
  bitmap_shutdown();clean();win.cw=win.ch=100;
 

@@ -118,6 +118,8 @@ struct wclass {
     u8   used;
     char name[24];
     u16  style, procoff, procseg, hinst, hbrush, hcursor, hicon, cbwndextra;
+    u16  cbclsextra;
+    u8   *extra;                 /* class-owned bytes, shared by its windows */
     char menu[16];              /* lpszMenuName: a name, "#n", or empty */
 };
 

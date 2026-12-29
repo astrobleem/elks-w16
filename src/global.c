@@ -30,6 +30,17 @@ static int lookup(u16 h)
 }
 static u16 handle(int i)
 { return blocks[i].flags&GM_MOVEABLE?GLOBAL_BASE+2*i:blocks[i].seg; }
+/* Win16 GlobalHandle converts an exact live caller-owned segment back to
+ * its existing handle. No selector dereference or lock side effect. */
+u32 k_GlobalHandle(u16 ss,u16 ap)
+{
+    u16 seg;int i;
+    if(ap>0xfffeu||!(seg=AW(0)))return 0;
+    for(i=0;i<GLOBAL_MAX;i++)
+        if(blocks[i].used&&!blocks[i].owner&&blocks[i].seg==seg)
+            return ((u32)seg<<16)|handle(i);
+    return 0;
+}
 int global_pointer(u16 h,u32 *ptr)
 {
     int i=lookup(h);

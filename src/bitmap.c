@@ -677,10 +677,8 @@ static int memory_copy(struct bitmap*d,int dm,int dx,int dy,struct bitmap*s,int 
    index=map[bitmap_index(s,sx+xx,sy+yy)];
    if(rop==0x22)index=(~index)&bitmap_index(d,dx+xx,dy+yy);
    else if(rop==0x66)index^=bitmap_index(d,dx+xx,dy+yy);
-#if W16_RM_RESOURCE_BITMAPS
    else if(rop==0x88)index&=bitmap_index(d,dx+xx,dy+yy);
    else if(rop==0xee)index|=bitmap_index(d,dx+xx,dy+yy);
-#endif
    else if(rop==0xe2){
     u8 dest=bitmap_index(d,dx+xx,dy+yy);
     gdi_pattern_color(&pattern,dx+xx,dy+yy,&rgb);
@@ -1002,8 +1000,8 @@ u32 g_BitBlt(u16 ss,u16 ap)
 {
  struct dc*d=dc_get(AW(18));int m=di(AW(8)),dm=di(AW(18)),db=-1,b,row,col,end,bit;struct bitmap*s;long dx=(i16)AW(16),dy=(i16)AW(14),w=(i16)AW(12),h=(i16)AW(10),sx=(i16)AW(6),sy=(i16)AW(4);int dw,dh;GR_SCREEN_INFO screen;GR_GC_INFO old;u32 rop=AL(0);
  if((!d&&dm<0)||(rop!=0x00cc0020UL&&rop!=0x008800c6UL&&rop!=0x00e20746UL&&rop!=0x00220326UL&&rop!=0x00660046UL
-#if W16_RM_RESOURCE_BITMAPS
     &&(rop!=0x00ee0086UL||dm<0)
+#if W16_RM_RESOURCE_BITMAPS
     &&(rop!=0x00330008UL||dm>=0||m<0)
 #endif
     )||w<=0||h<=0)return 0;
@@ -1027,11 +1025,9 @@ u32 g_BitBlt(u16 ss,u16 ap)
   if(m<0)return dm>=0&&rop==0x00cc0020UL?capture_copy(src,dm,dx,dy,sx,sy,w,h):0;
  }
  b=bi(memory[m].bitmap);if(b<0)return 0;s=&BITMAP(b);
- if(dm>=0){db=bi(memory[dm].bitmap);if(db<0
-#if !W16_RM_RESOURCE_BITMAPS
-  ||(rop!=0x00cc0020UL&&rop!=0x00220326UL&&rop!=0x00660046UL&&rop!=0x00e20746UL)
-#endif
- )return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
+ /* All admitted memory-destination ROPs use the checked owned-bitmap
+  * copy path. AND/OR combine remapped destination palette indices. */
+ if(dm>=0){db=bi(memory[dm].bitmap);if(db<0)return 0;dw=BITMAP(db).w;dh=BITMAP(db).h;}
  else if(d->w){dw=d->w->cw;dh=d->w->ch;}else{GrGetScreenInfo(&screen);dw=screen.cols;dh=screen.rows;}
  if(!clip_axis(&dx,&sx,&w,dw,s->w)||!clip_axis(&dy,&sy,&h,dh,s->h))return 1;
  if(dm>=0)return memory_copy(&BITMAP(db),dm,dx,dy,s,m,sx,sy,w,h,(u16)(rop>>16));

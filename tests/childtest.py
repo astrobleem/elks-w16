@@ -68,6 +68,7 @@ u8 host_mem[0x110000]; u16 w16_app_sp=200,w16_app_ss=0x1000;
 u8 *host_ptr(u16 s,u16 o,u16 n) { assert((u32)o+n<=65536);return host_mem+LIN(s,o); }
 void fzero(u16 s,u16 o,u16 n){memset(host_ptr(s,o,n),0,n);}
 u16 fstrncpy_in(char*d,u16 s,u16 o,u16 n){strncpy(d,(char*)host_ptr(s,o,1),n);d[n-1]=0;return strlen(d);}
+void res_name(u16 off,u16 seg,char *name,u16 *id){assert(!off&&!seg);name[0]=0;*id=0;}
 ''' + func('find_class').replace('    if (!seg) {','    if (!seg && !off)return 0;\n    if (!seg) {',1) + '''
 static int menu_key(struct wnd*w,unsigned key,u32 mods){(void)w;(void)key;(void)mods;abort();}
 static int menu_sys_allows_close(struct wnd *w){(void)w;return 1;}
@@ -200,7 +201,7 @@ const char *prof_path(void){return "win.ini";}
 int prof_get(const char*path,const char*app,const char*key,char*out,int n){assert(!strcmp(path,"win.ini")&&!strcmp(app,"windows")&&!strcmp(key,"Beep"));if(!beep_setting)return -1;snprintf(out,n,"%s",beep_setting);return strlen(out);}
 void GrBell(void){bells++;}
 '''
-code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','win_free_slot','win_init_slot','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_extra_span','window_extra_long','window_word','u_GetWindowWord','u_SetWindowWord','window_proc_value','u_GetWindowLong','u_SetWindowLong','u_SetClassWord','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','scroll_window','u_SetScrollRange','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','focus_notice','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
+code=pre+''.join(func(n) for n in ('dialog_slots_available','win_get','win_free_slot','win_init_slot','u_IsWindow','u_IsWindowVisible','u_GetParent','window_relative','u_GetWindow','window_extra_span','window_extra_long','window_word','u_GetWindowWord','u_SetWindowWord','window_proc_value','u_GetWindowLong','u_SetWindowLong','owned_class','class_extra_word','u_GetClassWord','u_SetClassWord','u_RegisterClass','class_words_free','client_origin','win_client_origin','top_window','win_by_nx','user_input_blocked','user_window_relative','u_SetSysModalWindow','u_GetSysModalWindow','user_drag_capture','user_drag_alive','user_drag_release','user_drag_next','window_message','u_SendMessage','u_GetActiveWindow','valid_coords','convert_point','u_ClientToScreen','u_ScreenToClient','u_GetWindowRect','border_of','win_invalidate_all','move_children','scroll_redraw','u_CreateWindow','move_window','show_bars','scroll_window','u_SetScrollRange','u_ShowScrollBar','calc_child_scroll','u_CalcChildScroll','scroll_children','u_ScrollChildren','u_MoveWindow','u_SetWindowPos','focus_notice','set_focus','mdi_child','mdi_eligible','mdi_successor','mdi_activate','mdi_release','u_SetFocus','u_SetActiveWindow','placement_get','placement_moved','placement_forget','icon_position','show_window','u_ShowWindow','u_IsIconic','u_GetInternalWindowPos','u_SetInternalWindowPos','u_ArrangeIconicWindows','free_controls','destroy_window','u_ExitWindows','mdi_message','default_system_key','u_DefWindowProc','u_DefFrameProc','u_DefMDIChildProc','u_TranslateMDISysAccel'))
 code+=func('win_alloc')+func('user_control_default')
 code+=(root/'src/winproc.c').read_text().replace('#include "wapi.h"','')
 code+=(root/'src/ownerbutton.c').read_text().replace('#include "wapi.h"','')
@@ -276,6 +277,51 @@ static void drag_protocol(void)
 }
 
 int main(void){u16 id;int x,y;unsigned frame;
+ /* Original registered-class WORD storage is allocated exactly once, shared
+  * by sibling windows, isolated between classes, and erased at teardown. */
+ {u16 seg=0x1000,o=400,w=HWND_BASE,j;u8 *data;
+  fzero(seg,o,26);wr16(seg,o,0x000a);wr16(seg,o+2,0x1234);wr16(seg,o+4,0x2345);
+  wr16(seg,o+6,4);wr16(seg,o+8,8);wr16(seg,o+10,0x2200);wr16(seg,o+12,0x1111);
+  wr16(seg,o+14,0x2222);wr16(seg,o+16,0x3333);wr16(seg,o+22,500);wr16(seg,o+24,seg);
+  strcpy((char*)host_ptr(seg,500,12),"FirstClass");
+  wr16(seg,0,o);wr16(seg,2,seg);
+  fail_extra=1;assert(!u_RegisterClass(seg,0)&&!classes[0].used&&!classes[0].extra);fail_extra=0;
+  wr16(seg,o+6,0xffff);assert(!u_RegisterClass(seg,0)&&!classes[0].used);
+  wr16(seg,o+6,4);wr16(seg,o+8,0xffff);assert(!u_RegisterClass(seg,0)&&!classes[0].used);
+  wr16(seg,o+8,8);assert(!u_RegisterClass(seg,0xffff));
+  wr16(seg,0,0xfff0);assert(!u_RegisterClass(seg,0));wr16(seg,0,o);
+  assert(u_RegisterClass(seg,0)==0xc000&&classes[0].used&&classes[0].cbclsextra==4);
+  data=classes[0].extra;assert(data);for(j=0;j<4;j++)assert(!data[j]);
+  assert(!u_RegisterClass(seg,0)&&classes[0].extra==data);
+  strcpy((char*)host_ptr(seg,500,12),"SecondClass");assert(u_RegisterClass(seg,0)==0xc001&&classes[1].extra&&classes[1].extra!=data);
+  for(j=0;j<3;j++){wins[j].used=1;wins[j].hwnd=w+4*j;wins[j].cls=j==2?1:0;}
+  wr16(seg,2,w);wr16(seg,0,(u16)-10);assert(u_GetClassWord(seg,0)==0x3333);
+  wr16(seg,0,(u16)-12);assert(u_GetClassWord(seg,0)==0x2222);
+  wr16(seg,0,(u16)-14);assert(u_GetClassWord(seg,0)==0x1111);
+  wr16(seg,0,(u16)-16);assert(u_GetClassWord(seg,0)==0x2200);
+  wr16(seg,0,(u16)-18);assert(u_GetClassWord(seg,0)==8);
+  wr16(seg,0,(u16)-20);assert(u_GetClassWord(seg,0)==4);
+  wr16(seg,0,(u16)-26);assert(u_GetClassWord(seg,0)==0x000a);
+  wr16(seg,0,0);assert(u_GetClassWord(seg,0)==0);
+  wr16(seg,4,w);wr16(seg,2,0);wr16(seg,0,0x1234);assert(u_SetClassWord(seg,0)==0);
+  wr16(seg,2,w+4);wr16(seg,0,0);assert(u_GetClassWord(seg,0)==0x1234);
+  wr16(seg,4,w+4);wr16(seg,2,1);wr16(seg,0,0xabcd);assert(u_SetClassWord(seg,0)==0x12);
+  wr16(seg,2,w);wr16(seg,0,1);assert(u_GetClassWord(seg,0)==0xabcd);
+  wr16(seg,0,0);assert(u_GetClassWord(seg,0)==0xcd34);
+  wr16(seg,0,2);assert(u_GetClassWord(seg,0)==0x00ab); /* last fitting WORD */
+  wr16(seg,2,w+8);wr16(seg,0,0);assert(!u_GetClassWord(seg,0));
+  wr16(seg,4,w);wr16(seg,2,3);wr16(seg,0,0xffff);assert(!u_SetClassWord(seg,0));
+  wr16(seg,2,w);wr16(seg,0,3);assert(!u_GetClassWord(seg,0));
+  wr16(seg,0,2);assert(u_GetClassWord(seg,0)==0x00ab);
+  wr16(seg,0,(u16)-3);assert(!u_GetClassWord(seg,0));assert(!u_GetClassWord(seg,0xffff));
+  wins[0].used=0;wr16(seg,0,0);assert(!u_GetClassWord(seg,0));
+  wr16(seg,2,w+4);assert(u_GetClassWord(seg,0)==0xcd34); /* class survives window */
+  wins[1].ctl=CTL_EDIT;assert(!u_GetClassWord(seg,0));wins[1].ctl=0;
+  wr16(seg,2,0xffff);assert(!u_GetClassWord(seg,0));
+  class_words_free();for(j=0;j<MAXCLASS;j++)assert(!classes[j].used&&!classes[j].extra&&!classes[j].cbclsextra);
+  memset(wins,0,sizeof(wins));
+ }
+
  /* Owned cbWndExtra is shared by word and long APIs, including odd offsets.
   * Reject an entire out-of-range value before writing any byte. */
  {u8 data[12]={0},other[12]={0};u16 seg=0x1000,w=HWND_BASE;

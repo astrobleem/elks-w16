@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 u32 k_GlobalAlloc(u16,u16),k_GlobalFree(u16,u16),k_GlobalReAlloc(u16,u16);
-u32 k_GlobalLRUNewest(u16,u16);
+u32 k_GlobalLRUNewest(u16,u16),k_GlobalHandle(u16,u16);
 extern int host_live,host_fail_after;
 struct ne_module *w16_mod;
 u32 u_LoadIconHandler(u16,u16),k_DirectResAlloc(u16,u16);
@@ -77,18 +77,36 @@ int main(void)
     h=alloc(0x42,64);assert(h && global_size(h)==64);
     wr16(stack,0,h);assert(k_GlobalLRUNewest(stack,0)==h&&global_size(h)==64);
     assert(global_pointer(h,&ptr)&&ptr);for(i=0;i<64;i++)assert(!rd8(ptr>>16,i));
+    wr16(stack,0,ptr>>16);assert(k_GlobalHandle(stack,0)==(ptr|h));
+    wr16(stack,0,(u16)(ptr>>16)+1);assert(!k_GlobalHandle(stack,0));
+    wr16(stack,0,0);assert(!k_GlobalHandle(stack,0));
+    wr16(stack,0,0xffff);assert(!k_GlobalHandle(stack,0)&&!k_GlobalHandle(stack,0xffff));
+
     wr8(ptr>>16,0,77);assert(global_pointer(h,&p2)&&p2==ptr);
     assert(global_unlock(h));assert(!global_unlock(h));assert(!global_unlock(h));
     host_fail_after=0;assert(!resize(h,128,0x40));assert(global_size(h)==64);
     host_fail_after=-1;assert(resize(h,128,0x40)==h);
     assert(global_pointer(h,&p2)&&p2!=ptr&&rd8(p2>>16,0)==77);
+    wr16(stack,0,ptr>>16);assert(!k_GlobalHandle(stack,0)); /* stale pre-realloc segment */
+    wr16(stack,0,p2>>16);assert(k_GlobalHandle(stack,0)==(p2|h));
+
     for(i=64;i<128;i++)assert(!rd8(p2>>16,i));
     assert(!resize(h,256,0));assert(!resize(h,0,0));
     assert(!global_unlock(h));assert(resize(h,0,0)==h);assert(!global_size(h));
     assert(global_pointer(h,&p2)&&!p2);assert(resize(h,33,0x40)==h);
     assert(global_size(h)==48);assert(!release(h));assert(release(h)==h);
     fix=alloc(0,33);assert(fix && global_pointer(fix,&ptr)&&ptr==((u32)fix<<16));
+    wr16(stack,0,fix);assert(k_GlobalHandle(stack,0)==(ptr|fix));
+
     assert(!resize(fix,256,0));assert(!global_unlock(fix));assert(!release(fix));
+    wr16(stack,0,fix);assert(!k_GlobalHandle(stack,0)); /* stale freed block */
+    h=alloc(2,64);assert(h&&global_pointer(h,&ptr)&&ptr&&!global_unlock(h));
+    assert(global_clipboard_take(h));wr16(stack,0,ptr>>16);assert(!k_GlobalHandle(stack,0));
+    global_clipboard_release(h);
+    h=alloc(2,64);assert(h&&global_image(h,1)&&global_pointer(h,&ptr)&&ptr);
+    wr16(stack,0,ptr>>16);assert(!k_GlobalHandle(stack,0));
+    assert(!global_unlock(h)&&!global_free(h));
+
     h=alloc(0x42,65520);assert(h&&global_size(h)==65520);assert(global_pointer(h,&ptr));assert(!rd8(ptr>>16,65519));assert(!release(h));
     assert(!alloc(0,65521));assert(!alloc(0,65536));
     host_fail_after=0;assert(!alloc(2,64));host_fail_after=-1;

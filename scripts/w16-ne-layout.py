@@ -45,6 +45,11 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
         near=near.replace(comment,comment+'\n        *user.o(".fartext.s.list_directory.*%s")\n'%suffix,1)
         # The expanded window data query fits in the first resident bank.
         near=near.replace(comment,comment+'\n        *user.o(".fartext.s.u_GetWindowLong.*%s")\n'%suffix,1)
+        # The combined class/window-data contract adds resident class
+        # helpers. Keep the unchanged group limits with all three class
+        # query functions in the first resident bank only in mode zero.
+        near=near.replace(comment,comment+'\n'+''.join('        *user.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
+            ('owned_class','class_extra_word','u_GetClassWord')),1)
     # Present only in the opt-in compact export build; default layout unchanged.
     near=near.replace(comment,comment+'\n        *ne.o(".fartext.s.collect_exports.*%s")\n'%suffix,1)
     far=far.replace(comment,comment+'\n'+''.join('        *%s.o(".fartext.s.%s.*%s")\n'%(obj,n,suffix) for obj,names in cold.items() for n in names),1)

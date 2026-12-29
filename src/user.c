@@ -1405,13 +1405,46 @@ int cursor_class_uses(u16 h)
     return 0;
 }
 
+/* Class data belong to an explicitly registered class, never to a built-in
+ * control or an arbitrary HWND. All sibling windows refer to the same bytes. */
+static int owned_class(struct wnd *w)
+{
+    return !w||w->ctl||w->cls<0||w->cls>=MAXCLASS||!classes[w->cls].used?-1:w->cls;
+}
+static u32 class_extra_word(struct wclass *c,i16 index,int set,u16 value)
+{
+    u16 old;
+    if(index<0||!c->extra||c->cbclsextra<2||(u16)index>c->cbclsextra-2)return 0;
+    old=c->extra[index]|((u16)c->extra[index+1]<<8);
+    if(set){c->extra[index]=(u8)value;c->extra[index+1]=(u8)(value>>8);}
+    return old;
+}
+u32 u_GetClassWord(u16 ss,u16 ap)
+{
+    struct wclass *c;int i;i16 index;
+    if(ap>0xfffcu||(i=owned_class(win_get(AW(2))))<0)return 0;
+    c=&classes[i];index=(i16)AW(0);
+    switch(index){
+    case -10:return c->hbrush;
+    case -12:return c->hcursor;
+    case -14:return c->hicon;
+    case -16:return c->hinst; /* W16 module handles are owned DGROUP handles */
+    case -18:return c->cbwndextra;
+    case -20:return c->cbclsextra;
+    case -26:return c->style;
+    }
+    return class_extra_word(c,index,0,0);
+}
 u32 u_SetClassWord(u16 ss,u16 ap)
 {
-    struct wnd *w;struct wclass *c;u16 old,h;int i;
-    if(ap>0xfffau || (i16)AW(2)!=-12) return 0;
-    w=win_get(AW(4)); h=AW(0);
-    if(!w || w->ctl || w->isdialog || w->cls<0 || w->cls>=MAXCLASS) return 0;
-    c=&classes[w->cls];if(!c->used)return 0;
+    struct wnd *w;struct wclass *c;u16 old,h;int i;i16 index;
+    if(ap>0xfffau)return 0;
+    w=win_get(AW(4));h=AW(0);index=(i16)AW(2);
+    if((i=owned_class(w))<0)return 0;
+    c=&classes[i];
+    if(index>=0)return class_extra_word(c,index,1,h);
+    /* Keep existing cursor update behavior and unsupported negative writes. */
+    if(index!=-12||w->isdialog)return 0;
     old=c->hcursor;c->hcursor=h;
     for(i=0;i<MAXWIN;i++) if(wins[i].used && !wins[i].ctl && !wins[i].isdialog && wins[i].cls==w->cls)
         cursor_class(wins[i].frame,wins[i].client,h);
@@ -1506,9 +1539,14 @@ u32 u_BringWindowToTop(u16 ss,u16 ap)
 /* RegisterClass(lpWndClass) */
 u32 u_RegisterClass(u16 ss, u16 ap)
 {
-    u16 off = AW(0), seg = AW(2), noff = rd16(seg, off + 22), nseg = rd16(seg, off + 24);
+    u16 off,seg,noff,nseg,extra;
     struct wclass *c;
+    u8 *data=0;
     int i;
+    if(ap>0xfffcu)return 0;
+    off=AW(0);seg=AW(2);
+    if(!valid_coords(seg,off,26))return 0;
+    noff=rd16(seg,off+22);nseg=rd16(seg,off+24);
     if (!nseg) {
         wlog("w16: RegisterClass: class atoms are not supported\n");
         return 0;
@@ -1521,8 +1559,11 @@ u32 u_RegisterClass(u16 ss, u16 ap)
         wlog("w16: RegisterClass: class table full (%d)\n", MAXCLASS);
         return 0;
     }
-    if ((i16)rd16(seg, off + 8) < 0) return 0;
+    extra=rd16(seg,off+6);
+    if((i16)extra<0||(i16)rd16(seg,off+8)<0)return 0;
+    if(extra&&!(data=calloc(1,extra)))return 0;
     c = &classes[i];
+    c->cbclsextra=extra;c->extra=data;
     c->used = 1;
     c->style = rd16(seg, off);
     c->procoff = rd16(seg, off + 2); c->procseg = rd16(seg, off + 4);
@@ -4677,6 +4718,13 @@ int user_init(void)
     return 0;
 }
 
+static void class_words_free(void)
+{
+    int i;
+    for(i=0;i<MAXCLASS;i++)free(classes[i].extra);
+    memset(classes,0,sizeof(classes));
+}
+
 void user_shutdown(void)
 {
     int i, n = 0;
@@ -4702,6 +4750,7 @@ void user_shutdown(void)
     if (n)
         vlog("w16: destroyed %d window(s) the program left open\n", n);
     while(placements){struct placement *p=placements;placements=p->next;free(p);}
+    class_words_free();
     gdi_shutdown();
 #ifdef W16_LAZY_UI
     window_text_shutdown();
