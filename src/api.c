@@ -130,7 +130,7 @@ u32 k_GetCurPID(u16,u16);
 u32 k_GetWindowsDirectory(u16,u16),u_ExitWindows(u16,u16),k_WinExec(u16,u16);
 u32 u_GlobalAddAtom(u16,u16),u_GlobalDeleteAtom(u16,u16),u_GlobalFindAtom(u16,u16),u_GlobalGetAtomName(u16,u16);
 u32 u_PeekMessage(u16, u16), u_PostMessage(u16, u16), u_SetCapture(u16, u16), u_ReleaseCapture(u16, u16);
-u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16);
+u32 u_ScreenToClient(u16,u16), u_GetWindowRect(u16,u16), u_AdjustWindowRect(u16,u16);
 u32 u_SetClassWord(u16,u16);
 u32 u_DefMDIChildProc(u16,u16),u_TranslateMDISysAccel(u16,u16);
 u32 u_SetParent(u16,u16);
@@ -349,6 +349,7 @@ const struct api W16_RO_FAR api_table[] = {
     { U, 218, W16_RO_STRING("DialogBoxIndirect"),10, 0, H(u_DialogBoxIndirect) },
     { U,  88, W16_RO_STRING("EndDialog"),         4, 0, H(u_EndDialog) },
     { U, 101, W16_RO_STRING("SendDlgItemMessage"), 12, 0, H(u_SendDlgItemMessage) },
+    { U, 102, W16_RO_STRING("AdjustWindowRect"), 10, 0, H(u_AdjustWindowRect) },
     { U, 103, W16_RO_STRING("MapDialogRect"),     6, 0, H(u_MapDialogRect) },
     { U, 243, W16_RO_STRING("GetDialogBaseUnits"),0, 0, H(u_GetDialogBaseUnits) },
     { U,  89, W16_RO_STRING("CreateDialog"),     12, 0, H(u_CreateDialog) },

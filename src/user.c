@@ -2828,6 +2828,26 @@ static int valid_coords(u16 seg, u16 off, u16 bytes)
            ((u32)seg << 4) + off + bytes <= 0x100000UL;
 }
 
+/* Win16 void AdjustWindowRect(RECT FAR *, DWORD style, BOOL menu).
+ * Use the same frame and one-row menu insets as CreateWindow. Like Win3,
+ * scroll styles do not add space here; callers account for those separately.
+ * Inverted and signed WORD coordinates retain Win3 modular arithmetic. */
+u32 u_AdjustWindowRect(u16 ss,u16 ap)
+{
+    u16 off,seg,b,top;
+    u32 style;
+    if(ap>0xfff6u)return 0;
+    off=AW(6);seg=AW(8);
+    if(!valid_coords(seg,off,8))return 0;
+    style=AL(2);b=border_of(style);
+    top=b+((style&WS_CAPTION)==WS_CAPTION?CAPH+1:0)+(AW(0)?MENUH:0);
+    wr16(seg,off,(u16)(rd16(seg,off)-b));
+    wr16(seg,off+2,(u16)(rd16(seg,off+2)-top));
+    wr16(seg,off+4,(u16)(rd16(seg,off+4)+b));
+    wr16(seg,off+6,(u16)(rd16(seg,off+6)+b));
+    return 0; /* void Pascal */
+}
+
 /* Convert POINT in place using the entire parent-client origin chain. */
 static u32 convert_point(u16 ss, u16 ap, int to_screen)
 {

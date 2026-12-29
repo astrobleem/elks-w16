@@ -98,6 +98,7 @@ test: test-input host samples
 	python3 tests/displayictest.py
 	python3 tests/ansistrtest.py
 	python3 tests/recttest.py
+	python3 tests/adjustrecttest.py
 	python3 tests/invertrecttest.py
 	python3 tests/focusrecttest.py
 	python3 tests/globaltest.py

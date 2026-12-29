@@ -67,12 +67,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(full_lookup)==len(small_lookup)==33
     assert all(min(row)>=0 for row in full_lookup)
     assert all(row==[-1]*4 for row in small_lookup)
-    assert len(full_rows)==425 and len(small_rows)==392
+    assert len(full_rows)==426 and len(small_rows)==393
     region_full=compile_probe(0,1);region_small=compile_probe(1,1)
     rfull,_=table(region_full);rsmall,_=table(region_small)
-    assert len(rfull)==429 and len(rsmall)==396
+    assert len(rfull)==430 and len(rsmall)==397
     assert rsmall==[r for r in rfull if not drop(r)]
     for exe,rows in ((full,full_rows),(small,small_rows),(region_full,rfull),(region_small,rsmall)):
+        adjust=[r for r in rows if r[1]=="USER" and int(r[2])==102]
+        assert len(adjust)==1 and adjust[0][3:6]==["AdjustWindowRect","10","0"]
+        _,lookup=table(exe,f"{adjust[0][0]} 102 AdjustWindowRect\n")
+        assert len(lookup)==1 and min(lookup[0])>=0
         viewers=[r for r in rows if r[1]=="USER" and int(r[2]) in (147,148,149)]
         assert [(int(r[2]),r[3],int(r[4]),int(r[5])) for r in viewers]==[
             (147,"SetClipboardViewer",2,0),(148,"GetClipboardViewer",0,0),(149,"ChangeClipboardChain",4,0)]
