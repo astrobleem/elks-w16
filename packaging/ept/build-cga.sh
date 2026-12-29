@@ -1,13 +1,14 @@
 #!/bin/sh
 set -eu
 
-# Native overlays are an opt-in package build, not the default release.
-# Reject unqualified experimental modes rather than silently packaging mode 0.
+# The default EPT build is Full, with no native overlays. Alternate
+# low-memory packages use the fixed Small or Lean profile with mode 4.
+W16_PROFILE=${W16_PROFILE:-full}
 W16_NATIVE_OVL=${W16_NATIVE_OVL:-0}
-case "$W16_NATIVE_OVL" in
-    0) W16_EPT_LOW_RAM=0; PROFILE_CFLAGS= ;;
-    4) W16_EPT_LOW_RAM=1; PROFILE_CFLAGS=-DW16_EPT_LOW_RAM ;;
-    *) echo 'EPT supports W16_NATIVE_OVL=0 (default) or 4 (low-memory real mode).' >&2; exit 2 ;;
+case "$W16_PROFILE:$W16_NATIVE_OVL" in
+    full:0) W16_EPT_LOW_RAM=0; PROFILE_CFLAGS= ;;
+    full:4|lean:4|small:4) W16_EPT_LOW_RAM=1; PROFILE_CFLAGS=-DW16_EPT_LOW_RAM ;;
+    *) echo 'EPT supports full:0 (default) or full/lean/small:4.' >&2; exit 2 ;;
 esac
 export W16_EPT_LOW_RAM
 
@@ -67,9 +68,10 @@ NANOX_DISPLAY=tandy NANOX_STOCK_TANDY=1 VGA_OUT="$WORK/tandy" MWDIR="$MWDIR" ELK
 make -C src clean
 make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$WORK/nanox" \
     W16_RM_CLIP=0 W16_RM_LARGE_WINDOWS=0 W16_RM_PATTERN_BRUSH=0 \
-    W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0 W16_NATIVE_OVL="$W16_NATIVE_OVL"
+    W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0 \
+    W16_PROFILE="$W16_PROFILE" W16_NATIVE_OVL="$W16_NATIVE_OVL"
 if test "$W16_NATIVE_OVL" = 4; then
-    python3 tests/nativeovltest.py src/w16-ro.elf src/w16 3
+    python3 tests/nativeovltest.py src/w16-ro.elf src/w16 5 "$W16_PROFILE"
 fi
 ia16-elf-gcc -mcmodel=small -melks-libc -march=i8086 -Os -Wall -Wextra -Werror \
     -mno-segment-relocation-stuff -ffunction-sections -fdata-sections -DELKS=1 -DUNIX=1 -DNDEBUG=1 \

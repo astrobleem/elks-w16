@@ -543,10 +543,24 @@ bitmaps, using the selected pen without filling the interior. This is
 a functional emulator result, not a physical 8088 timing test.
 
 
-### General-purpose SMALL build
+### General-purpose runtime profiles
 
-The normal build is `W16_PROFILE=full` (the default). To build the fixed
-SMALL everyday-app profile, use the same paired Nano-X configuration:
+The normal build is `W16_PROFILE=full` (the default, native overlay mode 0).
+Lean and Small are fixed general-purpose profiles, not application-specific
+runtimes. Use the same paired Nano-X configuration for all profiles:
+
+```sh
+make W16_PROFILE=full W16_NATIVE_OVL=0 TOPDIR="$TOPDIR" MWDIR="$MWDIR"
+make W16_PROFILE=lean W16_NATIVE_OVL=4 TOPDIR="$TOPDIR" MWDIR="$MWDIR"
+```
+
+Lean retains Full's implemented API catalog and uses lazy bitmap descriptors
+and additional native cold entries to reduce initial resident conventional
+memory. Lean requires native overlay mode 4. These banks are part of the
+ordinary W16 executable and are loaded when needed; no EMS or new kernel
+extension is required.
+
+To build the fixed SMALL everyday-app profile:
 
 ```sh
 make W16_PROFILE=small W16_NATIVE_OVL=4 TOPDIR="$TOPDIR" MWDIR="$MWDIR"
@@ -558,15 +572,28 @@ APIs, and basic GDI drawing and device-dependent bitmaps. It does not export
 metafiles, DIB transfer/creation, flood fill, LineDDA, bitmap physical
 dimensions, advanced MDI/shell drag and icon serialization, or the legacy
 GlobalNotify/GlobalLRUNewest/GetHeapSpaces/DirectResAlloc entrypoints. A
-program that needs an omitted API fails the strict import check: use FULL
-instead. SMALL allocates bitmap descriptors on demand without reducing
-the supported bitmap handle limit. Both profiles install as `w16`.
+program that needs an omitted API fails the strict import check: use Lean
+or Full instead. SMALL allocates bitmap descriptors on demand without reducing
+the supported bitmap handle limit. All three profiles install as `w16`.
 
 The optional independent application-specific compact builder below is
 unchanged. SMALL supports native overlay modes 0, 2, 3 and 4; historical
 mode 1 specifically implements full metafile playback and is full-only.
 Change profiles with the same Make command: profile-dependent objects are
 rebuilt automatically.
+
+For an EPT-style stage, use the existing pinned Microwindows archive and
+optional pinned Pinball executable:
+
+```sh
+W16_PROFILE=lean W16_NATIVE_OVL=4 sh packaging/ept/build-cga.sh MICROWINDOWS_TARBALL PINBALL.EXE
+# Alternatively W16_PROFILE=small with W16_NATIVE_OVL=4.
+```
+
+The EPT builder defaults to Full mode 0. Mode 4 uses the matching low-memory
+VGA server and launcher, validates all five native cold banks for the
+selected profile, and stages the same filenames for each profile. Alternative
+packages replace one another rather than installing three runtimes in parallel.
 
 ### Compact TetraVex build for constrained real-mode guests
 

@@ -22,6 +22,26 @@ For the latest development build, use `ept install -n w16`. The EPT repository m
 
 The package includes W16, the graphical program browser, matching Nano-X servers and **[Wonderland Royal Pinball](https://github.com/astrobleem/wonderland-pinball)**. No separate Windows installation is needed.
 
+### Runtime profiles
+
+The ordinary `w16` package is Full. W16 source also builds two fixed, lower-memory variants:
+
+| Profile | API coverage | EPT package |
+| :--- | :--- | :--- |
+| Full (default) | All implemented Win16 APIs | `w16` |
+| Lean | Same API coverage as Full; less resident memory using native cold banks and lazy bitmap descriptors | `w16lean` |
+| Small | Everyday windows, dialog, text, file/memory and basic GDI APIs; some specialized APIs omitted | `w16small` |
+
+The alternative EPT recipes are nightly-only until a release containing these profiles is tagged and the stable recipes are enabled. Once the package appears in `ept list -n`, install just one:
+
+```sh
+ept install -n w16lean
+# or, for the smaller API subset:
+ept install -n w16small
+```
+
+Each replaces the previous W16 package at the same paths; continue to type `w16` or `pinball`. To return to stable Full, run `ept install w16`. Small rejects imports it does not implement; switch to Lean or Full for those programs. These EPT variants require real-mode ELKS, not EMS. See [build profiles](docs/build.md#general-purpose-runtime-profiles) for source-build flags.
+
 ## Run Windows programs
 
 Type `w16` at the ELKS prompt to open the graphical program browser.
@@ -54,7 +74,7 @@ cp /bootopts /boot.bak
 
 Preserve the boot-file header, disk and console settings. Set `mem=608` and `xms=off` on separate lines; remove UMB/HMA, RAM disk and dmesg allocations that conflict with the reservation. Save, run `sync`, then reboot. The server checks the onboard BIOS and live memory reservation before using graphics. A machine already correctly configured with the cooperating Tandy-reservation kernel does not need this change.
 
-**Low conventional memory:** W16 v0.1.3 has an optional compact native build that loads certain Win16 API code only when needed. The release package uses this profile. Check `meminfo -mf` if an app fails to load. An XT without XMS can free conventional RAM by setting `buf=8` in `/bootopts` (8 KiB disk buffers). Use existing settings first. On a real-mode 386/486 with working XMS, an alternative is `xms=on`, `xmsbuf=64`, `buf=64`. Back up and reboot after changing settings, and restore your original configuration if boot fails. Memory needs depend on the program, server and resident ELKS processes. The compact build ran Wonderland Pinball with working XMS on a physical CompuADD 386; a separate emulated real-mode VGA test ran Pinball with networking present. This is not a claim that networking or sound was tested on that physical machine.
+**Low conventional memory:** The v0.1.3 GitHub release archive uses an earlier compact native-overlay build. Newer Lean retains Full API coverage with lower resident memory; Small saves more by omitting specialized APIs. Both use native overlays in their packaged builds. Check `meminfo -mf` if an app fails to load. An XT without XMS can free conventional RAM by setting `buf=8` in `/bootopts` (8 KiB disk buffers). Use existing settings first. On a real-mode 386/486 with working XMS, an alternative is `xms=on`, `xmsbuf=64`, `buf=64`. Back up and reboot after changing settings, and restore your original configuration if boot fails. Memory needs depend on the program, server and resident ELKS processes. The compact build ran Wonderland Pinball with working XMS on a physical CompuADD 386; a separate emulated real-mode VGA test ran Pinball with networking present. This is not a claim that networking or sound was tested on that physical machine.
 
 ## What runs
 
