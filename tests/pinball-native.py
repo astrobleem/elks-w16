@@ -204,22 +204,42 @@ def run_case(args, out, name, mem, reduced):
                 if 'PIN_DONE' in text or q.poll() is not None:
                     break
                 if 'pinball.exe loaded:' in text.lower() and 'PIN_RC=' not in text and not played:
-                    time.sleep(2)
+                    # The NE load line precedes first window paint. On a loaded
+                    # runner the first paint may take several seconds; require
+                    # actual static board and both flippers before sending input.
+                    def idle_board(frame):
+                        colors = frame.crop((150,66,380,430)).getcolors(256) or []
+                        return len(colors) >= 6 and all(
+                            sum(frame.getpixel((x,y)) == (87,255,87)
+                                for y in range(roi[1],roi[3])
+                                for x in range(roi[0],roi[2])) >= 16
+                            for roi in ((210,360,255,405),(260,360,320,405)))
+                    for _ in range(90):
+                        time.sleep(.5)
+                        if idle_board(snap('ready')):
+                            break
+                    else:
+                        raise RuntimeError('Pinball full playfield was not painted within 45 seconds')
                     # Board title is not enough: focus it, start a real game and
                     # require two independent native framebuffer transformations.
                     hmp('mouse_move -90 0')
                     hmp('mouse_button 1')
                     time.sleep(.1)
                     hmp('mouse_button 0')
-                    time.sleep(1)
-                    before = snap('before')
-                    colors = before.crop((150,66,380,430)).getcolors(256) or []
-                    if len(colors) < 6:
-                        raise RuntimeError('Pinball playfield absent')
+                    for _ in range(30):
+                        time.sleep(.5)
+                        before = snap('before')
+                        if idle_board(before):
+                            break
+                    else:
+                        raise RuntimeError('Pinball playfield did not remain visible after focus')
                     hmp('sendkey spc 150')
-                    time.sleep(2)
-                    started = snap('started')
-                    if changed(before, started, (390,118,492,180)) < 40:
+                    for _ in range(60):
+                        time.sleep(.5)
+                        started = snap('started')
+                        if idle_board(started) and changed(before, started, (390,118,492,180)) >= 40:
+                            break
+                    else:
                         raise RuntimeError('Space did not start game/change scoreboard')
                     # While the ball waits at the plunger, prove each actual
                     # guest flipper independently with its green line pixels.
@@ -325,15 +345,14 @@ def main():
     if not args.files.is_dir():
         p.error('files must be a staged EPT package directory')
     args.output.mkdir(parents=True, exist_ok=True)
-    cases = ('normal', 'reduced') if args.profile == 'full' else ('reduced',)
+    cases = ('normal', 'reduced')
     if any((args.output/(args.profile+'-'+name)).exists() for name in cases):
         p.error('choose a fresh output directory for this profile')
     checksum = hashlib.sha256(args.carrier.read_bytes()).digest()
     with tempfile.TemporaryDirectory(prefix=args.profile+'-', dir=args.output) as work:
         work = Path(work)
         try:
-            if args.profile == 'full':
-                run(args, work, 'normal', args.normal_mem, False)
+            run(args, work, 'normal', args.normal_mem, False)
             run(args, work, 'reduced', args.low_mem, True)
         finally:
             # Keep screenshots, staging/serial/QEMU logs, and failure details
