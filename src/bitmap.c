@@ -556,6 +556,28 @@ static u16 old_arrow_bitmap(u16 id)
  }
  BITMAP(i).used=1;return BBASE+2*i;
 }
+/* Early Windows RT_BITMAP: type 2 followed by a 14-byte BITMAP and
+ * top-down, word-aligned scan lines. Only handle small, inline 1bpp data.
+ * The packed rows already match our owned device bitmap storage. */
+static u16 load_mono_ddb(struct resource *r)
+{
+ u16 hdr[8],width,height,stride,y;
+ u8 row[32];
+ int i;
+ if(!read_bitmap(r,0,hdr,sizeof hdr) || hdr[0]!=2 || hdr[1] ||
+    hdr[5]!=0x0101 || hdr[6] || hdr[7])return 0;
+ width=hdr[2];height=hdr[3];stride=hdr[4];
+ if(!width || width>sizeof(row)*8 || !height || height>200 ||
+    stride!=((width+15)/16)*2 || sizeof hdr+(u32)stride*height>r->len)return 0;
+ i=allocate_bitmap(width,height,1);if(i<0)return 0;
+ for(y=0;y<height;y++){
+  if(!read_bitmap(r,sizeof hdr+y*stride,row,stride)){release_bitmap(i);return 0;}
+  bitmap_write(&BITMAP(i),y*stride,row,stride);
+ }
+ BITMAP(i).used=1;
+ return BBASE+2*i;
+}
+
 u32 u_LoadBitmap(u16 ss,u16 ap)
 {
  struct resource r;struct dib_info d;char name[34];u16 id,x,y,n,j,bpp;u8 pixels[32];int i;
@@ -569,11 +591,10 @@ u32 u_LoadBitmap(u16 ss,u16 ap)
  if(ne_res_find(r.module,2,name[0]?name:0,id,&r.off,&r.len))return 0;
  if(!dib_open(&d,read_bitmap,&r,r.len)){
 #if W16_RM_RLE4
-  if(!dib_rle4_open(&d,read_bitmap,&r,r.len))return 0;
-  rle=1;
-#else
-  return 0;
+  if(dib_rle4_open(&d,read_bitmap,&r,r.len))rle=1;
+  else
 #endif
+   return load_mono_ddb(&r);
  }
  bpp=d.bpp;
  if(bpp==1){
