@@ -217,10 +217,16 @@ u16  W16_CDECL w16_start16(const u16 *regs);
 void W16_CDECL w16_thunk_done(void);
 
 static u16 program_heap_min;
+#if W16_LEAN && W16_NATIVE_OVL == 4
+static int opt_import_map;
+#define MAP_USAGE " [-I]"
+#else
+#define MAP_USAGE ""
+#endif
 
 static void usage(void)
 {
-    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T] [-d PREFIX] [-r] [-q SECS] [-H HEAPBYTES] [-l MODULE=DLL] [-L AUX.DLL] PROGRAM.EXE [ARGS...]\n", stderr);
+    fputs("usage: w16 [-u] [-v] [-t] [-e] [-n] [-s] [-m] [-T]" MAP_USAGE " [-d PREFIX] [-r] [-q SECS] [-H HEAPBYTES] [-l MODULE=DLL] [-L AUX.DLL] PROGRAM.EXE [ARGS...]\n", stderr);
     exit(2);
 }
 
@@ -264,6 +270,9 @@ int main(int argc, char **argv)
 #endif
                 break;
             case 't': opt_trace = 1; break;
+#if W16_LEAN && W16_NATIVE_OVL == 4
+            case 'I': opt_import_map = 1; break;
+#endif
             case 'u': opt_missing = 1; break;
             case 'e': opt_debugport = 1; break;
             case 'n': checkonly = 1; break;
@@ -304,6 +313,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     static struct ne_module m,dll,aux;
     int dllindex=-1,e,graphics_open=0;
     u16 regs[13],code;
+#if W16_LEAN && W16_NATIVE_OVL == 4
+    nativeovl_map_begin(opt_import_map, !!(dllpath || auxpath));
+#endif
     w16_t0=now_ms();
     {
         extern int W16_CDECL w16_cpu_is_nec(void);
@@ -373,6 +385,9 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     }
     wlog("w16: %s loaded: %u segments, %lu bytes, %u fixups (%u import references), DGROUP %04x (%u bytes)\n",
          path, m.nseg, (unsigned long)m.total_bytes, m.nreloc, m.nimport, m.dgroup, m.dgroup_size);
+#if W16_LEAN && W16_NATIVE_OVL == 4
+    if(nativeovl_map_active)nativeovl_map_ready();
+#endif
     if (checkonly) {
         ne_free(&m); ne_free(&aux); ne_free(&dll);
         w16_thunk_done();

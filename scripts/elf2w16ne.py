@@ -106,6 +106,8 @@ for i,(blob,rs) in enumerate(zip(blobs[:count],fix[:count])):
  image+=blob
  if rs:image+=s.pack('<H',len(rs))+b''.join(rs)
 if overlay:
+ routed=profile=="lean" and dlg
+ route_entries={}
  grouped=b'w16_native_group' in symbols
  need(len(ovfix)<=(768 if grouped else 256) and len(blobs[count])+len(ovfix)*4<=0xfff0,'native overlay payload too large')
  for name_,group in ((b'w16_thunk_init',0),(b'main',1),(b'g_BitBlt',2),(b'api_table',4)):
@@ -116,13 +118,19 @@ if overlay:
  def group_payload(index,records,headername,prefix,metaname):
   import re
   header=''.join(read_entries(Path(__file__).resolve().parents[1]/'src'/h,profile) for h in headername.split())
-  pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
+  pairs=re.findall(r'^OVL_(ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, ([0-9]+))?\)$',header,re.M)
   need(0<len(pairs)<=128 and len(pairs)==len(set(pairs)),'cold API entry definitions invalid')
   entries=[]
-  for api,bankentry in pairs:
-   need(api.encode() in symbols and bankentry.encode() in symbols,'missing cold API wrapper/entry '+api)
-   rv,rs=symbols[api.encode()];ev,esz=symbols[bankentry.encode()]
-   need(rs and any(base<=rv and rv+rs<=base+len(blobs[i]) for i,base in enumerate(bases[:count]) if i!=3),'cold guest wrapper not resident '+api)
+  for ident,(kind,api,bankentry,fail) in enumerate(pairs):
+   need(bankentry.encode() in symbols,'missing cold API entry '+api)
+   ev,esz=symbols[bankentry.encode()]
+   if routed and kind=='ENTRY':
+    need(api.encode() not in symbols and api not in route_entries and fail in ('0','65535'),'invalid mapped cold API '+api)
+    route_entries[api]=(index-count+1)|(ident<<3)|((fail=='65535')<<10)
+   else:
+    need(api.encode() in symbols,'missing cold API wrapper/entry '+api)
+    rv,rs=symbols[api.encode()]
+    need(rs and any(base<=rv and rv+rs<=base+len(blobs[i]) for i,base in enumerate(bases[:count]) if i!=3),'cold guest wrapper not resident '+api)
    need(esz and bases[index]<=ev and ev+esz<=bases[index]+len(blobs[index]),'native overlay entry outside bank '+api)
    entries.append(ev-bases[index])
   need(len(set(entries))==len(entries),'duplicate cold API entry offsets')
@@ -175,6 +183,25 @@ if overlay:
   payload=group_payload(count+4,dlgfix,'nativeovl-dialog-entries.h','w16_overlay_',b'w16_native_dialog')
   image+=payload
   print('Native dialog bank:',len(blobs[count+4]),'bytes,',len(dlgfix),'relocations, stored outside resident NE segments')
+if overlay and routed:
+ from nativeovl_api_map import api_rows
+ need(b'map_api_route' in symbols and b'nativeovl_api_call' in symbols,'mapped cold API routing missing')
+ routebase,routesize=symbols[b'map_api_route'];apibase,apisize=symbols[b'api_table']
+ need(apisize%16==0 and routesize==apisize//8,'mapped API table size mismatch')
+ need(bases[4]<=routebase and routebase+routesize<=bases[4]+len(blobs[4]),'mapped API route not resident read-only')
+ need(bases[4]<=apibase and apibase+apisize<=bases[4]+len(blobs[4]),'mapped API table not resident read-only')
+ matches=[list(api_rows(clip)) for clip in (False,True)]
+ rows=[r for r in matches if len(r)*16==apisize]
+ need(len(rows)==1,'mapped API profile row count mismatch')
+ rows=rows[0];actual=blobs[4][routebase-bases[4]:routebase-bases[4]+routesize]
+ expected=s.pack('<'+'H'*len(rows),*(route_entries.get(fn,0) for mod,ord,fn in rows))
+ need(actual==expected and set(route_entries).issubset(fn for _,_,fn in rows),'mapped API routes differ from native bank declarations')
+ for i,(mod,ord,fn) in enumerate(rows):
+  row=apibase-bases[4]+i*16
+  need(blobs[4][row]==mod and s.unpack_from('<H',blobs[4],row+2)[0]==ord,'mapped API table order mismatch')
+  if fn in route_entries:
+   need(not (blobs[4][row+9]&11) and blobs[4][row+10:row+14]==bytes(4),'mapped API has unexpected resident thunk or flags')
+ print('Exact mapped native guest APIs:',len(route_entries),'routes,',len(rows),'API slots')
 s.pack_into('<HH',image,2,len(image)%512,(len(image)+511)//512)
 out=Path(sys.argv[2]);out.write_bytes(image);out.chmod(0o755)
 print('NE code:',minimum[:3],'data/BSS:',len(blobs[3]),z[5],'fixups:',[len(x) for x in fix[:count]],'heap/stack:',heap,stack,'shared constants:',minimum[4:count])

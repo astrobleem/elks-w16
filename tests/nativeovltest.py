@@ -59,6 +59,8 @@ def inspect(elf, ne, profile="full"):
             end+=8*nrel
         ends.append(end)
     nextoff=max(ends);result=[]
+    routed=profile=="lean" and len(banks)==10
+    route_entries={}
     def group(index,headerfile,prefix,metasym):
         import re
         code=codes[index];records=fixes[index]
@@ -77,7 +79,7 @@ def inspect(elf, ne, profile="full"):
                     assert not line.strip().startswith('#')
                     header+=line
             assert condition is None
-        pairs=re.findall(r'^OVL_(?:ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, [0-9]+)?\)$',header,re.M)
+        pairs=re.findall(r'^OVL_(ENTRY|TYPED)\(([A-Za-z0-9_]+), ('+prefix+r'[A-Za-z0-9_]+)(?:, ([0-9]+))?\)$',header,re.M)
         assert pairs and len(pairs)==len(set(pairs))
         meta,size=syms[metasym];assert size==12+2*len(pairs)
         at=starts[3]+meta-bases[3]
@@ -85,8 +87,12 @@ def inspect(elf, ne, profile="full"):
         encoded=a[at+8:at+size-4];entries=s.unpack('<'+'H'*len(pairs),encoded)
         crc=s.unpack_from('<I',a,at+size-4)[0]
         assert len(set(entries))==len(entries)
-        for offset,(api,entry) in zip(entries,pairs):
-            address,z=syms[api]; assert z and any(h[3]<=address and address+z<=h[3]+h[5] for i,h in enumerate(banks[:5]) if i!=3)
+        for ident,(offset,(kind,api,entry,fail)) in enumerate(zip(entries,pairs)):
+            if routed and kind=='ENTRY':
+                assert api not in syms and api not in route_entries and fail in ('0','65535')
+                route_entries[api]=(index+1)|(ident<<3)|((fail=='65535')<<10)
+            else:
+                address,z=syms[api]; assert z and any(h[3]<=address and address+z<=h[3]+h[5] for i,h in enumerate(banks[:5]) if i!=3)
             addr,z=syms[entry];assert z and addr==bases[5+index]+offset and offset+z<=len(code)
         records.sort(key=lambda r:s.unpack_from('<H',r)[0]); places=[s.unpack_from('<H',r)[0] for r in records]
         assert all(y>=x+2 for x,y in zip(places,places[1:]))
@@ -122,6 +128,44 @@ def inspect(elf, ne, profile="full"):
         assert zlib.crc32(a[payload_off:])==crc
         result.append((payload_off,banklen,nfix,starts[3]+meta-bases[3]))
         nextoff+=banklen+4*nfix
+    if routed:
+        # Independently compare the actual C table rows, compiled RO route
+        # table and emitted NE bytes; no generator import/derived manifest.
+        import re
+        routeaddr,routesize=syms['map_api_route'];apiaddr,apisize=syms['api_table']
+        assert apisize%16==0 and routesize==apisize//8
+        assert bases[4]<=routeaddr and routeaddr+routesize<=bases[4]+banks[4][5]
+        assert bases[4]<=apiaddr and apiaddr+apisize<=bases[4]+banks[4][5]
+        source=(Path(__file__).resolve().parents[1]/'src'/'api.c').read_text().split('const struct api W16_RO_FAR api_table[] = {\n',1)[1].split('\n};',1)[0]
+        found=[]
+        for clip in (False,True):
+            rows=[];state=[];active=True
+            for line in source.splitlines():
+                tag=line.strip()
+                if tag in ('#if !W16_SMALL','#if W16_RM_CLIP','#if !W16_RM_CLIP'):
+                    yes={'#if !W16_SMALL':True,'#if W16_RM_CLIP':clip,'#if !W16_RM_CLIP':not clip}[tag]
+                    state.append((active,yes));active=active and yes
+                elif tag=='#else':
+                    prev,yes=state[-1];active=prev and not yes
+                elif tag=='#endif':active=state.pop()[0]
+                elif tag.startswith('#'):raise AssertionError(tag)
+                elif active and tag.startswith('{'):
+                    match=re.match(r'^\{\s*([KUGPSLB]),\s*(\d+),',tag);assert match
+                    mod,ord=match.groups();fn=re.search(r'\bH\((\w+)\)',tag)
+                    rows.append(('KUGPSLB'.index(mod),int(ord),fn.group(1) if fn else None))
+            assert not state
+            if len(rows)*16==apisize:found.append(rows)
+        assert len(found)==1
+        expected=[];source_names=set();raw_ro=data(banks[4]);raw_api=apiaddr-bases[4];raw_route=routeaddr-bases[4]
+        for i,(mod,ord,api) in enumerate(found[0]):
+            at=raw_api+i*16;assert raw_ro[at]==mod and s.unpack_from('<H',raw_ro,at+2)[0]==ord
+            expected.append(route_entries.get(api,0));source_names.add(api)
+            if api in route_entries:assert not(raw_ro[at+9]&11) and raw_ro[at+10:at+14]==bytes(4)
+        assert set(route_entries).issubset(source_names)
+        wanted=s.pack('<'+'H'*len(expected),*expected)
+        assert raw_ro[raw_route:raw_route+routesize]==wanted
+        assert a[starts[4]+raw_route:starts[4]+raw_route+routesize]==wanted
+        print('Exact mapped native API routes:',len(route_entries),'from',len(expected),'slots')
     assert nextoff==len(a)
     heap,stack=s.unpack_from('<HH',a,no+0x10)
     for index,(_,banklen,nfix,_) in enumerate(result):

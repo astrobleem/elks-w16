@@ -931,6 +931,10 @@ static int chk_one(struct ne_module *m, int segi, struct reloc *r, void *ctx)
             wlog("w16: %s: constant import %s used as a far address\n", m->path, api_name(idx));
             c->bad++;
         }
+#if W16_LEAN && W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+        else if (nativeovl_map_active)
+            nativeovl_map_note(idx);
+#endif
         return 0;
     }
     if (idx == -2) {

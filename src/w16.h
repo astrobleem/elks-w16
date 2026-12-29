@@ -332,6 +332,15 @@ const char *api_name(int idx);
 extern const int api_count;
 int  api_find_ord(int mod, u16 ord);
 int  api_find_name(int mod, const char *name);
+#if W16_LEAN && W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+/* Validated per-task import census and fixed internal cold API routes.
+ * Never restrict a runtime API or permit an otherwise unsupported import. */
+extern int nativeovl_map_active;
+void nativeovl_map_begin(int detail, int companion);
+void nativeovl_map_note(int idx);
+void nativeovl_map_ready(void);
+int nativeovl_api_call(u16 idx, u16 ss, u16 ap, u32 *result);
+#endif
 const char *api_known_name(int mod, u16 ord);     /* diagnostic names of unimplemented entries */
 int  api_target(int idx, u16 *seg, u16 *off);     /* far address an import binds to */
 

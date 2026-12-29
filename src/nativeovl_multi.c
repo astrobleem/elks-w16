@@ -11,6 +11,9 @@
 #define OVL_MAX_FIX 768
 #if W16_NATIVE_OVL == 4
 #include "wapi.h"
+#if W16_LEAN
+#include "api-slots.h"
+#endif
 #define OVL_BANKS 5
 #else
 #define OVL_BANKS 2
@@ -267,6 +270,7 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
     handler=(api_fn)(((u32)overlay_segments[bank]<<16)|entries[id]);
     return handler(ss,ap);
 }
+#if !(W16_LEAN && W16_NATIVE_OVL == 4)
 #define OVL_ENTRY(api,symbol,fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(0,GENERAL_##api,ss,ap,fail);}
 #include "nativeovl-entries.h"
@@ -278,10 +282,12 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
     u32 api(u16 ss,u16 ap){return overlay_call(1,ASSET_##api,ss,ap,fail);}
 #include "nativeovl-asset-entries.h"
 #undef OVL_ENTRY
+#endif
 
 #if W16_NATIVE_OVL == 4
 /* A document control cannot exist until its bank has loaded; retain it
  * for the whole task.  Free/paint calls on non-editor windows do not load it. */
+#if !W16_LEAN
 #define OVL_ENTRY(api,symbol,fail) \
     u32 api(u16 ss,u16 ap){return overlay_call(2,DOC_##api,ss,ap,fail);}
 #define OVL_TYPED(api,symbol)
@@ -296,6 +302,7 @@ static u32 overlay_call(unsigned bank,unsigned id,u16 ss,u16 ap,u16 fail)
     u32 api(u16 ss,u16 ap){return overlay_call(4,DIALOG_##api,ss,ap,fail);}
 #include "nativeovl-dialog-entries.h"
 #undef OVL_ENTRY
+#endif
 static u32 edit_address(unsigned id)
 {
     if(id>=EDIT_COUNT||load_bank(3))return 0;
@@ -332,9 +339,96 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     return f?f(w,msg,wp,lp):0;
 }
 #endif
+#if W16_LEAN && W16_NATIVE_OVL == 4
+/* One compiler-generated trusted route table serves both the validated
+ * import census and actual guest API dispatch. Existing bank admission,
+ * native code validation and typed internal entry calls stay unchanged. */
+#define W16_MAP_ROUTE_DATA 1
+#include ".ro/api-bank-map.h"
+typedef char api_map_slots_match[(NATIVEOVL_API_MAP_SLOTS==W16_API_SLOTS)?1:-1];
+int nativeovl_api_call(u16 idx,u16 ss,u16 ap,u32 *result)
+{
+    u16 route=map_api_route[idx];
+    if(!route)return 0;
+    *result=overlay_call((route&7u)-1,(route>>3)&127u,ss,ap,
+                         (route&1024u)?65535u:0);
+    return 1;
+}
+static u8 map_handler(unsigned idx)
+{
+    u8 bank=map_api_route[idx]&7u;
+    return bank ? (u8)(1u<<(bank-1)) : 0;
+}
+int nativeovl_map_active;
+static u8 map_seen[(W16_API_SLOTS+7)/8],map_banks,map_modules;
+static u8 map_detail,map_report,map_companion,map_dynamic,map_diagnostic,map_ready;
+static u16 map_count;
+void nativeovl_map_begin(int detail,int companion)
+{
+    memset(map_seen,0,sizeof(map_seen));
+    map_banks=map_modules=map_dynamic=map_diagnostic=map_ready=0;
+    map_detail=!!detail;map_report=!!(detail||opt_trace);map_companion=!!companion;map_count=0;
+    nativeovl_map_active=1;
+}
+void nativeovl_map_note(int idx)
+{
+    const struct api W16_RO_FAR *a;
+    u8 bit;
+    if(idx<0||idx>=api_count||idx>=W16_API_SLOTS)return;
+    bit=(u8)(1u<<(idx&7));
+    if(map_seen[idx>>3]&bit)return;
+    map_seen[idx>>3]|=bit;
+    ++map_count;
+    a=&api_table[idx];
+    map_modules|=(u8)(1u<<a->mod);
+    if(a->flags&API_MISSING){map_diagnostic=1;return;}
+    if(a->mod==MOD_KERNEL && (a->ord==46||a->ord==50||a->ord==95||a->ord==166))
+        map_dynamic=1;
+    map_banks|=map_handler((unsigned)idx);
+}
+static u32 map_bytes(u8 mask)
+{
+    u32 n=0;
+    if(mask&1)n+=w16_native_group.h.bytes;
+    if(mask&2)n+=w16_native_assets.h.bytes;
+    if(mask&4)n+=w16_native_doc.h.bytes;
+    if(mask&8)n+=w16_native_edit.h.bytes;
+    if(mask&16)n+=w16_native_dialog.h.bytes;
+    return n;
+}
+void nativeovl_map_ready(void)
+{
+    unsigned i;
+    map_ready=1;
+    if(!map_report)return;
+    wlog("w16: import map: unique %u modules %02x static banks %02x bytes %lu dynamic %u companion %u diagnostic %u\n",
+         map_count,map_modules,map_banks,(unsigned long)map_bytes(map_banks),
+         map_dynamic,map_companion,map_diagnostic);
+    if(map_detail)
+        for(i=0;i<W16_API_SLOTS;i++)if(map_seen[i>>3]&(1u<<(i&7)))
+            wlog("w16: map api %u %u\n",(unsigned)api_table[i].mod,(unsigned)api_table[i].ord);
+}
+/* A loaded bank is retained until task exit. Report actual resident cold
+ * code at the existing cleanup boundary; never pre-load or suppress a bank. */
+static void map_finish(void)
+{
+    u8 actual=0;
+    unsigned i;
+    if(!nativeovl_map_active||!map_ready)return;
+    nativeovl_map_active=0;
+    if(!map_report)return;
+    for(i=0;i<OVL_BANKS;i++)if(overlay_segments[i])actual|=(u8)(1u<<i);
+    wlog("w16: import map actual: banks %02x bytes %lu extra %02x unused %02x\n",
+         actual,(unsigned long)map_bytes(actual),actual&~map_banks,map_banks&~actual);
+}
+#endif
+
 void nativeovl_finish(void)
 {
     unsigned bank;
+#if W16_LEAN && W16_NATIVE_OVL == 4
+    map_finish();
+#endif
     for(bank=0;bank<OVL_BANKS;bank++)if(overlay_segments[bank]){
         u16 seg=overlay_segments[bank];overlay_segments[bank]=0;seg_free(seg);
         if(opt_trace)wlog("w16: native overlay bank %u released segment %04x\n",bank+6,seg);

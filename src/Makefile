@@ -225,6 +225,13 @@ int21route-probe: int21.o int21-route.o thunk.o mem.o w16-ne.ld
 # Default runtime: private task data, lazy UI storage and a shared read-only bank.
 # Keep these objects separate from the small native routing probe above.
 RO_OBJS = $(addprefix .ro/,$(OBJS))
+ifeq ($(W16_PROFILE),lean)
+.ro/api-bank-map.h: api.c api-slots.h .rm-clip ../scripts/nativeovl_api_map.py ../scripts/nativeovl_profile.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h nativeovl-dialog-entries.h
+	mkdir -p .ro
+	python3 ../scripts/nativeovl_api_map.py $(W16_RM_CLIP) > $@.tmp
+	mv $@.tmp $@
+nativeovl_multi.o api.o .ro/nativeovl_multi.o .ro/api.o: .ro/api-bank-map.h
+endif
 .ro/user.o .ro/menu.o: CFLAGS += -fno-inline
 # Keep cold DIB operations in the second native code bank. ia16 emits
 # valid inter-section far calls when function sections are enabled.

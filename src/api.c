@@ -178,6 +178,13 @@ u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
  * dimensions/LineDDA, MDI and shell dragging/positioning, low-level icon
  * serialization, and advanced global resource/heap notifications.
  * The app-specific builder still sees the full table by default. */
+#if W16_LEAN && W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+/* Guest-only cold routes have no resident function-pointer wrapper. The
+ * same generated internal table supplies the exact native dispatch ID. */
+#include ".ro/api-bank-map.h"
+#undef H
+#define H(f) W16_ROUTE_##f
+#endif
 const struct api W16_RO_FAR api_table[] = {
     { B,4,W16_RO_STRING("ToAscii"),14,0,H(k_ToAscii) },
     { B,5,W16_RO_STRING("AnsiToOem"),8,0,H(k_AnsiToOem) },
@@ -807,6 +814,9 @@ u32 W16_CDECL w16_api_dispatch(u16 idx)
 #if !W16_SMALL
     if(a->mod==MOD_GDI&&mf_record_api(a->ord,ss,(u16)(sp+12),&r)) { /* recorded */ }
     else
+#endif
+#if W16_LEAN && W16_NATIVE_OVL == 4 && !defined(W16_HOST)
+    if (!nativeovl_api_call(idx, ss, (u16)(sp + 12), &r))
 #endif
 #if defined(W16_SHARED_RODATA) && !defined(W16_HOST)
     /* IA-16 6.3 may issue lcall through a far object's field with DS still
