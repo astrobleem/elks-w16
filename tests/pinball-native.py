@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 from PIL import Image, ImageChops
 
@@ -55,12 +57,39 @@ def stage(args, out, mem):
     part = out/'part.img'
     part.write_bytes(raw[start:end])
 
-    def fs(*values, check=True):
-        return subprocess.run([str(args.mfs), str(part), *map(str, values)],
-                              check=check, capture_output=True)
+    stage_log = out/'staging.txt'
+    stage_log.write_text(f'carrier bytes={len(raw)} partition={start}:{end} boot={boot} mem={mem} KiB\n')
 
-    if fs('ls', '-d', '/lib/w16', check=False).returncode:
-        fs('mkdir', '/lib/w16')
+    def fs(*values):
+        command = [str(args.mfs), str(part), *map(str, values)]
+        result = subprocess.run(command, capture_output=True, text=True,
+                                errors='replace', check=False)
+        # mfs can report a missing path to stderr while returning zero.
+        # Keep both streams and the result for successful and failed commands.
+        details = (f'$ {shlex.join(command)}\nrc={result.returncode}\n'
+                   f'stdout:\n{result.stdout}\nstderr:\n{result.stderr}\n')
+        with stage_log.open('a') as receipt:
+            receipt.write(details)
+        if result.returncode:
+            raise RuntimeError('mfs staging failed:\n'+details)
+        return result
+
+    def verify_directory(path):
+        result = fs('ls', '-ld', path)
+        fields = result.stdout.strip().split()
+        if (result.stderr.strip() or not fields or not fields[0].startswith('d')
+                or fields[-1] != path):
+            raise RuntimeError(f'mfs did not verify {path} as a directory: '
+                               f'{result.stdout!r} {result.stderr!r}')
+
+    fs('stat')
+    verify_directory('/lib')
+    # ELKS mfs mkdir is idempotent (an existing inode is left unchanged).
+    # An ls exit status alone is NOT an existence test, so explicitly mkdir
+    # even when a previous ls says status 0 and verify the resulting type.
+    fs('ls', '-ld', '/lib/w16')
+    fs('mkdir', '/lib/w16')
+    verify_directory('/lib/w16')
     for rel in FILES:
         source = args.files/rel
         if not source.is_file():
@@ -79,6 +108,9 @@ def stage(args, out, mem):
     bootopts.write_text(f'## W16 native test\ndmesg=1\nhma=kernel\nxms=on\nxmsbuf=64\nconsole=ttyS0,19200\nmem={mem}\nne0=off\n')
     fs('cp', rc, '/etc/rc.sys')
     fs('cp', bootopts, '/bootopts')
+    fs('stat')
+    if part.stat().st_size != end-start:
+        raise RuntimeError('mfs changed the staged partition extent')
     img = out/'test.img'
     img.write_bytes(raw[:start]+part.read_bytes()+raw[end:])
     part.unlink()
@@ -104,6 +136,15 @@ def changed(a, b, box):
 def run(args, root, name, mem, reduced):
     out = root/name
     out.mkdir()
+    try:
+        run_case(args, out, name, mem, reduced)
+    except Exception:
+        # Retained even when staging fails before QEMU starts.
+        (out/'failure.txt').write_text(traceback.format_exc())
+        raise
+
+
+def run_case(args, out, name, mem, reduced):
     img, boot = stage(args, out, mem)
     immutable = hashlib.sha256(img.read_bytes()).digest()
     serial = out/'guest.txt'
@@ -284,6 +325,9 @@ def main():
     if not args.files.is_dir():
         p.error('files must be a staged EPT package directory')
     args.output.mkdir(parents=True, exist_ok=True)
+    cases = ('normal', 'reduced') if args.profile == 'full' else ('reduced',)
+    if any((args.output/(args.profile+'-'+name)).exists() for name in cases):
+        p.error('choose a fresh output directory for this profile')
     checksum = hashlib.sha256(args.carrier.read_bytes()).digest()
     with tempfile.TemporaryDirectory(prefix=args.profile+'-', dir=args.output) as work:
         work = Path(work)
@@ -292,14 +336,15 @@ def main():
                 run(args, work, 'normal', args.normal_mem, False)
             run(args, work, 'reduced', args.low_mem, True)
         finally:
-            # Keep screenshots, serial and QEMU logs; no multi-MB guest image
-            # artifacts. Never copy a boot image or an installed package out.
+            # Keep screenshots, staging/serial/QEMU logs, and failure details
+            # even when staging fails. Never retain multi-MB guest images or
+            # installed packages in the upload directory.
             for case in work.iterdir():
                 if case.is_dir():
                     dest = args.output/(args.profile+'-'+case.name)
                     dest.mkdir(exist_ok=False)
                     for artifact in case.iterdir():
-                        if artifact.suffix in ('.png','.txt'):
+                        if artifact.suffix in ('.png','.txt') or artifact.name in ('bootopts','rc.sys'):
                             (dest/artifact.name).write_bytes(artifact.read_bytes())
             if hashlib.sha256(args.carrier.read_bytes()).digest() != checksum:
                 raise RuntimeError('source carrier modified')
