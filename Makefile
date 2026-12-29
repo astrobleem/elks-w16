@@ -1,4 +1,4 @@
-.PHONY: all host samples test test-input clean
+.PHONY: all host samples test test-input test-pinball-native clean
 
 all:
 	$(MAKE) -C src all
@@ -147,6 +147,10 @@ test: test-input host samples
 	python3 tests/nanoxenvtest.py
 	python3 tests/cursortest.py
 	python3 tests/childcliptest.py
+
+# Required native release gate for the three distributable EPT profiles.
+test-pinball-native:
+	sh packaging/ept/check-pinball.sh
 
 clean:
 	$(MAKE) -C src clean
