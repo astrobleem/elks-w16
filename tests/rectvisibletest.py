@@ -5,7 +5,7 @@ import os,re,subprocess,tempfile
 root=Path(__file__).resolve().parents[1]
 def fn(path,name):
  s=(root/path).read_text()
- m=re.search(r'(?m)^(?:static )?(?:u32|int|void) '+name+r'\s*\([^;{}]*\)\s*\{',s)
+ m=re.search(r'(?m)^(?:static )?(?:(?:u32|int|void) |struct dcclip \*)'+name+r'\s*\([^;{}]*\)\s*\{',s)
  assert m,name
  start=s.index('{',m.start());end=start+1;depth=1
  while depth:
@@ -23,7 +23,7 @@ struct wnd{int frame,w,h,cw,ch;};
 struct dcclip{int region;};
 struct dc{struct wnd*w;int wid;u16 mapmode;i16 wx,wy,vx,vy,wex,wey,vex,vey;
 #if W16_RM_CLIP
- struct dcclip*clip;
+ struct dcclip*clip,*paint_clip;
 #endif
 };
 static struct dc display[2];
@@ -33,11 +33,11 @@ static struct dc *dc_get(u16 h){return h==0x200?&display[0]:h==0x202?&display[1]
 #define MWRECT_OUT 0
 #define MWRECT_ALLIN 1
 #define MWRECT_PARTIN 2
-static struct dcclip clip={1};
-static int region_kind,region_calls;
+static struct dcclip clip={1},paint_clip={2};
+static int region_kind,region_calls,queried_region;
 static GR_RECT queried;
 static int GrRectInRegion(int id,int x,int y,int w,int h){
- assert(id==1);queried=(GR_RECT){x,y,w,h};region_calls++;return region_kind;
+ assert(id==(display[0].paint_clip?2:1));queried_region=id;queried=(GR_RECT){x,y,w,h};region_calls++;return region_kind;
 }
 #endif
 #define DEFAULT_BITMAP 0x0aff
@@ -55,7 +55,7 @@ static u8 ram[65536];
 u8 *host_ptr(u16 s,u16 o,u16 n){assert(s==0x1000&&(u32)o+n<=sizeof(ram));return ram+o;}
 '''
 pre=pre.replace('bitmap[(i)].used','bitmaps[(i)].used')
-code=pre+''.join(fn('src/mapping.c',n) for n in ('gdi_map_init','axis','gdi_map_point','gdi_map_rect'))+''.join(fn('src/bitmap.c',n) for n in ('bi','di','memory_point','bitmap_rect_visible'))+''.join(fn('src/clip.c',n) for n in ('dc_bounds','bounded','rect_pointer','g_RectVisible'))
+code=pre+''.join(fn('src/mapping.c',n) for n in ('gdi_map_init','axis','gdi_map_point','gdi_map_rect'))+''.join(fn('src/bitmap.c',n) for n in ('bi','di','memory_point','bitmap_rect_visible'))+'\n#if W16_RM_CLIP\n'+fn('src/clip.c','dc_clip_active')+'#endif\n'+''.join(fn('src/clip.c',n) for n in ('dc_bounds','bounded','rect_pointer','g_RectVisible'))
 code+=r'''
 static int visible(u16 h,int l,int t,int r,int b){
  wr16(0x1000,0,32);wr16(0x1000,2,0x1000);wr16(0x1000,4,h);
@@ -81,7 +81,10 @@ int main(void){
  region_kind=MWRECT_PARTIN;assert(visible(0x200,-5,-5,5,5));
  assert(region_calls==2&&queried.x==0&&queried.y==0&&queried.width==5&&queried.height==5);
  region_kind=MWRECT_ALLIN;assert(visible(0x200,1,1,2,2));
- region_kind=-1;assert(!visible(0x200,1,1,2,2));d->clip=0;
+ region_kind=-1;assert(!visible(0x200,1,1,2,2));
+ /* BeginPaint uses its temporary clip, then the private DC resumes its persistent clip. */
+ d->paint_clip=&paint_clip;region_kind=MWRECT_OUT;assert(!visible(0x200,1,1,2,2)&&queried_region==2);
+ d->paint_clip=0;region_kind=MWRECT_ALLIN;assert(visible(0x200,1,1,2,2)&&queried_region==1);d->clip=0;
 #endif
  memory[0].used=1;memory[0].bitmap=DEFAULT_BITMAP;
  assert(visible(DBASE,0,0,1,1)&&!visible(DBASE,1,0,2,1));
