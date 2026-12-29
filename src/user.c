@@ -1588,6 +1588,11 @@ u32 u_CreateWindow(u16 ss, u16 ap)
             wd = scr_w >= 640 ? scr_w - (x > 0 ? x : 0) : scr_w - 32;
             h = scr_h - 32;
         }
+        /* Some pre-3.0 applications request a full-height main window
+         * at the origin with width zero. Keep other minimum sizes intact. */
+        if (!wd && !x && !y && h == scr_h && !parent && !(style & WS_POPUP) &&
+            w16_mod && w16_mod->expver < 0x0300)
+            wd = scr_w;
         if (wd < 40) wd = 40;
         if (h < 30) h = 30;
     }
