@@ -11,13 +11,15 @@ env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
 omitted = {
     "KERNEL": {154, 164, 168, 138},
     "USER": {447, 451, 445, 462, 463, 464, 170, 460, 461, 408, 459, 456, 455},
-    "GDI": {100, 123, 125, 126, 127, 175, 176, 162, 163, 372, 440, 441, 442, 443},
+    "GDI": {100, 123, 125, 126, 127, 159, 160, 175, 176, 162, 163, 372, 440, 441, 442, 443},
 }
 probe = r'''
 #include <stdio.h>
 #include "w16.h"
+#include "api-slots.h"
 int main(void) {
     int i,mod; unsigned ord; char name[64];
+    printf("S %d %d\n",api_count,W16_API_SLOTS);
     for (i=0;i<api_count;i++) {
         const struct api *a=&api_table[i];
         printf("A %u %s %u %s %u %u %u\n",a->mod,w16_modnames[a->mod],
@@ -39,14 +41,17 @@ def table(exe, input=None):
     proc=invoke(exe,input=input)
     assert proc.returncode==0,proc.stderr
     lines=proc.stdout.splitlines()
-    return [x.split()[1:] for x in lines if x.startswith("A ")], [list(map(int,x.split()[1:])) for x in lines if x.startswith("L ")]
+    rows=[x.split()[1:] for x in lines if x.startswith("A ")]
+    counts=[list(map(int,x.split()[1:])) for x in lines if x.startswith("S ")]
+    assert counts==[[len(rows),len(rows)]],counts
+    return rows, [list(map(int,x.split()[1:])) for x in lines if x.startswith("L ")]
 
 with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
     (work/"probe.c").write_text(probe)
-    def compile_probe(small):
-        name=work/("small" if small else "full")
-        subprocess.run(["cc","-O1","-g","-DW16_HOST",f"-DW16_SMALL={small}",
+    def compile_probe(small,region=0):
+        name=work/(("small" if small else "full")+str(region))
+        subprocess.run(["cc","-O1","-g","-DW16_HOST",f"-DW16_SMALL={small}",f"-DW16_RM_CLIP={region}",
                         "-fsanitize=address,undefined","-fno-pie","-no-pie",
                         "-I"+str(root/"src"),str(work/"probe.c"),str(root/"src/api.c"),
                         "-o",str(name)],check=True)
@@ -56,12 +61,25 @@ with tempfile.TemporaryDirectory() as tmp:
     def drop(row):
         return int(row[2]) in omitted.get(row[1],())
     dropped=[row for row in full_rows if drop(row)]
-    assert len(dropped)==31 and small_rows==[r for r in full_rows if not drop(r)]
+    assert len(dropped)==33 and small_rows==[r for r in full_rows if not drop(r)]
     queries="".join(f"{r[0]} {r[2]} {r[3]}\n" for r in dropped)
     _,full_lookup=table(full,queries);_,small_lookup=table(small,queries)
-    assert len(full_lookup)==len(small_lookup)==31
+    assert len(full_lookup)==len(small_lookup)==33
     assert all(min(row)>=0 for row in full_lookup)
     assert all(row==[-1]*4 for row in small_lookup)
+    assert len(full_rows)==425 and len(small_rows)==392
+    region_full=compile_probe(0,1);region_small=compile_probe(1,1)
+    rfull,_=table(region_full);rsmall,_=table(region_small)
+    assert len(rfull)==429 and len(rsmall)==396
+    assert rsmall==[r for r in rfull if not drop(r)]
+    for exe,rows in ((full,full_rows),(small,small_rows),(region_full,rfull),(region_small,rsmall)):
+        viewers=[r for r in rows if r[1]=="USER" and int(r[2]) in (147,148,149)]
+        assert [(int(r[2]),r[3],int(r[4]),int(r[5])) for r in viewers]==[
+            (147,"SetClipboardViewer",2,0),(148,"GetClipboardViewer",0,0),(149,"ChangeClipboardChain",4,0)]
+        kernel=next(r[0] for r in rows if r[1]=="KERNEL")
+        _,lookups=table(exe,"".join(f"{r[0]} {r[2]} {r[3]}\n" for r in viewers)+f"{kernel} 77 Reserved1\n")
+        assert all(min(r)>=0 for r in lookups[:3]) and lookups[3]==[-1]*4
+
 
     # Normal host Make entry point; test changes without cleaning in between.
     src=work/"src";src.mkdir()
@@ -84,16 +102,20 @@ with tempfile.TemporaryDirectory() as tmp:
     loader=host("small")
     for sample in ("dlgtest/DLGTEST.EXE","mbtest/MBTEST.EXE","apimem/APIMEM.EXE",
                    "mixedio/MIXEDIO.EXE","ordapi/ORDAPI.EXE","etotext/ETOTEXT.EXE",
-                   "userstate/USERSTAT.EXE","taskenum/TASKENUM.EXE","doserr/DOSERR.EXE",
+                   "userstate/USERSTAT.EXE","clipview/CLIPVIEW.EXE","delayclp/DELAYCLP.EXE","taskenum/TASKENUM.EXE","doserr/DOSERR.EXE",
                    "settext/SETTEXT.EXE"):
         check(loader,sample,0)
-    for sample in ("metarec/METATEST.EXE","nativeovl/OVLTEST.EXE"):
+    for sample in ("metarec/METATEST.EXE","metabit/METABIT.EXE","nativeovl/OVLTEST.EXE"):
         check(loader,sample,13)
         check(loader,sample,13,("-u",))
-    check(host("full"),"metarec/METATEST.EXE",0)
+    loader=host("full")
+    check(loader,"metarec/METATEST.EXE",0)
+    check(loader,"metabit/METABIT.EXE",0)
+    check(loader,"clipview/CLIPVIEW.EXE",0)
+    check(loader,"delayclp/DELAYCLP.EXE",0)
     lean=host("lean")
-    for sample in ("metarec/METATEST.EXE","nativeovl/OVLTEST.EXE","assetovl/ASSETQA.EXE","ordapi/ORDAPI.EXE"):
+    for sample in ("metarec/METATEST.EXE","metabit/METABIT.EXE","clipview/CLIPVIEW.EXE","delayclp/DELAYCLP.EXE","nativeovl/OVLTEST.EXE","assetovl/ASSETQA.EXE","ordapi/ORDAPI.EXE"):
         check(lean,sample,0)
     check(host("small"),"nativeovl/OVLTEST.EXE",13)
 
-print(f"SMALL: {len(full_rows)} -> {len(small_rows)} table rows, 31 omitted APIs absent by name and ordinal even with diagnostics, 10 ordinary NE samples, full/lean/small switch and strict refusal passed")
+print(f"SMALL: {len(full_rows)} -> {len(small_rows)} table rows, 33 omitted APIs absent by name and ordinal even with diagnostics, 12 ordinary NE samples, exact full/SMALL and region stub counts, full/lean/small switch and strict refusal passed")

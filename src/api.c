@@ -52,6 +52,7 @@ u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16)
 u32 u_GetFocus(u16,u16),u_GetCapture(u16,u16),u_IsChild(u16,u16),u_IsWindowEnabled(u16,u16);
 u32 u_CountClipboardFormats(u16,u16),u_EnumClipboardFormats(u16,u16),u_IsClipboardFormatAvailable(u16,u16);
 u32 u_RegisterClipboardFormat(u16,u16),u_GetClipboardFormatName(u16,u16);
+u32 u_SetClipboardViewer(u16,u16),u_GetClipboardViewer(u16,u16),u_ChangeClipboardChain(u16,u16);
 u32 u_GetClipboardOwner(u16,u16),u_AnyPopup(u16,u16),u_IsTwoByteCharPrefix(u16,u16);
 u32 u_OpenClipboard(u16,u16),u_CloseClipboard(u16,u16),u_EmptyClipboard(u16,u16);
 u32 u_SetClipboardData(u16,u16),u_GetClipboardData(u16,u16),u_GetPriorityClipboardFormat(u16,u16);
@@ -74,6 +75,7 @@ u32 g_GetBitmapBits(u16,u16),g_SetBitmapBits(u16,u16);
 u32 g_SetBitmapDimension(u16,u16),g_GetBitmapDimension(u16,u16),g_CreateBitmapIndirect(u16,u16);
 u32 g_PlayMetaFile(u16,u16),g_CreateMetaFile(u16,u16),g_CloseMetaFile(u16,u16);
 u32 g_DeleteMetaFile(u16,u16),g_EnumMetaFile(u16,u16),g_PlayMetaFileRecord(u16,u16);
+u32 g_GetMetaFileBits(u16,u16),g_SetMetaFileBits(u16,u16),g_UpdateColors(u16,u16);
 int mf_record_api(u16,u16,u16,u32 *);
 u32 g_SetTextJustification(u16,u16),g_GetCurrentPosition(u16,u16);
 u32 g_GetTextFace(u16,u16),g_GetCharWidth(u16,u16);
@@ -480,7 +482,7 @@ const struct api W16_RO_FAR api_table[] = {
 #endif
     { G, 360, W16_RO_STRING("CREATEPALETTE"), 4, 0, H(g_CreatePalette) },
     { G, 363, W16_RO_STRING("GETPALETTEENTRIES"), 10, 0, H(g_GetPaletteEntries) },
-    { G, 366, W16_RO_STRING("UPDATECOLORS"), 0, API_MISSING, 0 },
+    { G, 366, W16_RO_STRING("UPDATECOLORS"), 2, 0, H(g_UpdateColors) },
     { G, 370, W16_RO_STRING("GETNEARESTPALETTEINDEX"), 6, 0, H(g_GetNearestPaletteIndex) },
 #if !W16_SMALL
     { G, 372, W16_RO_STRING("ExtFloodFill"), 12, 0, H(g_ExtFloodFill) },
@@ -654,7 +656,12 @@ const struct api W16_RO_FAR api_table[] = {
     { G,127,W16_RO_STRING("DeleteMetaFile"),2,0,H(g_DeleteMetaFile) },
     { G,175,W16_RO_STRING("EnumMetaFile"),12,0,H(g_EnumMetaFile) },
     { G,176,W16_RO_STRING("PlayMetaFileRecord"),12,0,H(g_PlayMetaFileRecord) },
+    { G,159,W16_RO_STRING("GetMetaFileBits"),2,0,H(g_GetMetaFileBits) },
+    { G,160,W16_RO_STRING("SetMetaFileBits"),2,0,H(g_SetMetaFileBits) },
 #endif
+    { U,147,W16_RO_STRING("SetClipboardViewer"),2,0,H(u_SetClipboardViewer) },
+    { U,148,W16_RO_STRING("GetClipboardViewer"),0,0,H(u_GetClipboardViewer) },
+    { U,149,W16_RO_STRING("ChangeClipboardChain"),4,0,H(u_ChangeClipboardChain) },
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];

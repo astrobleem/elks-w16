@@ -75,7 +75,12 @@ void gdi_usebg(int on){(void)on;}
 void gdi_text_size(const char*s,int n,GR_SIZE*x,GR_SIZE*y,GR_SIZE*b){(void)s;*x=6*n;*y=13;*b=11;}
 int user_window_focused(u16 h){return h==first.hwnd;}
 u16 user_key_mods(void){return 0;}
-int clipboard_copy_text(u16 h,u16 s,u16 o,u16 n){(void)h;(void)s;(void)o;(void)n;return 0;}
+static unsigned copy_enabled,notes,destroy_on_notify;
+static char copied[16];
+int clipboard_copy_text(u16 h,u16 s,u16 o,u16 n){
+ if(!copy_enabled)return 0;
+ assert(h==first.hwnd&&n<sizeof(copied));memcpy(copied,host_ptr(s,o,n),n);copied[n]=0;return 1;
+}
 u16 clipboard_lock_text(u16*s,u16*n){(void)s;(void)n;return 0;}
 u32 global_unlock(u16 h){(void)h;return 0;}
 '''
@@ -84,6 +89,11 @@ static u32 msg(u16 id,u16 wp,u32 lp){return editmulti_message(&first,id,wp,lp);}
 static void want(const char *text){
  u16 n=msg(0xd,128,0x40000200ul);
  assert(n==strlen(text)&&!strcmp(text,(char*)in+512));
+}
+/* The notification is synchronous and may destroy the edit control. */
+void clipboard_notify_text(void){
+ ++notes;
+ if(destroy_on_notify){want("bc");editmulti_free(&first);}
 }
 int main(void){
  unsigned j;
@@ -160,7 +170,13 @@ int main(void){
  want("ab cd ef\r\nlongword\r\nz");
  msg(EM(1),0,0x00150015ul);assert(msg(WM_CHAR,'!',1));want("ab cd ef\r\nlongword\r\nz!");
  assert(msg(WM_CHAR,8,1));want("ab cd ef\r\nlongword\r\nz");
-editmulti_free(&first);editmulti_free(&second);
+/* Copy leaves text alone; cut commits before its viewer notification. */
+ strcpy((char*)in,"abc");assert(msg(0xc,0,0x40000000ul));
+ msg(EM(1),0,0x00010000ul);copy_enabled=1;
+ msg(0x0301,0,0);assert(notes==1&&!strcmp(copied,"a"));want("abc");
+ destroy_on_notify=1;assert(msg(0x0300,0,0));
+ assert(notes==2&&!strcmp(copied,"a")&&!first.multiedit);
+ editmulti_free(&first);editmulti_free(&second);
  for(j=0;j<count;++j)assert(!allocs[j].used);
  puts("Multiline local ownership, growth, overlap, lines and single-row redraw passed");
  return 0;

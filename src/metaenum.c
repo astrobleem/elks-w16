@@ -4,6 +4,8 @@
 #include "metafile-int.h"
 #if W16_LEAN && !defined(W16_HOST)
 #define g_DeleteMetaFile w16_overlay_g_DeleteMetaFile
+#define g_GetMetaFileBits w16_overlay_g_GetMetaFileBits
+#define g_SetMetaFileBits w16_overlay_g_SetMetaFileBits
 #define g_EnumMetaFile w16_overlay_g_EnumMetaFile
 #define g_PlayMetaFileRecord w16_overlay_g_PlayMetaFileRecord
 #endif
@@ -26,6 +28,19 @@ u32 g_DeleteMetaFile(u16 ss,u16 ap)
     if(!mf_open(h,&m))return 0;
     global_unlock(h);return !global_free(h);
 }
+/* Win16 memory metafile bits and HMETAFILE are the same HGLOBAL.
+ * Admit only a stream already accepted by the bounded playback parser.
+ * Restore the caller's original lock depth; no copy or new ownership. */
+static u32 meta_bits(u16 ss,u16 ap)
+{
+    struct mf_stream m;u16 h;
+    if(ap>0xfffe)return 0;
+    h=AW(0);
+    if(!mf_open(h,&m))return 0;
+    global_unlock(h);return h;
+}
+u32 g_GetMetaFileBits(u16 ss,u16 ap){return meta_bits(ss,ap);}
+u32 g_SetMetaFileBits(u16 ss,u16 ap){return meta_bits(ss,ap);}
 static int delete_obj(u16 a,u16 h)
 {wr16(a,0,h);return !!g_DeleteObject(a,0);}
 static int play(struct enumeration *e)

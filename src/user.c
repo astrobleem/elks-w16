@@ -2121,6 +2121,7 @@ static void destroy_window(struct wnd *w)
     if (w->active)                      /* already being destroyed (re-entered from WM_DESTROY) */
         return;
     w->active = 1;
+    clipboard_owner_destroying(hwnd); /* owner is live until WM_RENDERALLFORMATS completes */
     mdi_release(w);
     vlog("w16: DestroyWindow %04x\n", hwnd);
     win_send(w, WM_DESTROY, 0, 0);

@@ -90,3 +90,12 @@ int palette_entry(u16 h,u16 index,u8 *out)
  if(!data||index>=count)return 0;
  memcpy(out,data+index*4,4);return 1;
 }
+
+/* A fixed display palette has no remapped pixels to update. Win16's
+ * non-RC_PALETTE device returns FALSE for UpdateColors, including a
+ * compatible memory DC. Do not report a palette rewrite or change pixels. */
+u32 g_UpdateColors(u16 ss,u16 ap)
+{
+ (void)ss;(void)ap;
+ return 0;
+}

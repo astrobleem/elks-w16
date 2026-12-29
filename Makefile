@@ -26,6 +26,9 @@ samples:
 	sh test/idstretch/build.sh
 	sh test/nativeovl/build.sh
 	sh test/metarec/build.sh
+	sh test/metabit/build.sh
+	sh test/clipview/build.sh
+	sh test/delayclp/build.sh
 	sh test/coldovl/build.sh
 	sh test/assetovl/build.sh
 	sh test/docovl/build.sh
@@ -53,6 +56,9 @@ test: test-input host samples
 	./src/w16host test/idstretch/IDSTR.EXE
 	./src/w16host test/nativeovl/OVLTEST.EXE
 	./src/w16host test/metarec/METATEST.EXE
+	./src/w16host test/metabit/METABIT.EXE
+	./src/w16host test/clipview/CLIPVIEW.EXE
+	./src/w16host test/delayclp/DELAYCLP.EXE
 	./src/w16host test/coldovl/COLDTEST.EXE
 	./src/w16host test/assetovl/ASSETQA.EXE
 	./src/w16host test/docovl/DOCQA.EXE
@@ -94,6 +100,7 @@ test: test-input host samples
 	python3 tests/invertrecttest.py
 	python3 tests/focusrecttest.py
 	python3 tests/globaltest.py
+	python3 tests/metabitstest.py
 	python3 tests/clipboardtest.py
 	python3 tests/clipboardgditest.py
 	python3 tests/scrolltest.py

@@ -42,6 +42,12 @@ OVL_ENTRY(u_DlgDirSelect, w16_overlay_u_DlgDirSelect, 0)
 OVL_ENTRY(g_CreateMetaFile, w16_overlay_g_CreateMetaFile, 0)
 OVL_ENTRY(g_CloseMetaFile, w16_overlay_g_CloseMetaFile, 0)
 OVL_ENTRY(g_DeleteMetaFile, w16_overlay_g_DeleteMetaFile, 0)
+OVL_ENTRY(g_GetMetaFileBits, w16_overlay_g_GetMetaFileBits, 0)
+OVL_ENTRY(g_SetMetaFileBits, w16_overlay_g_SetMetaFileBits, 0)
 OVL_ENTRY(g_EnumMetaFile, w16_overlay_g_EnumMetaFile, 0)
 OVL_ENTRY(g_PlayMetaFileRecord, w16_overlay_g_PlayMetaFileRecord, 0)
 #endif
+
+OVL_ENTRY(u_SetClipboardViewer, w16_overlay_u_SetClipboardViewer, 0)
+OVL_ENTRY(u_GetClipboardViewer, w16_overlay_u_GetClipboardViewer, 0)
+OVL_ENTRY(u_ChangeClipboardChain, w16_overlay_u_ChangeClipboardChain, 0)

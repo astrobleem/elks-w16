@@ -413,7 +413,7 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     struct multi_edit *e=w->multiedit,*q;
     u16 n=0,s=(u16)(lp>>16),o=(u16)lp,a,b,p,top=e->top,left=e->left,change=lo(e);
     char bytes[2];
-    int one=0;u8 group=0;
+    int one=0,clipboard_changed=0;u8 group=0;
     if(msg==EM(12)){
         /* The previous buffer becomes the caller's responsibility. */
         n=local_size_for(e->m,wp);
@@ -484,14 +484,20 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     case EM(30): return line_number(e,e->top);
     case 0x0301: /* WM_COPY */
         a=lo(e);b=hi(e);
-        if(b>a)clipboard_copy_text(w->hwnd,e->m->dgroup,e->buf+a,b-a);
+        if(b>a&&clipboard_copy_text(w->hwnd,e->m->dgroup,e->buf+a,b-a))clipboard_notify_text();
         return 0;
     case 0x0300: /* WM_CUT */
     case 0x0303: /* WM_CLEAR */
         a=lo(e);b=hi(e);
         if((w->style&ES_READONLY)||a==b)return 0;
-        if(msg==0x0300 && !clipboard_copy_text(w->hwnd,e->m->dgroup,e->buf+a,b-a))return 0;
-        if(!edit_splice(e,a,b,0,0,0,0,0))return 0;
+        if(msg==0x0300){
+            if(!clipboard_copy_text(w->hwnd,e->m->dgroup,e->buf+a,b-a))return 0;
+            clipboard_changed=1;
+        }
+        if(!edit_splice(e,a,b,0,0,0,0,0)){
+            if(clipboard_changed)clipboard_notify_text();
+            return 0;
+        }
         break;
     case 0x0302: { /* WM_PASTE */
         u16 h,cap_bytes;
@@ -559,5 +565,6 @@ u32 editmulti_message(struct wnd *w,u16 msg,u16 wp,u32 lp)
     e->modified=1;
     repaint(w,e,change,top,left,one);
     notify_change(w);
+    if(clipboard_changed)clipboard_notify_text();
     return 1;
 }

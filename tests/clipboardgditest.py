@@ -37,6 +37,7 @@ static u16 display_saved;
 static int saved_object(u16 h){return h&&display_saved==h;}
 struct wnd {int used;};static struct wnd window;
 struct wnd *win_get(u16 h){return h==0x100?&window:0;}
+u32 win_send(struct wnd*w,u16 m,u16 p,u32 l){assert(w==&window&&m==0x0307&&!p&&!l);return 0;}
 static int global_clipboard_take(u16 h){(void)h;return 0;}
 static void global_clipboard_release(u16 h){(void)h;assert(!"unexpected global handle");}
 static u16 global_alloc(u32 bytes,u16 flags){(void)bytes;(void)flags;assert(!"unexpected global allocate");return 0;}
