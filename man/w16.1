@@ -42,6 +42,19 @@ as an alternative to Full. Both use real-mode native overlays and
 do not require EMS. The packages replace each other and install the
 same w16 and pinball commands. Return to stable Full with
 .B ept install w16.
+.PP
+On a real-mode QEMU VGA system with 392 KiB of free conventional
+memory, Full could not start the Nano-X server while Lean and Small
+ran the bundled Pinball. Full ran Pinball with 432 KiB free in the
+same setup. These are observations, not fixed minimums: the largest
+contiguous free block, display server and other resident programs
+also affect startup. If Pinball reports that it cannot connect to
+Nano-X, inspect free blocks with
+.B meminfo -mf,
+close unused programs, or use Lean or Small. If you can pause
+networking,
+.B net stop
+frees its memory.
 .SH METAFILES
 Full and Lean support an in-memory subset of standard Windows Metafile
 (WMF) records: lines, rectangles, ellipses, basic pens/brushes and drawing

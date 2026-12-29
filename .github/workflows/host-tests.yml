@@ -10,10 +10,17 @@ permissions:
 
 jobs:
   host:
+    # Preserve the existing Host checks status as a failing gate if native
+    # Pinball fails, rather than letting a separate optional job be ignored.
+    needs: native-pinball
+    if: always()
     name: Loader, dialogs and keyboard regressions
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: Require successful native Pinball gate
+        if: needs.native-pinball.result != 'success'
+        run: exit 1
       - uses: actions/checkout@v4
       - name: Check PC and native Tandy keyboard layouts
         run: make test-input
@@ -63,3 +70,59 @@ jobs:
           MWDIR="$RUNNER_TEMP/microwindows" python3 tests/elksrawkbdtest.py
           MWDIR="$RUNNER_TEMP/microwindows" python3 tests/cgamonodrivertest.py
           python3 test/ept-com1.py "$RUNNER_TEMP/microwindows"
+
+  native-pinball:
+    name: Native EPT Pinball gameplay (Full / Lean / Small)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native ELKS build and QEMU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential texinfo libncurses5-dev libelf-dev ncompress nasm libsdl2-dev qemu-system-x86 python3-pil bison flex wget
+      - name: Check out the pinned real-mode ELKS carrier source
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/elks-native"
+          git -C "$RUNNER_TEMP/elks-native" remote add origin https://github.com/ghaerr/elks.git
+          git -C "$RUNNER_TEMP/elks-native" fetch --depth 1 origin da70efa9e3a71766dd68ebabd22030247926744f
+          git -C "$RUNNER_TEMP/elks-native" checkout --detach FETCH_HEAD
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/elks-native/cross
+          key: pinball-ia16-${{ runner.os }}-da70efa9e3a71766dd68ebabd22030247926744f
+      - name: Build stock real-mode ELKS and its Minix boot image
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/elks-native"
+          source ./env.sh
+          if ! test -x "$CROSSDIR/bin/ia16-elf-gcc"; then
+            mkdir -p "$CROSSDIR"
+            tools/build.sh
+          fi
+          make defconfig
+          cp ibmpc-1440-nc.config .config
+          make -j2 all
+          make -C image hd64mbr-minix
+      - name: Fetch the exact pinned EPT inputs
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 https://codeload.github.com/ghaerr/microwindows/tar.gz/ac1063aec73d341db04d5f08aa8eb601215a69bc -o "$RUNNER_TEMP/microwindows.tar.gz"
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/astrobleem/wonderland-pinball/1dee8af4f502eaf27f3186d70837b425f4905515/windows/PINBALL.EXE -o "$RUNNER_TEMP/PINBALL.EXE"
+      - name: Build and play the distributed Pinball in all three EPT profiles
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/elks-native/env.sh"
+          export W16_PINBALL_TEST_IMAGE="$TOPDIR/image/hd64mbr-minix.img"
+          export W16_PINBALL_MW_ARCHIVE="$RUNNER_TEMP/microwindows.tar.gz"
+          export W16_PINBALL_EXE="$RUNNER_TEMP/PINBALL.EXE"
+          export W16_PINBALL_TEST_OUTPUT="$RUNNER_TEMP/pinball-native"
+          make test-pinball-native
+      - name: Retain native screenshots and guest logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pinball-native-results
+          path: ${{ runner.temp }}/pinball-native/*/*
+          if-no-files-found: ignore
