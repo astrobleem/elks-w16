@@ -11,6 +11,7 @@ samples:
 	sh test/dlgtest/build.sh
 	sh test/mbtest/build.sh
 	sh test/userstate/build.sh
+	sh test/peekfilter/build.sh
 	sh test/ordapi/build.sh
 	sh test/focusrect/build.sh
 	sh test/taskenum/build.sh
@@ -42,6 +43,7 @@ test-input:
 test: test-input host samples
 	bash tests/hosttest.sh
 	./src/w16host test/userstate/USERSTAT.EXE
+	./src/w16host test/peekfilter/PEEKQA.EXE
 	./src/w16host test/ordapi/ORDAPI.EXE
 	./src/w16host test/focusrect/FOCUS.EXE
 	./src/w16host test/taskenum/TASKENUM.EXE
@@ -90,6 +92,7 @@ test: test-input host samples
 	python3 tests/registeredtest.py
 	python3 tests/carettest.py
 	python3 tests/timertest.py
+	python3 tests/peekfiltertest.py
 	python3 tests/focustest.py
 	python3 tests/doubleclicktest.py
 	python3 tests/lineddatest.py

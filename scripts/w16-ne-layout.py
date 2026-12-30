@@ -43,6 +43,9 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
         # retain every existing group limit by placing this one helper
         # in the first resident bank (no overlay or handler changes).
         near=near.replace(comment,comment+'\n        *user.o(".fartext.s.list_directory.*%s")\n'%suffix,1)
+        # Filtered PeekMessage adds resident queue/timer helpers. In mode 0
+        # keep them in the first ordinary code bank, not the already full third.
+        near=near.replace(comment,comment+'\n'+''.join('        *user.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in ('peek_match','peek_filtered')),1)
         # The expanded window data query fits in the first resident bank.
         near=near.replace(comment,comment+'\n        *user.o(".fartext.s.u_GetWindowLong.*%s")\n'%suffix,1)
         # The combined class/window-data contract adds resident class
