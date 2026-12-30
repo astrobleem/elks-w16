@@ -190,7 +190,7 @@ if overlay and routed:
  need(apisize%16==0 and routesize==apisize//8,'mapped API table size mismatch')
  need(bases[4]<=routebase and routebase+routesize<=bases[4]+len(blobs[4]),'mapped API route not resident read-only')
  need(bases[4]<=apibase and apibase+apisize<=bases[4]+len(blobs[4]),'mapped API table not resident read-only')
- matches=[list(api_rows(clip)) for clip in (False,True)]
+ matches=[list(api_rows(clip,sfx)) for clip in (False,True) for sfx in (False,True)]
  rows=[r for r in matches if len(r)*16==apisize]
  need(len(rows)==1,'mapped API profile row count mismatch')
  rows=rows[0];actual=blobs[4][routebase-bases[4]:routebase-bases[4]+routesize]

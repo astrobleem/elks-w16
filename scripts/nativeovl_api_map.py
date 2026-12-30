@@ -12,7 +12,7 @@ groups = (
     "nativeovl-dialog-entries.h"
 )
 entry = re.compile(r"^OVL_(ENTRY|TYPED)\((\w+),\s*(\w+)(?:,\s*(\d+))?\)$")
-row = re.compile(r'^\s*\{\s*([KUGPSLB]),\s*(\d+),\s*W16_RO_STRING\("[^"]+"\)')
+row = re.compile(r'^\s*\{\s*([KUGPSLBX]),\s*(\d+),\s*W16_RO_STRING\("[^"]+"\)')
 handler = re.compile(r"\bH\((\w+)\)")
 
 def banks():
@@ -42,7 +42,7 @@ def banks():
             ident += 1
     return out
 
-def api_rows(clip):
+def api_rows(clip, sfx=False):
     source = (src / "api.c").read_text()
     text = source.split("const struct api W16_RO_FAR api_table[] = {\n", 1)[1]
     text = text.split("\n};", 1)[0]
@@ -50,7 +50,7 @@ def api_rows(clip):
     stack = []
     conds = {"#if !W16_SMALL": True,
              "#if W16_RM_CLIP": clip,
-             "#if !W16_RM_CLIP": not clip}
+             "#if !W16_RM_CLIP": not clip, "#if W16_SFX_BROKER": sfx}
     for line in text.splitlines():
         directive = line.strip()
         if directive in conds:
@@ -70,7 +70,7 @@ def api_rows(clip):
                 raise ValueError("unhandled API row: " + directive)
             if active:
                 mod, ordstr = matched.groups()
-                key = ("KUGPSLB".index(mod), int(ordstr))
+                key = ("KUGPSLBX".index(mod), int(ordstr))
                 matches = handler.findall(line)
                 if len(matches) == 1:
                     yield (*key, matches[0])
@@ -82,9 +82,9 @@ def api_rows(clip):
     if stack:
         raise ValueError("unterminated API conditional")
 
-def render(clip):
+def render(clip, sfx=False):
     group = banks()
-    rows = [name for _, _, name in api_rows(clip)]
+    rows = [name for _, _, name in api_rows(clip, sfx)]
     nums = [group.get(name, 0) for name in rows]
     if not nums or not set(group).issubset(rows):
         raise ValueError("orphan/missing native API wrapper")
@@ -101,6 +101,6 @@ def render(clip):
     print("#endif")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("0", "1"):
+    if len(sys.argv) not in (2, 3) or any(s not in ("0", "1") for s in sys.argv[1:]):
         raise SystemExit("usage: nativeovl_api_map.py 0|1")
-    render(sys.argv[1] == "1")
+    render(sys.argv[1] == "1", len(sys.argv) == 3 and sys.argv[2] == "1")

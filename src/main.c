@@ -317,6 +317,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     nativeovl_map_begin(opt_import_map, !!(dllpath || auxpath));
 #endif
     w16_t0=now_ms();
+    w16_sound_trace_begin();
     {
         extern int W16_CDECL w16_cpu_is_nec(void);
         vlog("w16: CPU %s\n", w16_cpu_is_nec() ? "NEC V20/V30 (AAD ignores its base operand)" : "Intel 8086/8088 class");
@@ -338,14 +339,20 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
      * segments consume conventional memory. Keep this connection open so
      * an automatically started, non-persistent server survives loading;
      * user_init's GrOpen reuses it. Check-only must remain graphics-free. */
+    if (!e && !checkonly) {
+        w16_sound_trace_preload();
+        w16_sound_prepare(path);
+    }
     if (!e && !checkonly && GrOpen() < 0) {
+        w16_sound_shutdown();
+        w16_sound_trace_report();
         wlog("w16: cannot connect to the Nano-X server before loading the program\n");
         ne_free(&m);
         w16_thunk_done();
         /* Match check-only teardown: do not return through the ELKS CRT. */
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
-    if (!e && !checkonly) { graphics_open = 1; w16_graphics_active(1); }
+    if (!e && !checkonly) { graphics_open = 1; w16_graphics_active(1); w16_sound_trace_graphics(); }
 #ifdef W16_STARTUP_TRACE
     wlog("w16: GrOpen completed\n");
 #endif
@@ -377,7 +384,7 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     if (!e) e = task_setup(&m,path,argc,argv);
     if (e) {
         ne_free(&m); ne_free(&aux); ne_free(&dll);
-        if (graphics_open) { GrClose(); w16_graphics_active(0); }
+        if (graphics_open) { w16_sound_shutdown(); GrClose(); w16_graphics_active(0); w16_sound_trace_report(); }
         wlog("w16: %s rejected: %s\n", path, ne_errstr(e));
         w16_thunk_done();
         /* Never unwind through the ELKS medium-model CRT on rejection. */
@@ -399,9 +406,11 @@ void w16_run(const char *path,int argc,char **argv,const char *dllpath,const cha
     w16_mod = &m;
     w16_aux = auxpath ? &aux : 0;
     if (user_init()) {
+        w16_sound_shutdown();
         ne_free(&m); ne_free(&aux); ne_free(&dll);
         GrClose();
         w16_graphics_active(0);
+        w16_sound_trace_report();
         w16_thunk_done();
         launch_reply(8);session_shutdown();launch_finish();exit(1);
     }
@@ -465,6 +474,7 @@ finished:
         w16_aux=0;
         ne_free(&m); ne_free(&aux); ne_free(&dll);
         w16_thunk_done();
+        w16_sound_trace_report();
         wlog("w16: program exited with code %u; freed %u segments + PSP/environment (%lu bytes)\n", code, nseg,
              (unsigned long)bytes);
     }

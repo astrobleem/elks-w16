@@ -19,6 +19,19 @@ CFLAGS  = -mcmodel=medium -melks-libc -march=i8086 -mtune=i8086 -Os -mregparmcal
 OBJS    = shell.o legacy.o main.o ne.o api.o mem.o kernel.o localheap.o files.o filelist.o palette.o global.o session.o int21.o int21-route.o taskimage.o taskimage-asm.o launch.o icon.o drag.o clipboard.o caret.o user.o winproc.o ownerbutton.o editmulti.o resource.o scrollbar.o menu.o cursor.o pointer.o gdi.o clip.o mapping.o polygon.o oval.o bitmap.o bitmap_assets.o rasterfont.o dib.o rect.o registered.o textlayout.o linedda.o enumobj.o enumfont.o fontquery.o keyscan.o windowenum.o justify.o metafile.o metacore.o metarec.o metaenum.o displayic.o ansistr.o dlgtmpl.o statictext.o profile.o thunk.o
 
 
+W16_SFX_BROKER ?= 0
+ifneq ($(filter $(W16_SFX_BROKER),0 1),$(W16_SFX_BROKER))
+$(error W16_SFX_BROKER must be 0 or 1)
+endif
+CFLAGS += -DW16_SFX_BROKER=$(W16_SFX_BROKER)
+ifeq ($(W16_SFX_BROKER),1)
+OBJS += soundext.o
+endif
+$(OBJS) $(addprefix .ro/,$(OBJS)): .rm-sfx
+.PHONY: force-sfx
+.rm-sfx: force-sfx
+	@if test "$$(cat $@ 2>/dev/null)" != "$(W16_SFX_BROKER)"; then printf "%s\n" "$(W16_SFX_BROKER)" > $@.tmp && mv $@.tmp $@; fi
+
 # General-purpose fixed profiles: full (default, existing API surface) or
 # small (ordinary application API subset and lazy bitmap descriptors).
 # Unlike tools/w16compact.py, this does not inspect or patch any guest.
@@ -44,6 +57,11 @@ user.o menu.o: CFLAGS += -fno-inline
 
 # Optional real-mode native cold-handler overlay; ordinary image is unchanged.
 W16_NATIVE_OVL ?= 0
+ifeq ($(W16_SFX_BROKER),1)
+ifneq ($(W16_NATIVE_OVL),4)
+$(error Opt-in W16_SFX_BROKER=1 requires W16_NATIVE_OVL=4)
+endif
+endif
 ifeq ($(W16_PROFILE),lean)
 ifneq ($(W16_NATIVE_OVL),4)
 $(error W16_PROFILE=lean requires W16_NATIVE_OVL=4)
@@ -187,12 +205,12 @@ HOSTCFLAGS = -DW16_HOST -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-
 
 host: w16host
 
-w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry .rm-profile
-	$(HOSTCC) $(HOSTCFLAGS) -DW16_SMALL=$(W16_SMALL) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
+w16host: main.c ne.c api.c mem.c dlgtmpl.c profile.c w16.h wapi.h .rm-entry .rm-profile .rm-sfx
+	$(HOSTCC) $(HOSTCFLAGS) -DW16_SMALL=$(W16_SMALL) -DW16_STABLE_ENTRIES=$(W16_STABLE_ENTRIES) -DW16_SFX_BROKER=$(W16_SFX_BROKER) -o $@ main.c ne.c api.c mem.c dlgtmpl.c profile.c
 
 clean:
 	rm -f *.o w16 w16host w16-medium.ld w16-medium.ld.tmp rasterfont-data.h rasterfont-data.h.tmp w16-ne.ld w16-ne.ld.tmp w16-ne.elf w16.ne w16-ro.elf w16-ro.ne
-	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp .rm-nativeovl .rm-nativeovl.tmp .rm-profile .rm-profile.tmp
+	rm -rf .ro .rm-rle4 .rm-rle4.tmp .rm-clip .rm-clip.tmp .rm-pattern .rm-pattern.tmp .rm-resource .rm-resource.tmp .rm-exports .rm-exports.tmp .rm-entry .rm-entry.tmp .rm-nativeovl .rm-nativeovl.tmp .rm-profile .rm-profile.tmp .rm-sfx .rm-sfx.tmp
 
 .PHONY: all w16 check-native-kernel host clean
 
@@ -226,9 +244,9 @@ int21route-probe: int21.o int21-route.o thunk.o mem.o w16-ne.ld
 # Keep these objects separate from the small native routing probe above.
 RO_OBJS = $(addprefix .ro/,$(OBJS))
 ifeq ($(W16_PROFILE),lean)
-.ro/api-bank-map.h: api.c api-slots.h .rm-clip ../scripts/nativeovl_api_map.py ../scripts/nativeovl_profile.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h nativeovl-dialog-entries.h
+.ro/api-bank-map.h: api.c api-slots.h .rm-clip .rm-sfx ../scripts/nativeovl_api_map.py ../scripts/nativeovl_profile.py nativeovl-entries.h nativeovl-asset-entries.h nativeovl-doc-entries.h nativeovl-edit-entries.h nativeovl-dialog-entries.h
 	mkdir -p .ro
-	python3 ../scripts/nativeovl_api_map.py $(W16_RM_CLIP) > $@.tmp
+	python3 ../scripts/nativeovl_api_map.py $(W16_RM_CLIP) $(W16_SFX_BROKER) > $@.tmp
 	mv $@.tmp $@
 nativeovl_multi.o api.o .ro/nativeovl_multi.o .ro/api.o: .ro/api-bank-map.h
 endif

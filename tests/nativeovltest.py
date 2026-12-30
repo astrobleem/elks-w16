@@ -146,21 +146,21 @@ def inspect(elf, ne, profile="full"):
         assert bases[4]<=apiaddr and apiaddr+apisize<=bases[4]+banks[4][5]
         source=(Path(__file__).resolve().parents[1]/'src'/'api.c').read_text().split('const struct api W16_RO_FAR api_table[] = {\n',1)[1].split('\n};',1)[0]
         found=[]
-        for clip in (False,True):
+        for clip,sfx in ((c,x) for c in (False,True) for x in (False,True)):
             rows=[];state=[];active=True
             for line in source.splitlines():
                 tag=line.strip()
-                if tag in ('#if !W16_SMALL','#if W16_RM_CLIP','#if !W16_RM_CLIP'):
-                    yes={'#if !W16_SMALL':True,'#if W16_RM_CLIP':clip,'#if !W16_RM_CLIP':not clip}[tag]
+                if tag in ('#if !W16_SMALL','#if W16_RM_CLIP','#if !W16_RM_CLIP','#if W16_SFX_BROKER'):
+                    yes={'#if !W16_SMALL':True,'#if W16_RM_CLIP':clip,'#if !W16_RM_CLIP':not clip,'#if W16_SFX_BROKER':sfx}[tag]
                     state.append((active,yes));active=active and yes
                 elif tag=='#else':
                     prev,yes=state[-1];active=prev and not yes
                 elif tag=='#endif':active=state.pop()[0]
                 elif tag.startswith('#'):raise AssertionError(tag)
                 elif active and tag.startswith('{'):
-                    match=re.match(r'^\{\s*([KUGPSLB]),\s*(\d+),',tag);assert match
+                    match=re.match(r'^\{\s*([KUGPSLBX]),\s*(\d+),',tag);assert match
                     mod,ord=match.groups();fn=re.search(r'\bH\((\w+)\)',tag)
-                    rows.append(('KUGPSLB'.index(mod),int(ord),fn.group(1) if fn else None))
+                    rows.append(('KUGPSLBX'.index(mod),int(ord),fn.group(1) if fn else None))
             assert not state
             if len(rows)*16==apisize:found.append(rows)
         assert len(found)==1

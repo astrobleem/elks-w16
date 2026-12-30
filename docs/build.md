@@ -686,3 +686,29 @@ cover the edit or labels. The table's optional icon is still absent.
 Using the same source before the descriptor change and the same Tandy
 Nano-X client, the full NE runtime was 231,746 bytes and the first
 compact one was 177,498 bytes. The current compact runtime is 177,946 bytes.
+
+### Optional REV/88 sound broker and PC-98
+
+The default W16/EPT package remains unchanged and silent. To build the
+experimental typed W16SFX broker, select Lean or Small with
+`W16_NATIVE_OVL=4 W16_SFX_BROKER=1`. Build its small native helper with
+`TOPDIR=/path/to/elks sh scripts/build-w16snd.sh` and install just that
+helper as `/lib/w16/w16snd` (executable).
+
+For real-mode PC-98, the existing Microwindows PC-98 driver can be built
+with `NANOX_DISPLAY=pc98 W16_EPT_LOW_RAM=1 W16_OPTIONAL_COM1=1` using
+`scripts/build-nanox-vga.sh`. Use its matching medium client archive
+and headers for W16's `MWDIR`, and select the installed PC-98 server
+with `NXSERVER`. The PC-98 driver is 640x400x16; use the existing tty
+keyboard backend. The 639 KiB emulator test used a compact kernel
+bootopts profile: `heap=22000 task=8 file=36 inode=52 buf=16 cache=4`,
+XMS off. This is not an automatic boot-configuration change.
+
+Set `W16_SFX=26k` for the idle 26/K YM2203 board on real-mode PC-98;
+`tandy`, `adlib` and `speaker` remain separate IBM-PC choices.
+Only one backend may own the cooperative audio lease. Do not run
+another hardware sound player concurrently. The broker refuses a
+wrong platform or protected mode; mute, watchdog expiry and exit
+silence the owned voices. The optional guest interface transports
+bounded effect frames, never hardware addresses. A PC-98 emulator
+was used for testing; physical PC-98 operation is not yet verified.

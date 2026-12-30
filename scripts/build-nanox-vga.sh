@@ -1,6 +1,6 @@
 #!/bin/sh
 # ELKS_KBD=scancode opts into US set-1 on stock CONFIG_KEYBOARD_SCANCODE kernels; default tty.
-# Isolated VGA build, or opt-in Tandy mode 09h with a reservation-capable kernel.
+# Isolated VGA build, or opt-in Tandy mode 09h or stock PC-98 640x400x16.
 # TOPDIR=built-elks MWDIR=baseline-patched-microwindows sh scripts/build-nanox-vga.sh
 # NANOX_REGIONS=1 opts into dynamic clipping regions.
 # NANOX_DISPLAY=tandy selects 320x200x16. NANOX_PMR_DIR is optional and
@@ -17,9 +17,10 @@ if test -n "${NANOX_TARGET:-}" && test -n "${NANOX_DISPLAY:-}" && test "$NANOX_T
     printf 'NANOX_TARGET and NANOX_DISPLAY select different outputs\n' >&2; exit 2
 fi
 case "${NANOX_TARGET:-${NANOX_DISPLAY:-vga}}" in
-    vga) DEFAULT_HEAP=0x8000; SCREEN_TANDY=n; LABEL="VGA 640x480"; DEFAULT_OUT="$ROOT/build/nanox-vga";;
-    tandy) DEFAULT_HEAP=0x2000; SCREEN_TANDY=y; LABEL="Tandy 320x200"; DEFAULT_OUT="$ROOT/build/nanox-tandy";;
-    *) printf 'NANOX_DISPLAY must be vga or tandy\n' >&2; exit 1;;
+    vga) PC98=; DEFAULT_HEAP=0x8000; SCREEN_TANDY=n; LABEL="VGA 640x480"; DEFAULT_OUT="$ROOT/build/nanox-vga";;
+    tandy) PC98=; DEFAULT_HEAP=0x2000; SCREEN_TANDY=y; LABEL="Tandy 320x200"; DEFAULT_OUT="$ROOT/build/nanox-tandy";;
+    pc98) PC98=y; DEFAULT_HEAP=0x2000; SCREEN_TANDY=n; LABEL="PC-98 640x400"; DEFAULT_OUT="$ROOT/build/nanox-pc98";;
+    *) printf 'NANOX_DISPLAY must be vga, tandy or pc98\n' >&2; exit 1;;
 esac
 OUT=${VGA_OUT:-$DEFAULT_OUT}
 mkdir -p "$OUT"
@@ -37,7 +38,11 @@ esac
 command -v "$CC" >/dev/null
 command -v "$AR" >/dev/null
 test -f "$TOPDIR/.config"
-if test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
+if test "$PC98" = y; then
+    test "${ELKS_KBD:-tty}" = tty || { echo "PC-98 requires the existing tty keyboard backend" >&2; exit 2; }
+    TANDY_FLAGS=-DCONFIG_ARCH_PC98=1
+    TANDY_LOCAL=
+elif test "$SCREEN_TANDY" = y && test "${NANOX_STOCK_TANDY:-0}" = 1; then
     TANDY_FLAGS=-DSCREEN_TANDY=1
     TANDY_LOCAL=
 elif test "$SCREEN_TANDY" = y; then
@@ -83,7 +88,7 @@ done
 if test "${NANOX_PALETTE16:-0}" = 1; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-palette16.patch"
 fi
-if test "${NANOX_VGA_WORDMASK:-0}" = 1 && test "$SCREEN_TANDY" = n; then
+if test "${NANOX_VGA_WORDMASK:-0}" = 1 && test "$SCREEN_TANDY" = n && test -z "$PC98"; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-vga-wordmask.patch"
 fi
 ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-autostart.sh"
@@ -163,8 +168,8 @@ fi
 # Baseline hardcodes 8 KiB; change only our disposable copy to accept an override.
 sed 's/-maout-heap=0x2000/-maout-heap=$(NANOX_HEAP)/g' "$WORK/src/Makefile.elks" > "$WORK/src/Makefile.vga"
 # Empty PC98 is essential: upstream uses ifdef, so even CONFIG_ARCH_PC98=n selects it.
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" clean
-make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98= SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" \
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98="$PC98" SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" clean
+make -C "$WORK/src" -f Makefile.vga CONFIG_ARCH_PC98="$PC98" SCREEN_TANDY="$SCREEN_TANDY" SCREEN_CGA=n LOCALFLAGS="$TANDY_LOCAL" \
     ELKS_KBD="${ELKS_KBD:-tty}" NANOX_HEAP="$NANOX_HEAP" bin/nano-x
 mkdir -p "$WORK/medium"
 for source in nanox/client.c nanox/nxproto.c nanox/nxutil.c drivers/osdep.c; do

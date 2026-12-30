@@ -307,7 +307,25 @@ int  prof_put(const char *path, const char *app, const char *key, const char *va
 #define MOD_SOUND  4       /* no play device: OpenSound reports zero voices */
 #define MOD_SHELL  5       /* built-in application About dialog */
 #define MOD_KEYBOARD 6      /* fixed Western ANSI / US OEM conversion */
-#define NMODS      7
+#define MOD_W16SFX 7      /* optional explicit real-mode sound broker */
+#if W16_SFX_BROKER
+#define NMODS      8
+void w16_sound_shutdown(void);
+void w16_sound_trace_begin(void);
+void w16_sound_trace_preload(void);
+void w16_sound_trace_graphics(void);
+void w16_sound_prepare(const char *path);
+void w16_sound_trace_lookup(unsigned resolved);
+void w16_sound_trace_report(void);
+#else
+#define NMODS 7
+#define w16_sound_shutdown() ((void)0)
+#define w16_sound_trace_begin() ((void)0)
+#define w16_sound_trace_preload() ((void)0)
+#define w16_sound_trace_graphics() ((void)0)
+#define w16_sound_prepare(path) ((void)0)
+#define w16_sound_trace_report() ((void)0)
+#endif
 extern const char *const w16_modnames[NMODS];
 
 #define API_MISSING 0x08   /* diagnostic trap, disabled by default */

@@ -146,6 +146,20 @@ static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
  return 0;
 }
 #define BUILTIN_KEYBOARD 0xfff0u /* not a real-mode DGROUP */
+#define BUILTIN_W16SFX 0xfff1u
+#if W16_SFX_BROKER
+static int is_sfx_module(u16 seg,u16 off)
+{
+ const char *p="W16SFX";u16 i;
+ if(!(seg||off)||(u32)off+7>0x10000UL||((u32)seg<<4)+off+7>0x100000UL)return 0;
+ for(i=0;i<6;i++){
+  u8 c=rd8(seg,off+i);
+  if(c>='a'&&c<='z')c-=32;
+  if(c!=(u8)p[i])return 0;
+ }
+ return !rd8(seg,off+6);
+}
+#endif
 static int is_keyboard_module(u16 seg,u16 off)
 {
     const char *p="KEYBOARD";
@@ -186,7 +200,13 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
  if(ap>0xfffcu || !w16_mod || !w16_mod->loaded)return 0;
  m=module_from_name(AW(2),AW(0),1);
  if(m)return m->dgroup;
+#if W16_SFX_BROKER
+ if(is_keyboard_module(AW(2),AW(0)))return BUILTIN_KEYBOARD;
+ if(is_sfx_module(AW(2),AW(0))){w16_sound_trace_lookup(0);return BUILTIN_W16SFX;}
+ return 0;
+#else
  return is_keyboard_module(AW(2),AW(0))?BUILTIN_KEYBOARD:0;
+#endif
 }
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
@@ -210,8 +230,13 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
  int builtin,idx;
  char name[64];
  if(ap>0xfffau)return 0;
+#if W16_SFX_BROKER
+ h=AW(4);builtin=h==BUILTIN_KEYBOARD?MOD_KEYBOARD:h==BUILTIN_W16SFX?MOD_W16SFX:-1;
+ m=builtin>=0?w16_mod:task_instance_module(h);
+#else
  h=AW(4);builtin=h==BUILTIN_KEYBOARD;
  m=builtin?w16_mod:task_instance_module(h);
+#endif
  if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
  off=AW(0);seg=AW(2);
  if(seg) {
@@ -221,10 +246,19 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
   }
   if(!i||i==sizeof(name))return 0;
  }
+#if W16_SFX_BROKER
+ if(builtin>=0){
+  idx=seg?api_find_name(builtin,name):api_find_ord(builtin,off);
+  if(api_target(idx,&s,&o))return 0;
+  if(builtin==MOD_W16SFX)w16_sound_trace_lookup(1);
+  return ((u32)s<<16)|o;
+ }
+#else
  if(builtin){
   idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
   return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
+#endif
 #if W16_STABLE_ENTRIES
  return ne_export_target(m,seg?name:0,seg?0:off,&s,&o)?0:((u32)s<<16)|o;
 #else
@@ -556,6 +590,7 @@ void kernel_shutdown(void)
     }
 #endif
     int n = 0;
+    w16_sound_shutdown();
     files_shutdown();
     clipboard_shutdown();
     global_shutdown();

@@ -17,8 +17,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = "KUGPSLB"
-ROW = re.compile(r"^\s*\{\s*([KUGPSLB]),\s*(\d+),")
+ROW = re.compile(r"^\s*\{\s*([KUGPSLBX]),\s*(\d+),")
 BEGIN = "const struct api W16_RO_FAR api_table[] = {\n"
+BROKER_ROWS = {
+    '{X,1,W16_RO_STRING("Acquire"),0,0,H(x_SoundAcquire)},',
+    '{X,2,W16_RO_STRING("Frame"),4,0,H(x_SoundFrame)},',
+    '{X,3,W16_RO_STRING("Release"),0,0,H(x_SoundRelease)},',
+}
 
 
 def collect_apis(loader, programs):
@@ -48,6 +53,12 @@ def project(source, needed):
             if not re.search(r"}\s*,\s*(?:/\*.*\*/\s*)?$", line.rstrip()):
                 raise ValueError("unsupported API initializer layout")
             key = (match[1], int(match[2]))
+            # Developer API projection builds the ordinary broker-disabled
+            # profile. Its optional W16SFX rows never enter the projected table.
+            if key[0] == "X":
+                if re.sub(r"\s+", "", line) not in BROKER_ROWS:
+                    raise ValueError("unrecognized broker-only API initializer")
+                continue
             if key not in needed:
                 continue
             seen.add(key)
@@ -74,7 +85,7 @@ def host_loader(src, regions):
     # Always use the same parser, name resolution, relocation checking and
     # checked host segments as the normal loader tests.
     out = src / "w16host"
-    subprocess.run([os.environ.get("HOSTCC", "cc"), "-DW16_HOST",
+    subprocess.run([os.environ.get("HOSTCC", "cc"), "-DW16_HOST", "-DW16_SFX_BROKER=0",
                     "-DW16_RM_CLIP=" + str(int(regions)), "-O1", "-g",
                     "-fsanitize=address,undefined", "-fno-pie", "-no-pie",
                     "-o", str(out), "main.c", "ne.c", "api.c", "mem.c",
@@ -117,7 +128,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="w16-profile-") as td:
         work = Path(td)
         prepare(work, [p.resolve() for p in args.programs], args.regions)
-        subprocess.run(["make", "-C", str(work / "src"), "W16_PROFILE=full",
+        subprocess.run(["make", "-C", str(work / "src"), "W16_PROFILE=full", "W16_SFX_BROKER=0",
                         "W16_RM_CLIP=" + flags,
                         "W16_RM_RLE4=" + flags,
                         "W16_RM_RESOURCE_BITMAPS=" + flags,
