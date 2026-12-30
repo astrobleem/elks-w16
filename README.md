@@ -22,6 +22,13 @@ For the latest development build, use `ept install -n w16`. The EPT repository m
 
 The package includes W16, the graphical program browser, matching Nano-X servers and **[Wonderland Royal Pinball](https://github.com/astrobleem/wonderland-pinball)**. No separate Windows installation is needed.
 
+### Optional indexed graphics preview
+
+[Packed 4-bit graphics](docs/packed4.md) accelerate large opaque bitmap
+copies on 16-color displays. A separate `w16p4` launcher runs a matched
+W16 and Nano-X pair alongside the regular installation. Programs such as
+REV/88 can also send a scaled strip of pixels with a single Win16 call.
+
 ### Runtime profiles
 
 The ordinary `w16` package is Full. W16 source also builds two fixed, lower-memory variants:

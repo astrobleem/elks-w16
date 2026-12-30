@@ -851,7 +851,7 @@ static u16 copy_color_row(struct bitmap*s,u16 x,u16 y,u8 *dst,int w)
   return present;
  }
 #endif
- /* The owned row slice is at most 112 pixels. Read only its packed bytes,
+ /* The owned row slice fits the caller's scratch. Read only its packed bytes,
   * splitting at the far-bank boundary, then expand backwards in place. */
  {
   u16 bank=at/BITMAP_BANK_BYTES,off=at%BITMAP_BANK_BYTES,n=(w+low+1)>>1;
@@ -963,6 +963,46 @@ static void display_copy4(struct dc*d,struct bitmap*s,int dx,int dy,
 
 }
 
+/* A negotiated 16-color server can take an opaque, indexed device
+ * copy in one packet per row. Match the pinned server's GdFindNearestColor
+ * (Manhattan RGB distance, first match wins) against the live palette.
+ * Small glyphs, unavailable palettes and other servers keep their masks. */
+#ifdef GR_MODE_HAVE_PACKED4
+static void display_device4(struct dc*d,struct bitmap*s,int dx,int dy,
+                            int sx,int sy,int w,int h,const GR_GC_INFO*old,int simple)
+{
+ GR_PALETTE16 live;
+ u8 map[16],*p=w16_scratch;
+ int i,j,y;
+ if(d->w && w>=64 && w<=640 && h>=4 && h<=480 &&
+    (old->mode&GR_MODE_HAVE_PACKED4) && (old->mode&GR_MODE_HAVE_PALETTE16)){
+  GrGetSystemPalette16(&live);
+  if(live.count==16){
+   for(i=0;i<16;i++){
+    struct dib_rgb *c=s->palette+i;
+    int best=766;
+    for(j=0;j<16 && best;j++){
+     GR_PALENTRY *e=live.palette+j;
+     int dist=abs(e->r-c->r)+abs(e->g-c->g)+abs(e->b-c->b);
+     if(dist<best){best=dist;map[i]=j;}
+    }
+   }
+   for(y=0;y<h;y++){
+    copy_color_row(s,sx,sy+y,p,w);
+    for(i=0;i+1<w;i+=2)p[i>>1]=(map[p[i]]<<4)|map[p[i+1]];
+    if(i<w)p[i>>1]=map[p[i]]<<4;
+    GrPacked4(d->wid,d->gc,dx,dy+y,w,1,1,p);
+   }
+   return;
+  }
+ }
+ display_copy4(d,s,dx,dy,sx,sy,w,h,old->usebackground,simple);
+}
+#else
+#define display_device4(d,s,x,y,a,b,w,h,old,f) \
+ display_copy4(d,s,x,y,a,b,w,h,(old)->usebackground,f)
+#endif
+
 void bitmap_menu_draw(u16 h,GR_WINDOW_ID wid,int x,int y,int width,int height,GR_COLOR fg,GR_COLOR bg)
 {
  int b=bi(h),row,col,end;struct bitmap*s;u8 bit;
@@ -1069,7 +1109,7 @@ u32 g_BitBlt(u16 ss,u16 ap)
 #endif
    GR_MODE_COPY);
  if(rop==0x00cc0020UL&&s->bpp==4)
-  display_copy4(d,s,dx,dy,sx,sy,w,h,old.usebackground,0);
+  display_device4(d,s,dx,dy,sx,sy,w,h,&old,0);
  else
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
@@ -1508,8 +1548,8 @@ u32 g_StretchBlt(u16 ss,u16 ap)
  if(rop==0x008800c6UL&&!(old.mode&0x2000))return 0;
  GrSetGCMode(d->gc,rop==0x008800c6UL?GR_MODE_AND:GR_MODE_COPY);
  if(!pair&&rop==0x00cc0020UL&&s->bpp==4&&dw==sw&&dh==sh){
-  display_copy4(d,s,(int)left,(int)top,(int)(sx+left-dx),(int)(sy+top-dy),
-                (int)(right-left),(int)(bottom-top),old.usebackground,1);
+  display_device4(d,s,(int)left,(int)top,(int)(sx+left-dx),(int)(sy+top-dy),
+                (int)(right-left),(int)(bottom-top),&old,1);
   goto restore;
  }
  if(pair&&rop==0x00cc0020UL&&
@@ -1715,7 +1755,7 @@ u32 g_SetDIBitsToDevice(u16 ss,u16 ap)
    bitmap_put(&BITMAP(db),dx+col,dy+row,map[bitmap_index(s,sx+col,sy+row)]);
  }else{
   GrGetGCInfo(d->gc,&old);GrSetGCMode(d->gc,GR_MODE_COPY);
-  display_copy4(d,s,dx,dy,sx,sy,ww,hh,old.usebackground,1);
+  display_device4(d,s,dx,dy,sx,sy,ww,hh,&old,1);
   restore_bitmap_fg(d,&old);GrSetGCMode(d->gc,old.mode);
  }
  release_bitmap(i);return hh;

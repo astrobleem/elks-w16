@@ -25,6 +25,7 @@ samples:
 	sh test/assetremap/build.sh
 	sh test/settext/build.sh
 	sh test/idstretch/build.sh
+	sh test/packed4/build.sh
 	sh test/nativeovl/build.sh
 	sh test/metarec/build.sh
 	sh test/metabit/build.sh
@@ -56,6 +57,7 @@ test: test-input host samples
 	./src/w16host test/assetremap/ASREMAP.EXE
 	./src/w16host test/settext/SETTEXT.EXE
 	./src/w16host test/idstretch/IDSTR.EXE
+	./src/w16host test/packed4/P4CHECK.EXE
 	./src/w16host test/nativeovl/OVLTEST.EXE
 	./src/w16host test/metarec/METATEST.EXE
 	./src/w16host test/metabit/METABIT.EXE
@@ -144,6 +146,7 @@ test: test-input host samples
 	python3 tests/getpixeltest.py
 	python3 tests/readpixelbackendtest.py
 	python3 tests/capturepixelstest.py
+	python3 tests/packed4test.py
 	python3 tests/missingtraptest.py
 	python3 tests/startuptest.py
 	python3 tests/consolelogtest.py
