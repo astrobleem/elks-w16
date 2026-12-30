@@ -10,9 +10,6 @@
 #define g_GetBitmapDimension w16_asset_g_GetBitmapDimension
 #define g_SetStretchBltMode w16_asset_g_SetStretchBltMode
 #define g_StretchBlt w16_asset_g_StretchBlt
-#if W16_LEAN
-#define g_SetDIBits w16_asset_g_SetDIBits
-#endif
 #define g_GetDIBits w16_asset_g_GetDIBits
 #define g_CreateDIBitmap w16_asset_g_CreateDIBitmap
 #define g_SetDIBitsToDevice w16_asset_g_SetDIBitsToDevice

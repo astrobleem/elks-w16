@@ -65,10 +65,7 @@ def rename(path,mode=2,profile="full"):
     doc_whole={'profile'};edit_whole={'editmulti','drag','windowenum','textlayout'}
     if profile=='small':edit_whole.remove('drag')
     asset_helpers=ASSET_HELPERS.get(path.stem,())
-    # All callers of these DIB-only helpers are now in the asset bank
-    # in Lean. Keep the ordinary Full and Small layouts unchanged.
-    if profile=="lean" and path.stem=="bitmap":
-        asset_helpers+=('bitmap_dib_transfer','dib_target','dib_layout')
+    # SetDIBits and its checked scan-band helpers remain resident.
     if profile=="small" and path.stem=="bitmap":
         omitted=('bitmap_flood','flood_bit','flood_row_data','flood_read_row',
                  'dib_wlong','dib_dimensions','dib_device_bitmap')

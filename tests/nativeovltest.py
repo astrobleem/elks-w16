@@ -129,6 +129,14 @@ def inspect(elf, ne, profile="full"):
         result.append((payload_off,banklen,nfix,starts[3]+meta-bases[3]))
         nextoff+=banklen+4*nfix
     if routed:
+        # The ordinary scan-band upload must not force admission of the
+        # complete asset bank after an editor already owns its destination.
+        assert 'g_SetDIBits' not in route_entries
+        addr,size=syms['g_SetDIBits']
+        assert size and any(h[3]<=addr and addr+size<=h[3]+h[5]
+                            for i,h in enumerate(banks[:3]))
+        assert 'g_GetDIBits' in route_entries
+        assert 'g_CreateDIBitmap' in route_entries
         # Independently compare the actual C table rows, compiled RO route
         # table and emitted NE bytes; no generator import/derived manifest.
         import re

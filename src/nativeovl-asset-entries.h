@@ -9,9 +9,6 @@ OVL_ENTRY(g_GetBitmapDimension, w16_asset_g_GetBitmapDimension, 0)
 #endif
 OVL_ENTRY(g_SetStretchBltMode, w16_asset_g_SetStretchBltMode, 0)
 OVL_ENTRY(g_StretchBlt, w16_asset_g_StretchBlt, 0)
-#if W16_LEAN
-OVL_ENTRY(g_SetDIBits, w16_asset_g_SetDIBits, 0)
-#endif
 #if !W16_SMALL
 OVL_ENTRY(g_GetDIBits, w16_asset_g_GetDIBits, 0)
 OVL_ENTRY(g_CreateDIBitmap, w16_asset_g_CreateDIBitmap, 0)
