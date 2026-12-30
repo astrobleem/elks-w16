@@ -2648,81 +2648,9 @@ u32 u_GetMessage(u16 ss, u16 ap)
     return m.msg != WM_QUIT;
 }
 
-/* A filtered PeekMessage must never take an unrelated queued message.
- * Child messages match their own parent window; owned popups do not.
- * WM_QUIT is task-wide and independent of the filter. */
-static int peek_match(u16 hwnd,u16 lo,u16 hi,u16 target,u16 msg)
-{
-    if(msg==WM_QUIT)return 1;
-    if((lo||hi) && (msg<lo||msg>hi))return 0;
-    return !hwnd || hwnd==target || window_child_of(win_get(target),hwnd);
-}
-static int peek_filtered(struct qmsg *m,u16 hwnd,u16 lo,u16 hi,int remove)
-{
-    GR_EVENT ev;
-    int i,j;
-    u32 now;
-    static int rr;
-    if(hwnd && !win_get(hwnd))return 0;
-    launch_poll();
-    while(qcount<QSIZE-2){
-        GrCheckNextEvent(&ev);
-        if(ev.type==GR_EVENT_TYPE_NONE||ev.type==GR_EVENT_TYPE_TIMEOUT)break;
-        translate_event(&ev);
-    }
-    for(i=0;i<qcount;i++){
-        struct qmsg *p=&queue[(qhead+i)%QSIZE];
-        if(!peek_match(hwnd,lo,hi,p->hwnd,p->msg))continue;
-        if(remove){
-            if(!i)dequeue(m);
-            else{
-                *m=*p;
-                for(j=i;j+1<qcount;j++)queue[(qhead+j)%QSIZE]=queue[(qhead+j+1)%QSIZE];
-                qcount--;
-                queue_key_state(m);
-                remember_key(m);
-            }
-        }else{*m=*p;remember_key(m);}
-        return 1;
-    }
-    if(quit_pending){
-        synthetic_msg(m,WM_QUIT,last_msg_time,last_msg_pos);
-        m->wp=quit_code;
-        if(remove)quit_pending=0;
-        return 1;
-    }
-    if(keyup_pending && qcount<QSIZE)post_tty_keyup();
-    for(i=0;i<MAXWIN;i++)
-        if(wins[i].used && wins[i].visible && wins[i].invalid &&
-           peek_match(hwnd,lo,hi,wins[i].hwnd,WM_PAINT)){
-            if(wins[i].ctl){wins[i].invalid=0;paint_control(&wins[i]);continue;}
-            synthetic_msg(m,WM_PAINT,now_ms()-w16_t0,pointer_message_position());
-            m->hwnd=wins[i].hwnd;
-            return 1;
-        }
-    now=now_ms();
-    for(i=0;i<MAXTIMER;i++){
-        int t=(rr+i)%MAXTIMER;
-        if(!timers[t].used || (long)(timers[t].due-now)>0 ||
-           !peek_match(hwnd,lo,hi,timers[t].hwnd,WM_TIMER))continue;
-        /* A non-removing look must keep the same synthetic timer available
-         * for the next retrieval. Do not overwrite a full queue. */
-        if(!remove && qcount==QSIZE)return 0;
-        timers[t].due=now+timers[t].period;
-        rr=t+1;
-        synthetic_msg(m,WM_TIMER,now-w16_t0,pointer_message_position());
-        m->hwnd=timers[t].hwnd;m->wp=timers[t].id;
-        m->lp=((u32)timers[t].procseg<<16)|timers[t].procoff;
-        if(!remove)queue[(qhead+qcount++)%QSIZE]=*m;
-        return 1;
-    }
-    return 0;
-}
-
-/* PeekMessage is non-blocking. Filtered retrieval preserves unmatched
- * messages and a generated timer observed with PM_NOREMOVE. The unfiltered
- * path retains its existing behavior; bit 1 alone controls removal, not
- * PM_NOYIELD (this runtime has no cross-task message scheduler). */
+/* PeekMessage(lpMsg, hWnd, wMsgFilterMin, wMsgFilterMax, wRemoveMsg): like GetMessage, but returns 0
+ * instead of waiting. PM_NOREMOVE looks at the queue without taking from it; the WM_PAINT and WM_TIMER
+ * that are made up on demand are only reported when removing (a look would cost a timer its tick). */
 u32 u_PeekMessage(u16 ss, u16 ap)
 {
     u16 off = AW(8), seg = AW(10), flags = AW(0);
@@ -2730,11 +2658,6 @@ u32 u_PeekMessage(u16 ss, u16 ap)
     GR_EVENT ev;
     static u16 left=40;
     if (opt_debugport && left) {--left;wlog("PEEK hwnd=%04x range=%04x-%04x remove=%u\n",AW(6),AW(4),AW(2),flags);}
-    if(AW(6)||AW(4)||AW(2)){
-        if(!peek_filtered(&m,AW(6),AW(4),AW(2),flags&1))return 0;
-        write_msg(seg,off,&m);
-        return 1;
-    }
     if (!(flags & 1)) {                 /* PM_NOREMOVE */
         while (qcount<QSIZE-2) {
             GrCheckNextEvent(&ev);
