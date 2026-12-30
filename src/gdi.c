@@ -150,6 +150,11 @@ static u8 srv_exclend;                  /* the server implements GR_MODE_EXCLUDE
 static u8 srv_palette16;               /* queried once; palette values stay live */
 #endif
 
+#ifdef GR_MODE_HAVE_PACKED4
+#define W16_PACKED4 0x5744
+static u8 srv_packed4;
+#endif
+
 static void gs_mode(struct gcstate *g, int mode)
 {
     if (srv_exclend)
@@ -253,7 +258,11 @@ int gdi_init(void)
     {
         GR_GC_INFO gi;                  /* a patched server acknowledges the end-point flag */
         GrSetGCMode(gdi_gc, GR_MODE_COPY | GR_MODE_EXCLUDEENDPOINT);
+        memset(&gi, 0, sizeof(gi));
         GrGetGCInfo(gdi_gc, &gi);
+#ifdef GR_MODE_HAVE_PACKED4
+        srv_packed4 = gi.gcid == gdi_gc && (gi.mode & GR_MODE_HAVE_PACKED4);
+#endif
         srv_exclend = (gi.mode & GR_MODE_HAVE_EXCLUDEENDPOINT) != 0;
 #ifdef GR_MODE_HAVE_PALETTE16
         srv_palette16 = gi.gcid == gdi_gc && (gi.mode & GR_MODE_HAVE_PALETTE16);
@@ -1651,6 +1660,46 @@ u32 g_CreateDC(u16 ss,u16 ap)
     return dc_create(0,0);
 }
 
+#ifdef GR_MODE_HAVE_PACKED4
+/* Private display Escape. Device indices, not RGB or logical palette
+ * entries. Preflight the entire far span before sending the first row.
+ * Only the server knows which pixels of the window are visible. */
+struct packed4 {
+    i16 left, top;
+    u16 width, rows, pitch;
+    u8 sx, sy;
+    u16 off, seg;
+};
+typedef char packed4_size[(sizeof(struct packed4)==16 && W16_SCRATCH>=320)?1:-1];
+
+static int packed4_draw(struct dc *d,u16 seg,u16 off,u16 size)
+{
+    struct packed4 b;
+    int x,y;
+    u16 bytes;
+    u32 n;
+    if(!srv_packed4 || !d->w || d->mapmode!=1 ||
+       size!=sizeof(b) || !dc_guest_span(seg,off,size))return 0;
+    fcopy_in(&b,seg,off,size);
+    if(!b.width || b.width>640 || !b.sx || b.sx>2 || b.width*b.sx>640 ||
+       !b.rows || b.rows>480 || !b.sy || b.sy>4 || b.rows*b.sy>480)return 0;
+    bytes=(b.width+1)>>1;
+    n=(u32)(b.rows-1)*b.pitch+bytes;
+    if(b.pitch<bytes || n>65535UL || !dc_guest_span(b.seg,b.off,(u16)n))return 0;
+    x=b.left;y=b.top;
+    if(!gdi_map_point(d,&x,&y) || (long)y+(b.rows-1)*b.sy>32767L)return 0;
+    gs_mode(GS(d),GR_MODE_COPY);
+    for(;;){
+        fcopy_in(w16_scratch,b.seg,b.off,bytes);
+        GrPacked4(d->wid,d->gc,x,y,b.width,b.sx,b.sy,w16_scratch);
+        if(!--b.rows)break;
+        b.off+=b.pitch;
+        y+=b.sy;
+    }
+    return 1;
+}
+#endif
+
 /* Escape on the display driver: Win3 supports querying capabilities and
  * reading its color table, not printer operations. A memory DC does not
  * advertise the hardware escapes. Unsupported requests leave output alone. */
@@ -1660,12 +1709,19 @@ u32 g_Escape(u16 ss,u16 ap)
     GR_PALETTE *p=(GR_PALETTE *)w16_scratch;
     GR_SCREEN_INFO si;
     GR_PALENTRY *entry;
-    if(ap>0xfff2u || !dc_get(AW(12)))return 0;
+    struct dc *d;
+    if(ap>0xfff2u || !(d=dc_get(AW(12))))return 0;
     fn=AW(10);
+#ifdef GR_MODE_HAVE_PACKED4
+    if(fn==W16_PACKED4)return packed4_draw(d,AW(6),AW(4),AW(8));
+#endif
     if(fn!=5 && fn!=8)return 0; /* GETCOLORTABLE, QUERYESCSUPPORT */
     ino=AW(4);ins=AW(6);
     if((i16)AW(8)<2 || !dc_guest_span(ins,ino,2))return 0;
     word=rd16(ins,ino);
+#ifdef GR_MODE_HAVE_PACKED4
+    if(fn==8 && word==W16_PACKED4)return srv_packed4 && d->w && d->mapmode==1;
+#endif
     if(fn==8)return word==5 || word==8;
     outo=AW(0);outs=AW(2);
     if(!dc_guest_span(outs,outo,4) || word>=16)return 0;

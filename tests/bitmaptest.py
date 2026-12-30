@@ -12,7 +12,14 @@ typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef int16_t i16
 typedef int GR_WINDOW_ID;typedef int GR_GC_ID;typedef u32 GR_COLOR;
 static GR_GC_ID gdi_gc=2;
 typedef struct{int cols,rows,pixtype,ncolors;}GR_SCREEN_INFO;
-typedef struct{int count;struct{u8 r,g,b,pad;}palette[256];}GR_PALETTE;
+typedef struct{u8 r,g,b,pad;}GR_PALENTRY;
+typedef struct{int count;GR_PALENTRY palette[256];}GR_PALETTE;
+#define GR_MODE_HAVE_PACKED4 0x8000U
+#define GR_MODE_HAVE_PALETTE16 0x0800
+typedef struct{int count;GR_PALENTRY palette[16];}GR_PALETTE16;
+static int packed_rows;
+static void GrPacked4(int p,int g,int x,int y,unsigned w,unsigned sx,unsigned sy,const u8*src);
+static void GrGetSystemPalette16(GR_PALETTE16*p);
 static GR_PALETTE native_palette;
 #define W16_SCRATCH 2049
 static union {u16 align;u8 bytes[W16_SCRATCH];}scratch;
@@ -105,7 +112,7 @@ static int GrNewPixmap(int w,int h,void*p){assert(!"unexpected native allocation
 static void GrDestroyWindow(int p){assert(!"unexpected native destruction");}
 static int GrNewGC(void){assert(!"unexpected GC allocation");return 0;}
 static void GrDestroyGC(int g){assert(!"unexpected GC destruction");}
-static void GrSetGCMode(int g,int m){requests++;mode=m&~0x2000;}
+static void GrSetGCMode(int g,int m){requests++;mode=m&~(0x2000|GR_MODE_HAVE_PACKED4|GR_MODE_HAVE_PALETTE16);}
 static void GrSetGCForeground(int g,int c){requests++;foreground=c;pixel_flags&=~1;}
 static void GrSetGCForegroundPixelVal(int g,GR_PIXELVAL c){requests++;foreground=c;pixel_flags|=1;}
 static void GrSetGCBackground(int g,int c){requests++;background=c;}
@@ -128,6 +135,16 @@ static void GrBitmap(int p,int g,int x,int y,int w,int h,GR_BITMAP*bits){
   if(bit||usebackground){foreground=bit?fg:background;GrPoint(p,g,x+xx,y+yy);}
  }
  foreground=fg;
+}
+static void GrGetSystemPalette16(GR_PALETTE16*p){
+ requests++;p->count=native_palette.count;memcpy(p->palette,native_palette.palette,sizeof(p->palette));
+}
+static void GrPacked4(int p,int g,int x,int y,unsigned w,unsigned sx,unsigned sy,const u8*src){
+ assert(indexed&&mode==GR_MODE_COPY&&p==1&&w<=640&&sx==1&&sy==1);
+ assert(x>=0&&x+(int)w<=surface_width&&y>=0&&y<100);
+ assert(!(w&1)||!(src[w/2]&15));
+ requests++;packed_rows++;
+ for(unsigned i=0;i<w;i++)surface[y*surface_width+x+i]=(src[i/2]>>((i&1)?0:4))&15;
 }
 static void GrCopyArea(int p,int g,int dx,int dy,int w,int h,int s,int sx,int sy,int op){
  int x,y;assert(p==1&&s==3&&pixlive&&op==0&&sx>=0&&sy>=0);
@@ -592,7 +609,34 @@ static void wide_copy_and_solid_span_tests(void) {
   assert(surface[y*340+x]==expect);
  }
  assert(bitmap_requests>0&&max_payload<=480&&foreground==77&&mode==3&&usebackground==1);
+ {
+  GR_PALETTE keep=native_palette;
+  int caps=capability;
+  indexed=1;packed_rows=0;pixel_flags=1;
+  capability=GR_MODE_HAVE_PACKED4|GR_MODE_HAVE_PALETTE16;
+  for(k=0;k<2;k++){
+   for(x=0;x<16;x++){
+    GR_PALENTRY*c=&native_palette.palette[x];
+    c->r=c->g=c->b=(k?x:15-x)*17;
+   }
+   /* A tie at 17 selects the first exact entry. */
+   if(k)native_palette.palette[0]=native_palette.palette[1];
+   bitmap_requests=0;
+   assert(blit(d,3,2,101,50,333,4,0x00cc0020UL));
+   assert(packed_rows==4*(k+1)&&!bitmap_requests&&foreground==77&&pixel_flags==1&&mode==3&&usebackground);
+   for(y=2;y<6;y++)for(x=3;x<336;x++){
+    int index=(3*(x+98)+5*(y+48))&15;
+    assert(surface[y*340+x]==(u32)(k?(index==1?0:index):15-index));
+   }
+  }
+  /* A short palette must decline the whole copy before emitting a row. */
+  native_palette.count=15;
+  assert(blit(d,3,2,101,50,333,4,0x00cc0020UL));
+  assert(packed_rows==8&&bitmap_requests&&foreground==77&&pixel_flags==1&&mode==3);
+  native_palette=keep;capability=caps;indexed=0;pixel_flags=0;
+ }
  surface_width=100;win.cw=100;win.ch=100;bitmap_shutdown();clean();
+ puts("Packed COPY: live palette, ties, odd source, bank crossing, GC and fallback passed");
  puts("Wide 333x4 COPY: exact pixels, strip boundaries, far-bank crossing, preserved GC and packet limit passed");
 }
 static void stretch_row_tests(void){

@@ -3,6 +3,7 @@
 # Isolated VGA build, or opt-in Tandy mode 09h with a reservation-capable kernel.
 # TOPDIR=built-elks MWDIR=baseline-patched-microwindows sh scripts/build-nanox-vga.sh
 # NANOX_REGIONS=1 opts into dynamic clipping regions.
+# NANOX_PACKED4=1 enables the optional 16-color indexed row protocol.
 # NANOX_DISPLAY=tandy selects 320x200x16. NANOX_PMR_DIR is optional and
 # points to the recovered Nano-X PMR adapter's src/drivers directory.
 # NANOX_HEAP=0xfff0 selects ELKS's maximum-heap sentinel; default is 32 KiB.
@@ -62,7 +63,9 @@ cp -R "$MWDIR/src" "$WORK/src"
 # The preview package must not connect to, or unlink, the system socket.
 if test "${W16_PRIVATE_SOCKET:-0}" = 1; then
     grep -Fq '"/tmp/nxsock"' "$WORK/src/include/nano-X.h"
-    sed -i 's@"/tmp/nxsock"@"/tmp/w16pv"@' "$WORK/src/include/nano-X.h"
+    socket=/tmp/w16pv
+    if test "${NANOX_PACKED4:-0}" = 1; then socket=/tmp/w16p4; fi
+    sed -i "s@/tmp/nxsock@$socket@" "$WORK/src/include/nano-X.h"
 fi
 # Normalize already-applied extensions in reverse dependency order, then verify
 # and apply all forward. Partial/conflicting patch sets fail rather than guessing.
@@ -80,8 +83,11 @@ for name in nanox-readpixel.patch nanox-screenand.patch nanox-capturepixels.patc
     fi
     patch --batch --forward -d "$WORK" -p1 < "$patchfile"
 done
-if test "${NANOX_PALETTE16:-0}" = 1; then
+if test "${NANOX_PALETTE16:-0}" = 1 || test "${NANOX_PACKED4:-0}" = 1; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-palette16.patch"
+fi
+if test "${NANOX_PACKED4:-0}" = 1; then
+    patch --fuzz=0 --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-packed4.patch"
 fi
 if test "${NANOX_VGA_WORDMASK:-0}" = 1 && test "$SCREEN_TANDY" = n; then
     patch --batch --forward -d "$WORK" -p1 < "$ROOT/patches/nanox-vga-wordmask.patch"
@@ -188,6 +194,8 @@ mkdir -p "$OUT/src/include" "$OUT/src/lib"
 cp -R "$WORK/src/include/." "$OUT/src/include/"
 cp "$OUT/libnano-X-medium.a" "$OUT/src/lib/libnano-X-medium.a"
 mkdir -p "$OUT/src/fonts/compiled"
-cp "$WORK/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
+# The W16 raster packer consumes the original glyph table. The optional
+# server packer has already replaced this file in its disposable copy.
+cp "$MWDIR/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
 printf '\n%s server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$LABEL" "$OUT" "$OUT"
 printf 'Build w16 with MWDIR=%s (matching headers and medium archive).\n' "$OUT"

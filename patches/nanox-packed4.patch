@@ -1,0 +1,252 @@
+--- a/src/drivers/tandy4.c
++++ b/src/drivers/tandy4.c
+@@ -38,6 +38,30 @@
+ {
+     return (*pixeladdr(p,x,y) >> ((1-(x&1))*4)) & 15;
+ }
++/* Only called on aligned, fully clipped rows of an active mode 9
++ * screen. Each repeat resolves its own interleaved bank. */
++void screen_packed4(PSD p, int x, int y, unsigned w, unsigned sx,
++                    unsigned sy, const unsigned char *src)
++{
++    unsigned i;
++    unsigned char doubled[160];
++    if (sx==2) {
++        for (i=0;i<w;i+=2) {
++            unsigned char b=src[i/2];
++            doubled[i]=(b&0xf0)|(b>>4);
++            doubled[i+1]=(b&15)|(b<<4);
++        }
++        src=doubled;
++    }
++    while (sy--) {
++        FARADDR dest=pixeladdr(p,x,y++);
++#if defined(__IA16_SYS_ELKS)
++        packed4_copy(dest,src,w*sx/2);
++#else
++        for (i=0;i<w*sx/2;i++) dest[i]=src[i];
++#endif
++    }
++}
+ static void putpixel(PSD p, MWCOORD x, MWCOORD y, MWPIXELVAL c, int op)
+ {
+     FARADDR a = pixeladdr(p,x,y);
+--- a/src/drivers/vgaplan4.h
++++ b/src/drivers/vgaplan4.h
+@@ -76,2 +76,24 @@
++/* Use one segment load per span on the real-mode server. All
++ * sources are near data in the small model (SS == data segment).
++ * Byte transfers also work on 8-bit display adapters. */
++#if defined(__IA16_SYS_ELKS)
++static inline void packed4_copy(FARADDR dst, const unsigned char *p, unsigned count)
++{
++    unsigned off = (unsigned)(unsigned long)dst;
++    unsigned seg = (unsigned)((unsigned long)dst>>16);
++    __asm__ __volatile__("pushw %%es\n\t"
++                         "pushw %%ds\n\t"
++                         "pushw %%ss\n\t"
++                         "popw %%ds\n\t"
++                         "movw %%ax,%%es\n\t"
++                         "cld\n\t"
++                         "rep movsb\n\t"
++                         "popw %%ds\n\t"
++                         "popw %%es"
++                         : "+D"(off), "+S"(p), "+c"(count)
++                         : "a"(seg) : "memory","cc");
++}
++#endif
++
+ /* external routines*/
+ FARADDR		int10(int ax,int bx);
+--- a/src/drivers/vgaplan4_vga.c
++++ b/src/drivers/vgaplan4_vga.c
+@@ -67,3 +67,45 @@
++/* Transpose a row into one plane at a time. Index the pair table
++ * by the selected bit of each nibble. Only four indices are reachable
++ * per plane, including zero. Reuse the result for vertical repeats. */
++void screen_packed4(PSD psd, int x, int y, unsigned w, unsigned sx,
++                    unsigned sy, const unsigned char *src)
++{
++    static unsigned char pair[256];
++    unsigned char line[80];
++    unsigned bit,i,j,n=w*sx/8;
++    FARADDR base=(FARADDR)SCREENBASE+(unsigned)y*BYTESPERLINE+(x>>3);
++    DRAWON;
++    set_enable_sr(0);
++    set_op(0);
++    select_and_set_mask(255);
++    for (bit=1;bit<=8;bit<<=1) {
++        const unsigned char *p=src;
++        unsigned mask=bit|(bit<<4);
++        set_write_planes(bit);
++        if (sx==2) {
++            pair[bit]=3; pair[bit<<4]=12; pair[mask]=15;
++            for (i=0;i<n;i++,p+=2)
++                line[i]=(pair[p[0]&mask]<<4)|pair[p[1]&mask];
++        } else {
++            pair[bit]=1; pair[bit<<4]=2; pair[mask]=3;
++            for (i=0;i<n;i++,p+=4)
++                line[i]=(pair[p[0]&mask]<<6)|(pair[p[1]&mask]<<4)|
++                    (pair[p[2]&mask]<<2)|pair[p[3]&mask];
++        }
++        for (j=0;j<sy;j++) {
++            FARADDR dst=base+j*BYTESPERLINE;
++#if defined(__IA16_SYS_ELKS)
++            packed4_copy(dst,line,n);
++#else
++            for (i=0;i<n;i++) PUTBYTE_FP(dst+i,line[i]);
++#endif
++        }
++    }
++    set_write_planes(15);
++    set_enable_sr(15);
++    DRAWOFF;
++}
++
+ /* draw a pixel at x,y of color c*/
+ static void
+ vga_drawpixel(PSD psd, MWCOORD x, MWCOORD y, MWPIXELVAL c)
+--- a/src/include/nano-X.h
++++ b/src/include/nano-X.h
+@@ -102,6 +102,7 @@
+ #define GR_MODE_EXCLUDEENDPOINT	0x0200		/* GrLine leaves out its end point (Windows LineTo)*/
+ #define GR_MODE_HAVE_SCREENAND 0x2000 /* screen driver performs indexed AND */
+ #define GR_MODE_HAVE_CAPTUREPIXELS 0x4000 /* atomic visible packed4bpp capture */
++#define GR_MODE_HAVE_PACKED4 0x8000U /* query-only indexed row support */
+ #define GR_MODE_HAVE_PALETTE16 0x0800 /* compact live palette request */
+ #define GR_MODE_HAVE_READPIXEL 0x1000 /* bounded one-pixel ReadArea, failure value255 */
+ #define GR_MODE_HAVE_EXCLUDEENDPOINT 0x0400	/* set by a server that implements the flag above*/
+@@ -903,6 +904,9 @@
+ void		GrMoveCursor(GR_COORD x, GR_COORD y);
+ void		GrGetSystemPalette(GR_PALETTE *pal);
+ void            GrGetSystemPalette16(GR_PALETTE16 *pal);
++/* A top-down device-palette row, high nibble first. */
++void GrPacked4(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
++               unsigned width, unsigned sx, unsigned sy, const unsigned char *bits);
+ void		GrSetSystemPalette(GR_COUNT first, GR_PALETTE *pal);
+ void		GrFindColor(GR_COLOR c, GR_PIXELVAL *retpixel);
+ void		GrReqShmCmds(long shmsize);
+--- a/src/nanox/client.c
++++ b/src/nanox/client.c
+@@ -3816,3 +3816,21 @@
++/* Asynchronous COPY. The caller has already checked the capability
++ * on this connection. At most 320 bytes of pixels per request. */
++void GrPacked4(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
++               unsigned width, unsigned sx, unsigned sy, const unsigned char *bits)
++{
++    nxPacked4Req *r;
++    unsigned bytes;
++    if (!width || width>640 || !sx || sx>2 || width*sx>640 ||
++        !sy || sy>4 || !bits) return;
++    bytes=(width+1)/2;
++    LOCK(&nxGlobalLock);
++    r=AllocReqExtra(Packed4,bytes);
++    r->drawid=id; r->gcid=gc; r->x=x; r->y=y;
++    r->width=width; r->sx=sx; r->sy=sy;
++    memcpy(GetReqData(r),bits,bytes);
++    UNLOCK(&nxGlobalLock);
++}
++
+ /* Call only after negotiating GR_MODE_HAVE_PALETTE16. A failed read
+  * cannot leave a valid-looking partial palette. */
+ void GrGetSystemPalette16(GR_PALETTE16 *pal)
+--- a/src/nanox/nxproto.h
++++ b/src/nanox/nxproto.h
+@@ -1406,4 +1406,13 @@
+ } nxCapturePixelsReq;
+ #define GrNumGetSystemPalette16 127
+ typedef nxReq nxGetSystemPalette16Req;
+-#define GrTotalNumCalls         128
++#define GrNumPacked4 128
++typedef struct {
++    BYTE8 reqType, hilength;
++    UINT16 length;
++    IDTYPE drawid, gcid;
++    INT16 x, y;
++    UINT16 width;
++    BYTE8 sx, sy;
++} nxPacked4Req;
++#define GrTotalNumCalls         129
+--- a/src/nanox/serv.h
++++ b/src/nanox/serv.h
+@@ -71,6 +71,7 @@
+ #define GrGetSysColor           SVR_GrGetSysColor
+ #define GrGetSystemPalette      SVR_GrGetSystemPalette
+ #define GrGetSystemPalette16    SVR_GrGetSystemPalette16
++#define GrPacked4               SVR_GrPacked4
+ #define GrGetWindowInfo         SVR_GrGetWindowInfo
+ #define GrGetWMProperties       SVR_GrGetWMProperties
+ #define GrGrabKey               SVR_GrGrabKey
+--- a/src/nanox/srvfunc.c
++++ b/src/nanox/srvfunc.c
+@@ -961,1 +961,3 @@
++    if (rootwp->psd->pixtype==MWPF_PALETTE && rootwp->psd->ncolors==16)
++        gcip->mode |= GR_MODE_HAVE_PACKED4;
+ #endif
+@@ -2335,1 +2337,1 @@
+-	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS|GR_MODE_HAVE_PALETTE16); /* query-only capability is never drawing state */
++	mode &= ~(GR_MODE_HAVE_READPIXEL|GR_MODE_HAVE_SCREENAND|GR_MODE_HAVE_CAPTUREPIXELS|GR_MODE_HAVE_PALETTE16|GR_MODE_HAVE_PACKED4); /* query-only capability is never drawing state */
+@@ -3364,3 +3366,45 @@
++/* Never expose display memory to a client. Resolve the drawable,
++ * visibility, GC and cursor here, like GrBitmap. The native driver
++ * sees only fully visible, aligned screen rows. */
++extern void screen_packed4(PSD, int, int, unsigned, unsigned, unsigned,
++                           const unsigned char *);
++void GrPacked4(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
++               unsigned width, unsigned sx, unsigned sy, const unsigned char *bits)
++{
++    GR_DRAWABLE *dp;
++    long left,top;
++    int clip,right,bottom,i,j;
++    PSD psd;
++    if (!width || width>640 || !sx || sx>2 || width*sx>640 ||
++        !sy || sy>4 || !bits) return;
++    SERVER_LOCK();
++    if (GsPrepareDrawing(id,gc,&dp)!=GR_DRAW_TYPE_WINDOW) goto done;
++    psd=dp->psd;
++    if (!(psd->flags&PSF_SCREEN) || psd->ncolors!=16 ||
++        psd->pixtype!=MWPF_PALETTE ||
++        (curgcp->mode&GR_MODE_DRAWMASK)!=MWROP_COPY) goto done;
++    left=(long)dp->x+x; top=(long)dp->y+y;
++    if (left>=psd->xres || top>=psd->yres ||
++        left+(long)width*sx<=0 || top+(long)sy<=0) goto done;
++    x=(int)left; y=(int)top;
++    right=x+(int)(width*sx)-1; bottom=y+(int)sy-1;
++    clip=GdClipArea(psd,x,y,right,bottom);
++    if (clip==CLIP_INVISIBLE) goto done;
++    if (clip==CLIP_VISIBLE && x>=0 && y>=0 &&
++        right<psd->xres && bottom<psd->yres && !(x&7) && !(width*sx&7))
++        screen_packed4(psd,x,y,width,sx,sy,bits);
++    else {
++        for (j=y;j<=bottom;j++) for (i=x;i<=right;i++) {
++            unsigned k=(i-x)>>(sx-1);
++            if (GdClipPoint(psd,i,j))
++                psd->DrawPixel(psd,i,j,(bits[k>>1]>>((k&1)?0:4))&15);
++        }
++    }
++    GdFixCursor(psd);
++done:
++    SERVER_UNLOCK();
++}
++
+ /* W16 pixel calls use only palettes of up to 16 colors. Match the
+  * legacy query's colors at the same synchronization point. */
+ void GrGetSystemPalette16(GR_PALETTE16 *pal)
+--- a/src/nanox/srvnet.c
++++ b/src/nanox/srvnet.c
+@@ -1075,2 +1075,11 @@
+ static void
++GrPacked4Wrapper(void *data)
++{
++    nxPacked4Req *r = data;
++    if (r->hilength || GetReqLen(r)<sizeof(*r) || r->width>640 ||
++        GetReqVarLen(r)!=(r->width+1u)/2) return;
++    GrPacked4(r->drawid,r->gcid,r->x,r->y,r->width,r->sx,r->sy,GetReqData(r));
++}
++
++static void
+ GrGetSystemPalette16Wrapper(void *r)
+@@ -1873,2 +1882,3 @@
+     /* 127 */ {GrGetSystemPalette16Wrapper, "GrGetSystemPalette16"},
++    /* 128 */ {GrPacked4Wrapper, "GrPacked4"},
+ };
