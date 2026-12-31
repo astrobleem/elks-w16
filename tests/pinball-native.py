@@ -146,6 +146,14 @@ def run(args, root, name, mem, reduced):
 
 def run_case(args, out, name, mem, reduced):
     img, boot = stage(args, out, mem)
+    # Select the actual pinned game's known flipper color; do not weaken
+    # the pixel witness to accept arbitrary palette changes.
+    pin_sha=hashlib.sha256((args.files/'lib/w16/pinball.exe').read_bytes()).hexdigest()
+    modern=pin_sha in (
+        '09d249a81270caa00373adb5dcadaa112cb3eec6367d8fe0622bd16b4e7a2864',
+        '1c64c4240b4772e99b9311768e5458e97cc767c11feb8336afacd99ed9059622',
+    )
+    blade_color=(255,255,255) if modern else (87,255,87)
     immutable = hashlib.sha256(img.read_bytes()).digest()
     serial = out/'guest.txt'
     command = [str(args.qemu)]
@@ -210,7 +218,7 @@ def run_case(args, out, name, mem, reduced):
                     def idle_board(frame):
                         colors = frame.crop((150,66,380,430)).getcolors(256) or []
                         return len(colors) >= 6 and all(
-                            sum(frame.getpixel((x,y)) == (87,255,87)
+                            sum(frame.getpixel((x,y)) == blade_color
                                 for y in range(roi[1],roi[3])
                                 for x in range(roi[0],roi[2])) >= 16
                             for roi in ((210,360,255,405),(260,360,320,405)))
@@ -248,7 +256,7 @@ def run_case(args, out, name, mem, reduced):
                         def green_mask(frame):
                             return {(x,y) for y in range(roi[1],roi[3])
                                     for x in range(roi[0],roi[2])
-                                    if frame.getpixel((x,y)) == (87,255,87)}
+                                    if frame.getpixel((x,y)) == blade_color}
                         def key_state(down):
                             req('input-send-event', {'events':[{'type':'key','data':{
                                 'down':down,'key':{'type':'qcode','data':key}}}]})
