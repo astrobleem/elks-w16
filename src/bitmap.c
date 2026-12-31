@@ -927,6 +927,43 @@ static int copy_simple_rects(struct dc*d,struct bitmap*s,int dx,int dy,
  return 1;
 }
 
+/* Opaque monochrome SRCCOPY is one binary mask, not a sequence of
+ * foreground changes and horizontal rectangles. Preserve both GC colors,
+ * batch into existing bounded scratch storage, and keep the source phase
+ * across clipped starts and the far-bank boundaries. */
+static int display_mono_copy(struct dc*d,struct bitmap*s,int dx,int dy,
+ int sx,int sy,int w,int h,const GR_GC_INFO*old)
+{
+ GR_BITMAP *bits=(GR_BITMAP*)w16_scratch;
+ int wpr=(w+15)>>4,batch=480/(2*wpr),bytes=(w+7)>>3;
+ int base,rows,y,k,phase=sx&7,first=sx>>3;
+ if(w>640||!batch||old->fgispixelval||old->bgispixelval||
+    ((d->textcolor|d->bkcolor)&0xff000000UL))return 0;
+ GrSetGCForeground(d->gc,rgb_to_gr(d->bkcolor));
+ GrSetGCBackground(d->gc,rgb_to_gr(d->textcolor));
+ GrSetGCUseBackground(d->gc,1);
+ for(base=0;base<h;base+=rows){
+  rows=h-base;if(rows>batch)rows=batch;
+  memset(bits,0,2*wpr*rows);
+  for(y=0;y<rows;y++){
+   u32 at=(u32)(sy+base+y)*s->stride+first;
+   for(k=0;k<bytes;k++){
+    u8 v=bitmap_byte(s,at+k);
+    if(phase){
+     v<<=phase;
+     if(first+k+1<s->stride)v|=bitmap_byte(s,at+k+1)>>(8-phase);
+    }
+    if(k==bytes-1&&(w&7))v&=0xffu<<(8-(w&7));
+    bits[y*wpr+(k>>1)]|=(GR_BITMAP)v<<((k&1)?0:8);
+   }
+  }
+  GrBitmap(d->wid,d->gc,dx,dy+base,w,rows,bits);
+ }
+ GrSetGCBackground(d->gc,old->background);
+ GrSetGCUseBackground(d->gc,old->usebackground);
+ return 1;
+}
+
 /* Opaque 4bpp device COPY, shared by BitBlt and SetDIBitsToDevice.
  * Each index mask is transparent outside its exact pixels: the display GC
  * still applies its clip/visibility, and no image-sized allocation is added.
@@ -1110,6 +1147,7 @@ u32 g_BitBlt(u16 ss,u16 ap)
    GR_MODE_COPY);
  if(rop==0x00cc0020UL&&s->bpp==4)
   display_device4(d,s,dx,dy,sx,sy,w,h,&old,0);
+ else if(rop==0x00cc0020UL&&s->bpp==1&&display_mono_copy(d,s,dx,dy,sx,sy,w,h,&old)){}
  else
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);

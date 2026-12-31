@@ -652,6 +652,35 @@ static void stretch_row_tests(void){
  }
  bitmap_shutdown();clean();puts("Packed row-pair decode: odd starts, widths, far-bank crossings and output guard passed");
 }
+static void mono_copy_batch_tests(void){
+ static u32 reference[10000];u16 b,d;int i,k,phase,clip,oldcalls,n=0;
+ const int widths[]={1,7,8,9,15,16,17,20,36,71,79};
+ setup(639,256,1);b=load();assert(b);d=dcnew();assert(bitmap_select(d,b));
+ gdi_map_init(&dest);dest.textcolor=0x193847;dest.bkcolor=0xaccdef;
+ for(k=0;k<(int)(sizeof(widths)/sizeof(widths[0]));k++)for(phase=0;phase<8;phase++)for(clip=0;clip<2;clip++){
+  int w=widths[k],dx=clip?-3:2,dy=clip?-4:3;
+  int sx=phase+((clip && w>3)? 552:0),sy=200;
+  if(dx+w<=0)dx=0;
+  for(i=0;i<10000;i++)surface[i]=0xabcdef;
+  foreground=77;background=55;usebackground=clip;mode=3;pixel_flags=1;requests=bitmap_requests=0;
+  assert(blit(d,dx,dy,sx,sy,w,24,0x00cc0020UL));
+  assert(!bitmap_requests&&foreground==77&&(pixel_flags&1));
+  oldcalls=requests;memcpy(reference,surface,sizeof reference);
+  for(i=0;i<10000;i++)surface[i]=0xabcdef;
+  pixel_flags=0;requests=bitmap_requests=max_payload=0;
+  assert(blit(d,dx,dy,sx,sy,w,24,0x00cc0020UL));
+  assert(!memcmp(reference,surface,sizeof reference));
+  assert(foreground==77&&background==55&&usebackground==clip&&mode==3);
+  assert(bitmap_requests>=1&&max_payload<=480);
+  if(w>=20)assert(requests<oldcalls);
+  ++n;
+ }
+ /* A raw background forces original run rendering; no unsafe restore. */
+ pixel_flags=2;requests=bitmap_requests=0;
+ assert(blit(d,0,0,0,0,36,20,0x00cc0020UL)&&!bitmap_requests);
+ pixel_flags=0;bitmap_shutdown();clean();
+ printf("Opaque mono SRCCOPY: %d clipped, phased, bank-crossing batches; exact pixels and GC restore.\n",n);
+}
 static void stretch_batch_tests(void){
  static u32 reference[10000];u16 b,d;int x,y,i,k,oldcalls,clipped,depth,mono;
  const int widths[]={1,15,16,17,71};
@@ -1542,7 +1571,7 @@ int main(int argc,char**argv){
 #endif
  if(getenv("BITMAP_STRETCH_ONLY")){stretch_tests();stretch_row_tests();stretch_batch_tests();return 0;}
  rle4_resource_test();
- stretch_row_tests();stretch_batch_tests();
+ stretch_row_tests();stretch_batch_tests();mono_copy_batch_tests();
  memory_rop_truth_test();memory_mask_test();
  stock_gray_mask_test();
  lowmemory_flood_test();
