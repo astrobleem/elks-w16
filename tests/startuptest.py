@@ -132,6 +132,14 @@ int int21_router_close(void) {
     assert(router_attached && router_left && !connected);
     router_attached = 0; return 0;
 }
+void w16_sound_shutdown(void) {
+    /* Audio is silenced before graphics/session teardown, and after the
+     * active task's DOS route has been released. */
+    assert(connected);
+    if (w16_pm) assert(!pm_routed && pm_graphics);
+    else assert(router_attached && router_left);
+    event("sound_shutdown");
+}
 void dos_init(void) { event("dos_init"); }
 void kernel_shutdown(void) { event("kernel_shutdown"); }
 u32 w16_getvect(u16 v) { (void)v; return 0; }
@@ -189,10 +197,11 @@ with tempfile.TemporaryDirectory() as tmp:
         if dll:
             assert events.index('connect') < events.index('dll_metadata') < events.index('dll_load')
         assert events.count('connect') == events.count('reuse') == events.count('close') == 1
-        assert events.index('reuse') < events.index('run') < events.index('close')
+        assert events.index('reuse') < events.index('run') < events.index('sound_shutdown') < events.index('user_shutdown') < events.index('close')
+        assert events.count('sound_shutdown') == 1
         assert events[-2:] == ['thunk_done', 'libc_exit:0']
         events = run(check=True, dll=dll)
-        assert not set(events) & {'connect', 'reuse', 'close', 'user_init', 'run'}
+        assert not set(events) & {'connect', 'reuse', 'close', 'user_init', 'run', 'sound_shutdown'}
         assert events[-2:] == ['thunk_done', 'libc_exit:0']
         assert events.index('free_exe') < events.index('thunk_done')
         if dll:
@@ -223,9 +232,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not set(events) & {'connect', 'close', 'user_init'}
         assert events[-2:] == ['thunk_done', 'libc_exit:7']
     events = run('user_init')
-    assert events.count('close') == 1 and 'run' not in events and events[-2:] == ['thunk_done', 'libc_exit:1']
+    assert events.count('close') == 1 and 'run' not in events and 'sound_shutdown' not in events and events[-2:] == ['thunk_done', 'libc_exit:1']
     events = run('dll_init')
     assert 'run' not in events and events.count('close') == 1
+    assert events.count('sound_shutdown') == 1 and events.index('sound_shutdown') < events.index('user_shutdown')
     assert events[-2:] == ['thunk_done', 'libc_exit:7']
 
     for dll, tasks in ((True, False), (False, True)):
@@ -236,12 +246,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert events[-2:] == ['thunk_done', 'libc_exit:0']
     events = run(dll=False, pm=True)
     milestones = ['connect', 'pm_graphics_on', 'exe_load', 'pm_seal', 'pm_route',
-                  'run', 'pm_unroute', 'close', 'pm_graphics_off', 'libc_exit:0']
+                  'run', 'pm_unroute', 'sound_shutdown', 'user_shutdown', 'close', 'pm_graphics_off', 'libc_exit:0']
     assert [e for e in events if e in milestones] == milestones
     events = run('pm_seal', dll=False, pm=True)
     assert not set(events) & {'pm_route', 'run', 'pm_unroute'}
     assert events[-4:] == ['close', 'pm_graphics_off', 'thunk_done', 'libc_exit:7']
     events = run('pm_route', dll=False, pm=True)
     assert 'run' not in events and 'pm_unroute' in events and 'pm_graphics_off' in events
+    assert events.count('sound_shutdown') == 1 and events.index('pm_unroute') < events.index('sound_shutdown') < events.index('user_shutdown')
 
 print('ELKS real/protected startup ordering, check-only isolation and failure cleanup checks passed')
