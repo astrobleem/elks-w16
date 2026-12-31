@@ -13,7 +13,7 @@
 
 int opt_missing; /* explicit diagnostic mode; never returns success for missing APIs */
 
-const char *const w16_modnames[NMODS] = { "KERNEL", "USER", "GDI", "PBRUSH", "SOUND", "SHELL", "KEYBOARD" };
+const char *const w16_modnames[NMODS] = { "KERNEL", "USER", "GDI", "PBRUSH", "SOUND", "SHELL", "KEYBOARD", "W16SFX" };
 
 #ifdef W16_HOST
 #define H(f) 0
@@ -47,6 +47,7 @@ u32 u_SetDlgItemInt(u16,u16), u_GetDlgItemInt(u16,u16), sh_ShellAbout(u16,u16);
 u32 g_CreateDIBitmap(u16,u16),g_SetDIBitsToDevice(u16,u16);
 u32 u_FindWindow(u16,u16),u_BringWindowToTop(u16,u16);
 u32 s_OpenSound(u16,u16), s_CloseSound(u16,u16), s_Unavailable(u16,u16);
+u32 x_SoundAcquire(u16,u16),x_SoundFrame(u16,u16),x_SoundRelease(u16,u16);
 u32 k_FatalExit(u16,u16), k_FatalAppExit(u16,u16);
 u32 k_GetDOSEnvironment(u16, u16);
 u32 k_GetVersion(u16, u16), k_WaitEvent(u16, u16), k_GetModuleFileName(u16, u16), k_InitTask(u16, u16);
@@ -172,6 +173,7 @@ u32 g_UnrealizeObject(u16, u16);
 u32 k_ToAscii(u16,u16);
 u32 k_VkKeyScan(u16,u16),k_MapVirtualKey(u16,u16),k_GetKeyNameText(u16,u16);
 #define B MOD_KEYBOARD
+#define X MOD_W16SFX
 /* The fixed SMALL profile keeps ordinary windows, menus, dialog controls,
  * clipboard, text, memory/file APIs, DDBs and basic raster drawing.
  * Omitted full-only families: metafiles, DIB transfer/flood/physical bitmap
@@ -675,6 +677,9 @@ const struct api W16_RO_FAR api_table[] = {
     { U,149,W16_RO_STRING("ChangeClipboardChain"),4,0,H(u_ChangeClipboardChain) },
     { U,129,W16_RO_STRING("GetClassWord"),4,0,H(u_GetClassWord) },
     { K,21,W16_RO_STRING("GlobalHandle"),2,0,H(k_GlobalHandle) },
+    { X,1,W16_RO_STRING("Acquire"),0,0,H(x_SoundAcquire) },
+    { X,2,W16_RO_STRING("Frame"),4,0,H(x_SoundFrame) },
+    { X,3,W16_RO_STRING("Release"),0,0,H(x_SoundRelease) },
 };
 const int api_count = sizeof(api_table) / sizeof(api_table[0]);
 typedef char api_stub_capacity[(sizeof(api_table)/sizeof(api_table[0])<=W16_API_SLOTS)?1:-1];

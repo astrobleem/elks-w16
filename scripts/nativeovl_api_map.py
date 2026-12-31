@@ -12,7 +12,7 @@ groups = (
     "nativeovl-dialog-entries.h"
 )
 entry = re.compile(r"^OVL_(ENTRY|TYPED)\((\w+),\s*(\w+)(?:,\s*(\d+))?\)$")
-row = re.compile(r'^\s*\{\s*([KUGPSLB]),\s*(\d+),\s*W16_RO_STRING\("[^"]+"\)')
+row = re.compile(r'^\s*\{\s*([KUGPSLBX]),\s*(\d+),\s*W16_RO_STRING\("[^"]+"\)')
 handler = re.compile(r"\bH\((\w+)\)")
 
 def banks():
@@ -70,7 +70,7 @@ def api_rows(clip):
                 raise ValueError("unhandled API row: " + directive)
             if active:
                 mod, ordstr = matched.groups()
-                key = ("KUGPSLB".index(mod), int(ordstr))
+                key = ("KUGPSLBX".index(mod), int(ordstr))
                 matches = handler.findall(line)
                 if len(matches) == 1:
                     yield (*key, matches[0])

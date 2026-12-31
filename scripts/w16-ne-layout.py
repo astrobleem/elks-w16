@@ -14,8 +14,9 @@ if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout
 near,far=head.split(partition)
 groups=('editmulti','profile','resource','clip','bitmap_assets','fontquery','keyscan','justify','gdi','metacore','metarec','metaenum')
 def exclusion(objs): return 'EXCLUDE_FILE ('+' '.join('*'+o+'.o' for o in objs)+')'
-far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+(('metafile',) if overlay else ())))
-near=near.replace('\t\t*('+exclusion(('bitmap','user'))+' ','\t\t*('+exclusion(('bitmap','user','ansistr','dib','metafile','windowenum','localheap')+groups)+' ')
+audio0=('soundext',) if mode==0 else ()
+far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+audio0+(('metafile',) if overlay else ())))
+near=near.replace('\t\t*('+exclusion(('bitmap','user'))+' ','\t\t*('+exclusion(('bitmap','user','ansistr','dib','metafile','windowenum','localheap')+groups+audio0)+' ')
 cold={
 'bitmap':('g_SetDIBitsToDevice','g_CreateDIBitmap','g_GetObject','bitmap_text','bitmap_justification','bitmap_current_position'),
 'user':('u_IsWindow','u_IsWindowVisible','u_IsChild','u_IsWindowEnabled','u_GetWindow','u_GetWindowLong','u_GetWindowRect','u_GetParent','u_SetParent','u_GetNextDlgGroupItem','u_GetWindowText','u_GetWindowTextLength','u_GetActiveWindow','u_IsIconic','u_IsZoomed','u_GetDlgItem','u_GetDlgItemInt','u_GetDlgItemText','frame_press','dialog_bytes','u_DialogBoxIndirect','scroll_window','scroll_redraw','scroll_word','u_SetScrollRange','u_SetScrollPos','u_GetScrollPos','u_GetScrollRange')}
@@ -39,6 +40,12 @@ for marker,suffix in (('IA-16 segment start markers.','!'),('Actual segment cont
         ('region_poly_bands','g_CreatePolygonRgn')),1)
     near=near.replace(comment,comment+'\n        *bitmap.o(".fartext.s.memory_copy_region.*%s")\n'%suffix,1)
     if mode==0:
+        # Audio frames are resident; place the larger typed parser in the
+        # existing shared read-only/code bank and the tiny lifecycle and
+        # name helpers in the first bank. Keep all Full0 APIs resident.
+        near=near.replace(comment,comment+'\n'+''.join('        *soundext.o(".fartext.s.%s.*%s")\n'%(n,suffix) for n in
+            ('x_SoundAcquire','x_SoundRelease','w16_sound_shutdown'))+
+            '        *kernel.o(".fartext.s.is_builtin_module.*%s")\n'%suffix,1)
         # The ordinary directory resolver grew to validate path kind;
         # retain every existing group limit by placing this one helper
         # in the first resident bank (no overlay or handler changes).
@@ -71,11 +78,11 @@ before=head+"""
  }
 """
 shared=' .sharedconst 0x50000 : {\n'
-for o in groups: shared+='   *%s.o(".fartext!*" ".fartext.*!")\n'%o
+for o in groups+audio0: shared+='   *%s.o(".fartext!*" ".fartext.*!")\n'%o
 shared+='   *(".farrodata!*" ".farrodata.*!")\n'
-for o in groups: shared+='   *%s.o(.fartext .fartext$* ".fartext.*[^&]")\n'%o
+for o in groups+audio0: shared+='   *%s.o(.fartext .fartext$* ".fartext.*[^&]")\n'%o
 shared+='   *(.farrodata .farrodata$* ".farrodata.*[^&]")\n'
-for o in groups: shared+='   *%s.o(".fartext&*" ".fartext.*&")\n'%o
+for o in groups+audio0: shared+='   *%s.o(".fartext&*" ".fartext.*&")\n'%o
 shared+='   *(".farrodata&*" ".farrodata.*&")\n   . = ALIGN(0x10);\n }\n'
 if mode==1:
     shared=shared.replace('*(".farrodata', '*(EXCLUDE_FILE (*metafile.o) ".farrodata').replace('*(.farrodata', '*(EXCLUDE_FILE (*metafile.o) .farrodata')

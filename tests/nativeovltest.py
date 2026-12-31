@@ -158,9 +158,9 @@ def inspect(elf, ne, profile="full"):
                 elif tag=='#endif':active=state.pop()[0]
                 elif tag.startswith('#'):raise AssertionError(tag)
                 elif active and tag.startswith('{'):
-                    match=re.match(r'^\{\s*([KUGPSLB]),\s*(\d+),',tag);assert match
+                    match=re.match(r'^\{\s*([KUGPSLBX]),\s*(\d+),',tag);assert match
                     mod,ord=match.groups();fn=re.search(r'\bH\((\w+)\)',tag)
-                    rows.append(('KUGPSLB'.index(mod),int(ord),fn.group(1) if fn else None))
+                    rows.append(('KUGPSLBX'.index(mod),int(ord),fn.group(1) if fn else None))
             assert not state
             if len(rows)*16==apisize:found.append(rows)
         assert len(found)==1

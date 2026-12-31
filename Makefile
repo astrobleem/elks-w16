@@ -42,6 +42,7 @@ test-input:
 	python3 tests/w16launchtest.py --low-ram
 
 test: test-input host samples
+	python3 tests/sfxframetest.py
 	bash tests/hosttest.sh
 	./src/w16host test/userstate/USERSTAT.EXE
 	./src/w16host test/peekfilter/PEEKQA.EXE

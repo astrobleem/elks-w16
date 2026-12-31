@@ -11,10 +11,10 @@ import tempfile
 
 
 MODULES = dict(B="KEYBOARD", G="GDI", K="KERNEL", L="SHELL",
-               P="PBRUSH", S="SOUND", U="USER")
+               P="PBRUSH", S="SOUND", U="USER", X="W16SFX")
 DYNAMIC = {("KERNEL", x) for x in
            (50, 95, 166, "GETPROCADDRESS", "LOADLIBRARY", "WINEXEC", "LOADMODULE")}
-ENTRY = re.compile(r'^\s*\{\s*([BGKLPSU]),\s*(\d+),\s*W16_RO_STRING\("([^"]+)"\)')
+ENTRY = re.compile(r'^\s*\{\s*([BGKLPSUX]),\s*(\d+),\s*W16_RO_STRING\("([^"]+)"\)')
 
 
 def ne_imports(path):

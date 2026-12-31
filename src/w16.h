@@ -307,7 +307,8 @@ int  prof_put(const char *path, const char *app, const char *key, const char *va
 #define MOD_SOUND  4       /* no play device: OpenSound reports zero voices */
 #define MOD_SHELL  5       /* built-in application About dialog */
 #define MOD_KEYBOARD 6      /* fixed Western ANSI / US OEM conversion */
-#define NMODS      7
+#define MOD_W16SFX 7       /* typed bounded sound frames, built in */
+#define NMODS      8
 extern const char *const w16_modnames[NMODS];
 
 #define API_MISSING 0x08   /* diagnostic trap, disabled by default */

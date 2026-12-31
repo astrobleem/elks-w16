@@ -146,18 +146,18 @@ static struct ne_module *module_from_name(u16 seg,u16 off,int exe)
  return 0;
 }
 #define BUILTIN_KEYBOARD 0xfff0u /* not a real-mode DGROUP */
-static int is_keyboard_module(u16 seg,u16 off)
+#define BUILTIN_W16SFX 0xfff1u
+static int __attribute__((noinline)) is_builtin_module(u16 seg,u16 off,const char *p,u16 n)
 {
-    const char *p="KEYBOARD";
     u16 i;
-    if(!(seg||off) || (u32)off+9>0x10000UL ||
-       ((u32)seg<<4)+off+9>0x100000UL)return 0;
-    for(i=0;i<8;i++){
+    if(!(seg||off)||(u32)off+n+1>0x10000UL||
+       ((u32)seg<<4)+off+n+1>0x100000UL)return 0;
+    for(i=0;i<n;i++){
         u8 c=rd8(seg,off+i);
         if(c>='a'&&c<='z')c-=32;
         if(c!=(u8)p[i])return 0;
     }
-    return !rd8(seg,off+8);
+    return !rd8(seg,off+n);
 }
 #include "keynames.h"
 u32 k_MapVirtualKey(u16 ss,u16 ap)
@@ -186,7 +186,8 @@ u32 k_GetModuleHandle(u16 ss,u16 ap)
  if(ap>0xfffcu || !w16_mod || !w16_mod->loaded)return 0;
  m=module_from_name(AW(2),AW(0),1);
  if(m)return m->dgroup;
- return is_keyboard_module(AW(2),AW(0))?BUILTIN_KEYBOARD:0;
+ if(is_builtin_module(AW(2),AW(0),"W16SFX",6))return BUILTIN_W16SFX;
+ return is_builtin_module(AW(2),AW(0),"KEYBOARD",8)?BUILTIN_KEYBOARD:0;
 }
 u32 k_LoadLibrary(u16 ss,u16 ap)
 {
@@ -210,8 +211,8 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
  int builtin,idx;
  char name[64];
  if(ap>0xfffau)return 0;
- h=AW(4);builtin=h==BUILTIN_KEYBOARD;
- m=builtin?w16_mod:task_instance_module(h);
+ h=AW(4);builtin=h==BUILTIN_KEYBOARD?MOD_KEYBOARD:h==BUILTIN_W16SFX?MOD_W16SFX:-1;
+ m=builtin>=0?w16_mod:task_instance_module(h);
  if(!m||!m->loaded||(m->library&&!m->initialized))return 0;
  off=AW(0);seg=AW(2);
  if(seg) {
@@ -221,8 +222,8 @@ u32 k_GetProcAddress(u16 ss,u16 ap)
   }
   if(!i||i==sizeof(name))return 0;
  }
- if(builtin){
-  idx=seg?api_find_name(MOD_KEYBOARD,name):api_find_ord(MOD_KEYBOARD,off);
+ if(builtin>=0){
+  idx=seg?api_find_name(builtin,name):api_find_ord(builtin,off);
   return api_target(idx,&s,&o)?0:((u32)s<<16)|o;
  }
 #if W16_STABLE_ENTRIES

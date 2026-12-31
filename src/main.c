@@ -212,6 +212,7 @@ extern int opt_strict_dos, opt_metrics, opt_quit_s;
 extern u32 w16_t0;
 u32  now_ms(void);
 void kernel_shutdown(void);
+void w16_sound_shutdown(void);
 int  task_setup(struct ne_module *m, const char *path, int argc, char **argv);
 u16  W16_CDECL w16_start16(const u16 *regs);
 void W16_CDECL w16_thunk_done(void);
@@ -452,6 +453,7 @@ finished:
 
     if (w16_pm) w16_pm_dos21(0);
     else int21_router_leave();
+    w16_sound_shutdown();
     user_shutdown();
     w16_graphics_active(0);
     kernel_shutdown();
