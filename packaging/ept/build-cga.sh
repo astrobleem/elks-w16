@@ -68,13 +68,21 @@ done
 CGA_MODE=mono CGA_PAN=0 CGA_VWIDTH=640 CGA_VHEIGHT=300 ELKS_KBD=scancode \
     NANOX_HEAP=0x2000 NANOX_STARTUP_TRACE=0 W16_OPTIONAL_COM1=0 CGA_OUT="$WORK/nanox" MWDIR="$MWDIR" \
     sh scripts/build-nanox-cga.sh
-# The ordinary runtime uses the negotiated packed 4-bit client. Only the
-# matching 16-color servers advertise it; the CGA server and external older
-# servers retain their existing pixel and bitmap fallback paths.
-W16_PRIVATE_SOCKET=0 NANOX_PACKED4=1 VGA_OUT="$WORK/vga" MWDIR="$MWDIR" ELKS_KBD=scancode NANOX_HEAP=0x2000 NANOX_REGIONS=0 NANOX_PACK_FONTS="$W16_EPT_LOW_RAM" sh scripts/build-nanox-vga.sh
-W16_PRIVATE_SOCKET=0 NANOX_PACKED4=1 NANOX_DISPLAY=tandy NANOX_STOCK_TANDY=1 VGA_OUT="$WORK/tandy" MWDIR="$MWDIR" ELKS_KBD=scancode ELKS_KBD_LAYOUT=tandy NANOX_HEAP=0x2000 NANOX_REGIONS=0 sh scripts/build-nanox-vga.sh
+# The distributed Lean runtime uses the negotiated packed 4-bit client.
+# Keep developer Full/Small builds on their historical client and server
+# configuration, particularly the fixed Full:0 native segment layout.
+# CGA and external older servers retain compatible drawing fallbacks.
+if [ "$W16_PROFILE" = lean ]; then
+    PACKED4=1
+    CLIENT="$WORK/vga"
+else
+    PACKED4=0
+    CLIENT="$WORK/nanox"
+fi
+W16_PRIVATE_SOCKET=0 NANOX_PACKED4="$PACKED4" VGA_OUT="$WORK/vga" MWDIR="$MWDIR" ELKS_KBD=scancode NANOX_HEAP=0x2000 NANOX_REGIONS=0 NANOX_PACK_FONTS="$W16_EPT_LOW_RAM" sh scripts/build-nanox-vga.sh
+W16_PRIVATE_SOCKET=0 NANOX_PACKED4="$PACKED4" NANOX_DISPLAY=tandy NANOX_STOCK_TANDY=1 VGA_OUT="$WORK/tandy" MWDIR="$MWDIR" ELKS_KBD=scancode ELKS_KBD_LAYOUT=tandy NANOX_HEAP=0x2000 NANOX_REGIONS=0 sh scripts/build-nanox-vga.sh
 make -C src clean
-make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$WORK/vga" \
+make -C src -j"${JOBS:-2}" TOPDIR="$TOPDIR" MWDIR="$CLIENT" \
     W16_RM_CLIP=0 W16_RM_LARGE_WINDOWS=0 W16_RM_PATTERN_BRUSH=0 \
     W16_RM_RESOURCE_BITMAPS=0 W16_RM_RLE4=0 \
     W16_PROFILE="$W16_PROFILE" W16_NATIVE_OVL="$W16_NATIVE_OVL"

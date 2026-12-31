@@ -2265,7 +2265,7 @@ int main(int argc,char**argv){
 """
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);(p/'t.c').write_text(code)
- subprocess.run(['cc', *(['-DW16_LAZY_BITMAPS'] if os.environ.get('W16_LAZY_BITMAPS') == '1' else []),'-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
+ subprocess.run(['cc', '-DW16_MONO_COPY_TEST=1', *(['-DW16_LAZY_BITMAPS'] if os.environ.get('W16_LAZY_BITMAPS') == '1' else []),'-DW16_RM_RESOURCE_BITMAPS='+os.environ.get('W16_RM_RESOURCE_BITMAPS','0'),'-DW16_RM_RLE4='+os.environ.get('W16_RM_RLE4','0'),'-I'+str(root/'src'),'-fsanitize=address,undefined','-fno-pie','-no-pie',str(p/'t.c'),'-o',str(p/'t')],check=True)
  args=[str(p/'t')]
  if 'SOL_EXE' in os.environ:
   data=Path(os.environ['SOL_EXE']).read_bytes()

@@ -927,6 +927,10 @@ static int copy_simple_rects(struct dc*d,struct bitmap*s,int dx,int dy,
  return 1;
 }
 
+/* The Lean native overlay layout has room for the accelerated monochrome
+ * path. Keep the fixed legacy developer layouts unchanged; the bitmap host
+ * regression explicitly compiles and exercises the same implementation. */
+#if defined(W16_LEAN) || defined(W16_MONO_COPY_TEST)
 /* Opaque monochrome SRCCOPY is one binary mask, not a sequence of
  * foreground changes and horizontal rectangles. Preserve both GC colors,
  * batch into existing bounded scratch storage, and keep the source phase
@@ -963,6 +967,7 @@ static int display_mono_copy(struct dc*d,struct bitmap*s,int dx,int dy,
  GrSetGCUseBackground(d->gc,old->usebackground);
  return 1;
 }
+#endif
 
 /* Opaque 4bpp device COPY, shared by BitBlt and SetDIBitsToDevice.
  * Each index mask is transparent outside its exact pixels: the display GC
@@ -1147,7 +1152,9 @@ u32 g_BitBlt(u16 ss,u16 ap)
    GR_MODE_COPY);
  if(rop==0x00cc0020UL&&s->bpp==4)
   display_device4(d,s,dx,dy,sx,sy,w,h,&old,0);
+#if defined(W16_LEAN) || defined(W16_MONO_COPY_TEST)
  else if(rop==0x00cc0020UL&&s->bpp==1&&display_mono_copy(d,s,dx,dy,sx,sy,w,h,&old)){}
+#endif
  else
  for(row=0;row<h;row++)for(col=0;col<w;col=end){
   u32 rgb;bit=bitmap_index(s,sx+col,sy+row);
