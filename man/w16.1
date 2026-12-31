@@ -28,35 +28,25 @@ Trace Windows API calls.
 .TP
 .B --help
 Show a short usage summary without starting graphics.
-.SH PROFILES
-Full (the ordinary w16 package) keeps all implemented APIs.
-Lean keeps the same API coverage with less resident conventional memory.
-Small omits specialized APIs such as metafiles and DIBs. If Small
-reports an unsupported import, use Lean or Full instead.
-.PP
-When listed in the EPT nightly index, install either
-.B ept install -n w16lean
-or
-.B ept install -n w16small
-as an alternative to Full. Both use real-mode native overlays and
-do not require EMS. The packages replace each other and install the
-same w16 and pinball commands. Return to stable Full with
+.SH RUNTIME
+Lean is the sole distributed w16 runtime. It keeps all implemented
+APIs with less resident conventional memory using native overlays;
+EMS is not required. Install or upgrade with
 .B ept install w16.
 .PP
-On a real-mode QEMU VGA system with 392 KiB of free conventional
-memory, Full could not start the Nano-X server while Lean and Small
-ran the bundled Pinball. Full ran Pinball with 432 KiB free in the
-same setup. These are observations, not fixed minimums: the largest
-contiguous free block, display server and other resident programs
-also affect startup. If Pinball reports that it cannot connect to
-Nano-X, inspect free blocks with
+This package replaces the legacy w16lean and w16small packages.
+Continue to use the same w16 and pinball commands. Full and Small
+remain developer source-build options, not separate packages.
+.PP
+Pinball ran in Lean on real-mode QEMU VGA with 392 KiB free. This is
+an observation, not a fixed minimum: the largest contiguous free
+block, display server and other resident programs also matter. If
+Pinball cannot connect to Nano-X, inspect free blocks with
 .B meminfo -mf,
-close unused programs, or use Lean or Small. If you can pause
-networking,
-.B net stop
-frees its memory.
+close unused programs, or pause networking with
+.B net stop.
 .SH METAFILES
-Full and Lean support an in-memory subset of standard Windows Metafile
+The distributed Lean runtime supports an in-memory subset of standard Windows Metafile
 (WMF) records: lines, rectangles, ellipses, basic pens/brushes and drawing
 color/mode settings. Applications can record with CreateMetaFile(NULL)
 and CloseMetaFile, replay with PlayMetaFile, enumerate or play the
@@ -64,10 +54,8 @@ unmodified current record with EnumMetaFile and PlayMetaFileRecord,
 access validated raw bytes with GetMetaFileBits and SetMetaFileBits,
 and release the handle with DeleteMetaFile.
 .PP
-Use W16_PROFILE=full (default) or W16_PROFILE=lean with
-W16_NATIVE_OVL=4 at build time. Lean loads metafile handler code on
-demand and retains it until task exit; WMF data remains ordinary
-memory. Small omits all eight APIs.
+Lean loads metafile handler code on demand and retains it until task
+exit; WMF data remains ordinary memory.
 File-based WMF operations, arbitrary record types, compressed backing
 and Enhanced Metafiles (EMF) are not implemented.
 .SH DISPLAY

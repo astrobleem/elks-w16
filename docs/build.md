@@ -545,9 +545,11 @@ a functional emulator result, not a physical 8088 timing test.
 
 ### General-purpose runtime profiles
 
-The normal build is `W16_PROFILE=full` (the default, native overlay mode 0).
-Lean and Small are fixed general-purpose profiles, not application-specific
-runtimes. Use the same paired Nano-X configuration for all profiles:
+The sole distributed EPT and release build is `W16_PROFILE=lean` with
+`W16_NATIVE_OVL=4`. The developer Makefile retains explicit Full and Small
+source options, not separate distributed packages. These are general-purpose
+profiles, not application-specific runtimes. Use the same paired Nano-X
+configuration for developer comparisons:
 
 ```sh
 make W16_PROFILE=full W16_NATIVE_OVL=0 TOPDIR="$TOPDIR" MWDIR="$MWDIR"
@@ -574,7 +576,7 @@ dimensions, advanced MDI/shell drag and icon serialization, or the legacy
 GlobalNotify/GlobalLRUNewest/GetHeapSpaces/DirectResAlloc entrypoints. A
 program that needs an omitted API fails the strict import check: use Lean
 or Full instead. SMALL allocates bitmap descriptors on demand without reducing
-the supported bitmap handle limit. All three profiles install as `w16`.
+the supported bitmap handle limit. Only Lean is distributed as `w16`; developer profiles use the same paths.
 
 The optional independent application-specific compact builder below is
 unchanged. SMALL supports native overlay modes 0, 2, 3 and 4; historical
@@ -587,13 +589,13 @@ optional pinned Pinball executable:
 
 ```sh
 W16_PROFILE=lean W16_NATIVE_OVL=4 sh packaging/ept/build-cga.sh MICROWINDOWS_TARBALL PINBALL.EXE
-# Alternatively W16_PROFILE=small with W16_NATIVE_OVL=4.
+
 ```
 
-The EPT builder defaults to Full mode 0. Mode 4 uses the matching low-memory
-VGA server and launcher, validates all five native cold banks for the
-selected profile, and stages the same filenames for each profile. Alternative
-packages replace one another rather than installing three runtimes in parallel.
+The EPT builder defaults to Lean mode 4, uses the matching low-memory VGA
+server and launcher, and validates all five native cold banks. The single
+`w16` package replaces legacy alternate package names. Other source-build
+profiles remain developer options.
 
 ### Memory metafile support
 

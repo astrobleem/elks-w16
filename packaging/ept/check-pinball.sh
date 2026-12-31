@@ -11,8 +11,14 @@ cd "$ROOT"
 for profile in full lean small; do
     ovl=4
     test "$profile" != full || ovl=0
+    pinball_exe=$W16_PINBALL_EXE
+    # Gate the actual released Lean game; retain the older pinned legacy
+    # input for developer profiles in the same regression matrix.
+    if [ "$profile" = lean ]; then
+        pinball_exe=${W16_PINBALL_LEAN_EXE:-$W16_PINBALL_EXE}
+    fi
     W16_PROFILE="$profile" W16_NATIVE_OVL="$ovl" \
-        sh packaging/ept/build-cga.sh "$W16_PINBALL_MW_ARCHIVE" "$W16_PINBALL_EXE"
+        sh packaging/ept/build-cga.sh "$W16_PINBALL_MW_ARCHIVE" "$pinball_exe"
     set -- --profile "$profile" --files build/ept-cga/files \
         --carrier "$W16_PINBALL_TEST_IMAGE" --mfs "${W16_PINBALL_MFS:-$TOPDIR/elks/tools/bin/mfs}" \
         --qemu "${W16_PINBALL_QEMU:-qemu-system-i386}" --output "$W16_PINBALL_TEST_OUTPUT" \

@@ -1,14 +1,18 @@
 #!/bin/sh
 set -eu
 
-# The default EPT build is Full, with no native overlays. Alternate
-# low-memory packages use the fixed Small or Lean profile with mode 4.
-W16_PROFILE=${W16_PROFILE:-full}
-W16_NATIVE_OVL=${W16_NATIVE_OVL:-0}
+# Lean with native overlay mode 4 is the sole distributed EPT runtime.
+# Explicit Full and Small builds remain available for developers.
+W16_PROFILE=${W16_PROFILE:-lean}
+if [ "$W16_PROFILE" = full ]; then
+    W16_NATIVE_OVL=${W16_NATIVE_OVL:-0}
+else
+    W16_NATIVE_OVL=${W16_NATIVE_OVL:-4}
+fi
 case "$W16_PROFILE:$W16_NATIVE_OVL" in
     full:0) W16_EPT_LOW_RAM=0; PROFILE_CFLAGS= ;;
     full:4|lean:4|small:4) W16_EPT_LOW_RAM=1; PROFILE_CFLAGS=-DW16_EPT_LOW_RAM ;;
-    *) echo 'EPT supports full:0 (default) or full/lean/small:4.' >&2; exit 2 ;;
+    *) echo 'EPT supports lean:4 (default) or explicit developer full:0/full:4/small:4.' >&2; exit 2 ;;
 esac
 export W16_EPT_LOW_RAM
 
@@ -31,11 +35,12 @@ if [ "$#" -eq 2 ]; then
     # Never replace the supplied bytes or silently change the EPT profile.
     LEGACY_PINBALL_SHA256=0c7f2b328be91bc729870d1a5a312290dc87e56dacd1d37e26fa8aa22ad450f7
     RELEASE_PINBALL_SHA256=3c1bc5a61ccd24b84e0ea0a1ba5cbc740cacb2f41780ccbe3fe47230d100c466
+    LEAN_PINBALL_SHA256=09d249a81270caa00373adb5dcadaa112cb3eec6367d8fe0622bd16b4e7a2864
     test -s "$PINBALL_EXE"
     PINBALL_SHA256=$(sha256sum "$PINBALL_EXE")
     PINBALL_SHA256=${PINBALL_SHA256%% *}
-    case "$W16_NATIVE_OVL:$PINBALL_SHA256" in
-        0:$LEGACY_PINBALL_SHA256|4:$LEGACY_PINBALL_SHA256|4:$RELEASE_PINBALL_SHA256) ;;
+    case "$W16_PROFILE:$W16_NATIVE_OVL:$PINBALL_SHA256" in
+        full:0:$LEGACY_PINBALL_SHA256|*:4:$LEGACY_PINBALL_SHA256|*:4:$RELEASE_PINBALL_SHA256|lean:4:$LEAN_PINBALL_SHA256) ;;
         *) echo 'EPT: Pinball input does not match the selected verified package profile.' >&2; exit 2 ;;
     esac
 fi

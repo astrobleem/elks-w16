@@ -72,7 +72,7 @@ jobs:
           python3 test/ept-com1.py "$RUNNER_TEMP/microwindows"
 
   native-pinball:
-    name: Native EPT Pinball gameplay (Full / Lean / Small)
+    name: Native Pinball gameplay (Lean release and developer profiles)
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
@@ -110,13 +110,15 @@ jobs:
         run: |
           curl --fail --location --retry 3 https://codeload.github.com/ghaerr/microwindows/tar.gz/ac1063aec73d341db04d5f08aa8eb601215a69bc -o "$RUNNER_TEMP/microwindows.tar.gz"
           curl --fail --location --retry 3 https://raw.githubusercontent.com/astrobleem/wonderland-pinball/1dee8af4f502eaf27f3186d70837b425f4905515/windows/PINBALL.EXE -o "$RUNNER_TEMP/PINBALL.EXE"
-      - name: Build and play the distributed Pinball in all three EPT profiles
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/astrobleem/wonderland-pinball/bbfaf1bd3e75a4499ab5163228fcb882a46f290b/windows/PINBALL.EXE -o "$RUNNER_TEMP/PINBALL-LEAN.EXE"
+      - name: Build and play the distributed Lean Pinball plus developer profiles
         shell: bash
         run: |
           source "$RUNNER_TEMP/elks-native/env.sh"
           export W16_PINBALL_TEST_IMAGE="$TOPDIR/image/hd64mbr-minix.img"
           export W16_PINBALL_MW_ARCHIVE="$RUNNER_TEMP/microwindows.tar.gz"
           export W16_PINBALL_EXE="$RUNNER_TEMP/PINBALL.EXE"
+          export W16_PINBALL_LEAN_EXE="$RUNNER_TEMP/PINBALL-LEAN.EXE"
           export W16_PINBALL_TEST_OUTPUT="$RUNNER_TEMP/pinball-native"
           make test-pinball-native
       - name: Retain native screenshots and guest logs
