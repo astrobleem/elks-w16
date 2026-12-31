@@ -2,7 +2,7 @@
 
 [← Project overview](../README.md) · [Screenshot gallery](gallery.md) · [Technical guide](technical.md)
 
-This is a source build for an experimental ELKS graphics stack. Start with the included example applications; they do not require Microsoft software. Commands below assume a **Bash shell on Linux** and use absolute paths so that changing directories does not change their meaning.
+This guide covers source builds, developer configurations and historical application-specific experiments. For the ordinary prebuilt release, start with the [installation instructions](../README.md#install). Start with the included example applications; they do not require Microsoft software. Commands below assume a **Bash shell on Linux** and use absolute paths so that changing directories does not change their meaning.
 
 ## 1. Get the sources and tools
 
@@ -28,7 +28,7 @@ No Windows SDK, DDK, ROM image or Windows installation media is needed to build 
 
 ## 2. Prepare ELKS
 
-Choose the kernel for the machine. Ordinary CGA uses upstream ELKS without source patches; Tandy/PCjr framebuffer reservations are separate historical fork configurations. Do not mix their kernel objects.
+Choose the kernel for the machine. Ordinary CGA uses upstream ELKS without source patches. For the supported stock onboard Tandy setup, see the [32 KiB reservation instructions](technical.md#tandy-exsxhx); the separate Tandy and expanded-PCjr source configurations below use their matching kernel objects. Do not mix them.
 
 ### CGA on stock ELKS
 
@@ -42,7 +42,7 @@ Follow that tree's `BUILD.md` to build the ia16 toolchain, libc and system. Enab
 
 `ELKS_KBD=scancode` selects the user-space US set-1 decoder through stock raw-console ioctls. BIOS-polling and serial input use the existing `tty` backend; polling discards some Alt distinctions before user space can recover them. International layouts and physical VGA with the new raw backend are unverified.
 
-The ordinary VGA user-space build is experimental. Earlier VGA emulator results do not prove the current stock-scancode combination: the VGA driver's raw-keyboard console-lock lifecycle has not been integrated. Do not apply a kernel patch merely to infer support for that combination.
+The packaged VGA server includes the stock-scancode raw-keyboard console-lock path exercised in emulation. Historical manual source configurations and physical VGA behavior remain distinct; do not infer hardware compatibility merely from an emulator result.
 
 ### Tandy fork configuration
 
@@ -228,7 +228,7 @@ The image configuration, staging directory and intermediate image are isolated i
 
 ## 6. Run on ELKS
 
-Boot the matching kernel and disk in the configured emulator. From the guest shell:
+Boot the matching kernel and disk in the configured emulator. The following steps are for source-built sample programs; the released W16 launcher selects Nano-X automatically. From the guest shell:
 
 ```sh
 cd /root
@@ -257,7 +257,7 @@ Clock's Settings menu switches display mode and opens About. Reversi supports mo
 
 ### Notepad and PIF Editor
 
-On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. On the 640 KiB VGA test image this required reducing the heap on a copy of the Nano-X server to 24 KiB (`chmem -h 24576 /path/to/nano-x`). Keep Word Wrap off. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Edit → Undo reversed a run of typing. Physical-hardware operation remains unverified.
+On an emulated VGA 386, stock Windows 3.0 Notepad opened a CRLF file, accepted keyboard edits and saved the exact expected bytes back to disk. Use `w16 -H 8192 notepad.exe C:\SAMPLE.TXT`. On the 640 KiB VGA test image this required reducing the heap on a copy of the Nano-X server to 24 KiB (`chmem -h 24576 /path/to/nano-x`). That historical test used unwrapped mode; the current multiline EDIT also supports visual word wrap. W16 exposes a display driver, not a printer or spooler. Find located and selected a matching word. Edit → Cut and Paste was verified with the task-local clipboard. Edit → Undo reversed a run of typing. Physical-hardware operation remains unverified.
 
 On an emulated 8088 with CGA, the unchanged Windows 3.0 PIF Editor opened its main form, opened File with Alt+F, saved a test PIF, and exited through Alt+F4. The saved PIF contained the entered program name and window title. Both fields reappeared after rebooting and reopening the file; its bytes did not change. Build with `W16_RM_LARGE_WINDOWS=1` and launch with `w16 -H 6144 pifedit.exe`. The main form has 34 controls; it does not fit the default profile. This does not verify its Advanced Options dialog, VGA within 640 KiB, or physical hardware.
 
@@ -545,8 +545,8 @@ a functional emulator result, not a physical 8088 timing test.
 
 ### General-purpose runtime profiles
 
-The sole distributed EPT and release build is `W16_PROFILE=lean` with
-`W16_NATIVE_OVL=4`. The developer Makefile retains explicit Full and Small
+The sole upstream release build and the default EPT build script use
+`W16_PROFILE=lean W16_NATIVE_OVL=4`. The developer Makefile retains explicit Full and Small
 source options, not separate distributed packages. These are general-purpose
 profiles, not application-specific runtimes. Use the same paired Nano-X
 configuration for developer comparisons:
@@ -593,9 +593,14 @@ W16_PROFILE=lean W16_NATIVE_OVL=4 sh packaging/ept/build-cga.sh MICROWINDOWS_TAR
 ```
 
 The EPT builder defaults to Lean mode 4, uses the matching low-memory VGA
-server and launcher, and validates all five native cold banks. The single
-`w16` package replaces legacy alternate package names. Other source-build
-profiles remain developer options.
+server and launcher, and validates all five native cold banks. The proposed
+EPT single-package migration keeps `w16` as the canonical name and replaces
+the legacy alternate names when the updated catalog is published. Other
+source-build profiles remain developer options. See the [EPT migration](https://github.com/sammothxc/ept/pull/39).
+
+The ordinary Lean package enables negotiated indexed bitmap acceleration on
+matching 16-color servers, without a separate launcher. For the protocol
+and compatible fallback, see [packed 4-bit graphics](packed4.md).
 
 ### Memory metafile support
 

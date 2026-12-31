@@ -158,9 +158,88 @@ boot), and the display is back in mode 03 after each exit. The frame dumps are i
 MartyPC's except the clock face and two REVERSI frames that MartyPC dumped while a dialog was still
 being drawn; a BIOS-keyboard run drives CLOCK by F10 menus through `kbd-poll.c`.
 
+## Display and memory
+
+The released W16 package automatically selects its matching Nano-X server
+when started from the local text console. It reuses an existing compatible
+Nano-X session without switching its mode. The matching 16-color servers negotiate
+[packed indexed bitmap acceleration](packed4.md) automatically; older and
+CGA servers keep the compatible drawing path.
+
+| Bundled display | Resolution |
+| :--- | :--- |
+| VGA | 640×480, 16 colours |
+| EGA | 640×350, 16 colours |
+| CGA | 640×200, monochrome |
+| Tandy | 320×200, 16 colours |
+
+Set `MODE=VGA`, `MODE=EGA`, `MODE=CGA` or `MODE=TANDY` to override
+detection only when starting a new session. `NXSERVER` selects a
+configured compatible server. Four-colour CGA and expanded PCjr are
+[separate source configurations](build.md). Use only a display mode your
+hardware and monitor support.
+
+### Tandy EX/SX/HX
+
+The onboard Tandy server requires a verified 32 KiB video-memory
+reservation. If the live kernel already reserves it correctly, you need
+not change the configuration. Otherwise, for the supported stock ELKS
+layout, back up your boot options first:
+
+```sh
+cp /bootopts /boot.bak
+```
+
+Preserve the boot-file header (the leading `##`), disk and console
+settings. Set `mem=608` and `xms=off` on separate lines; remove conflicting
+UMB/HMA, ROM filesystem and RAM-disk options, and set `dmesg=0`.
+Save, run `sync`, then reboot. The driver verifies the onboard BIOS and the
+live memory map before using graphics; setting MODE is not a substitute
+for reserving RAM. If the check refuses the configuration, do not bypass it.
+See the [cooperating kernel setup](build.md#tandy-fork-configuration)
+for systems using `tandyvideo=1`.
+
+### Low conventional memory
+
+Lean retains all implemented W16 APIs while loading native code banks on
+demand. It needs no EMS. Memory requirements depend on the program,
+largest contiguous free block, display server and other resident tasks.
+Check `meminfo -mf` if a program fails to load; close unused programs.
+If necessary and you are not using a network session, `net stop` can
+release resident networking memory.
+
+On a fresh local login `exec w16 program.exe` avoids keeping an extra
+shell resident; the login ends when the program exits. Prefer existing
+boot settings. On an XT without XMS, `buf=8` in `/bootopts` can reduce
+disk buffer use. On a real-mode 386/486 with working XMS (not onboard
+Tandy graphics requiring the stock reservation), `xms=on`,
+`xmsbuf=64`, `buf=64` is an alternative. Back up before changing the
+boot file; reboot after saving and restore the original if boot fails.
+There is no universal minimum RAM figure.
+
+### Audio
+
+The distributed runtime implements the typed W16SFX speaker extension for
+applications that request it, using the kernel's bounded
+`KIOCSNDSEQ` interface. No separate broker is needed for that PC-speaker
+route. A kernel without the interface, an unavailable speaker or an
+application without support may remain silent. `W16_SFX=off` disables the
+extension; `W16_SFX=speaker` or `W16_SFX=auto` requests the native speaker
+path. This is not general Windows multimedia or a guarantee of hardware
+audio. Advanced device-specific audio is separate.
+
 ## Runtime reference
 
-On ELKS with the Tandy kernel booted with `tandyvideo=1`:
+On a normal release installation, run `w16` to open the graphical
+program browser or `w16 /path/to/program.exe` to open a compatible EXE.
+Use F2 to list mounted drives, Backspace to go up a folder, Tab to edit
+the path, Enter to open/run and Esc to cancel. `pinball` starts the
+included game. See [w16(1)](../man/w16.1) and
+[pinball(1)](../man/pinball.1).
+
+The following is a historical source-built example with a Tandy kernel
+booted with `tandyvideo=1`; the ordinary release does not require manually
+starting Nano-X:
 
     nano-color &                 # the colour Nano-X server (it exits when the program closes)
     w16 -v hello16.exe           # Esc or Q closes; the exit code is the number of keys typed
@@ -168,7 +247,7 @@ On ELKS with the Tandy kernel booted with `tandyvideo=1`:
 Start the server with `nano-color -p &` to keep it running for several programs in a row, for
 example `w16 dlgtest.exe` (OK or Enter exits 1, Cancel or Esc exits 2) and `w16 winver.exe`.
 
-Options: `-v` log, `-t` trace every API/INT 21h call, `-n` load and check only, `-s` stop at the
+Developer runtime options include: `-v` log, `-t` trace every API/INT 21h call, `-n` load and check only, `-s` stop at the
 first unsupported INT 21h function, `-e` copy the log to port 0xE9 (emulators), `-d PREFIX` dump
 the frame buffer after each paint, `-r` write `/tmp/w16.ready` with the screen positions of
 buttons and menu items (test synchronisation), `-q SECS` close the main window after SECS seconds
@@ -255,7 +334,7 @@ UnlockSegment, MakeProcInstance, FreeProcInstance, LocalAlloc, LocalFree, LocalL
 LocalUnlock, LocalSize, GlobalLock, GlobalUnlock, FindResource, LoadResource, LockResource,
 FreeResource, GetInstanceData, GetProfileInt, GetProfileString, WriteProfileString, lstrcpy,
 lstrcat, lstrlen, DOS3Call and the selector constants (`__AHSHIFT`, `__AHINCR`, `__WINFLAGS`,
-`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level, bounded registered child windows, built-in push buttons, and unwrapped multiline EDIT children),
+`__A000H` ...). USER: InitApp, RegisterClass (with a class menu), CreateWindow (top-level, bounded registered child windows, built-in push buttons, and multiline EDIT children),
 ShowWindow, UpdateWindow, DestroyWindow, DefWindowProc, GetMessage, TranslateMessage,
 DispatchMessage, PostQuitMessage, BeginPaint, EndPaint, InvalidateRect, GetClientRect, GetDC,
 ReleaseDC, SetTimer, KillTimer, SetRect, OffsetRect, InflateRect, FillRect, GetSysColor,
@@ -271,14 +350,19 @@ GetTextMetrics, GetTextExtent, GetNearestColor, CreateDC/DeleteDC (the display),
 AddFontResource/RemoveFontResource (accepted, fonts not loaded). KERNEL also: GetModuleUsage.
 INT 21h: 00h, 19h, 25h/35h (virtual vectors), 2Ah, 2Ch, 30h, 40h to stdout/stderr, 41h (confined unlink), 47h (mapped current directory), 4Ch.
 
-Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The resource dialog manager supports basic check boxes, radio buttons and group boxes. A standalone multiline EDIT supports unwrapped text, selection, cursor movement and task-local backing handles. Its buffer stays in the application's local heap. Stock Notepad has been exercised with clipboard and grouped Undo in unwrapped mode. Printing and Word Wrap are not supported. Modeless dialogs can use `CreateDialog` and `IsDialogMessage` for keyboard navigation without blocking their owner. `MapDialogRect` uses the individual dialog’s layout scale, including any reduction needed to fit the screen.
+Bitmap resources, compatible memory DCs and selected `BitBlt` operations are implemented. Pixel readback, screen-to-bitmap capture and screen AND depend on matching Nano-X server capabilities; see the [experimental VGA build](build.md#experimental-vga-solitaire). The resource dialog manager supports basic check boxes, radio buttons and group boxes. A standalone multiline EDIT supports text, optional visual word wrap, selection, cursor movement and task-local backing handles. Its buffer stays in the application's local heap. Stock Notepad has been exercised with editing, clipboard, grouped Undo, Word Wrap, save and reopen. Printing is not supported. Modeless dialogs can use `CreateDialog` and `IsDialogMessage` for keyboard navigation without blocking their owner. Registered private modeless resource dialogs with an owning-module window procedure, 30-byte dialog window-extra storage and no separate dialog procedure are supported in the normal compact real-mode build (`W16_NATIVE_OVL=4`, `W16_RM_CLIP=0`). Other private dialog-class combinations and profiles retain the unsupported-class refusal. `MapDialogRect` uses the individual dialog’s layout scale, including any reduction needed to fit the screen.
+
+The distributed Lean runtime also supports an in-memory subset of standard
+Windows metafiles (WMF), including recording, playback, enumeration and
+validated raw-memory bits. File-backed operations and EMF are not
+implemented. See [the memory-metafile API and limits](build.md#memory-metafile-support).
 
 ## What is not (yet)
 
 * **DLLs and memory.** The loader can bind one explicitly named companion DLL at startup (for example, `-l PBRUSH=pbrush.dll`). It does not search for or dynamically load arbitrary DLLs. `LoadLibrary` and `FreeLibrary` remain diagnostic traps under `-u`. The global heap implements fixed and movable handles, locks, reallocation and free for up to 48 single-segment blocks of at most 65,520 bytes each. `GlobalCompact` reports the largest currently allocatable single-segment block without moving or discarding existing allocations. There is no automatic compaction, discard or multi-segment allocation.
 * **Windows, menus and controls.** Class menus and detached menu resources loaded with `LoadMenu` can be attached to a top-level window with `CreateWindow` or `SetMenu`. Per-window system menus are supported; deeply nested popup behavior and full system-command parity are not. Modal dialogs have a bounded single-line EDIT and a LISTBOX used for filename and directory selection (up to 64 entries). This is not a general implementation of all control styles or messages. Standalone COMBOBOX and SCROLLBAR controls are placeholders; window scroll bars are separate. `DialogBoxParam`, full focus management and messaging to arbitrary windows are not provided.
 * **Graphics.** `LoadIcon` can find a program icon resource but the standard frame icon stands in for it. Colour cursors and external font files are not supported. Raster operations and mapping modes are subsets (including MM_TEXT and MM_ANISOTROPIC). Partial background erase respects the dirty rectangle; this does not supply arbitrary clipping for all drawing operations or implement `ETO_CLIPPED`.
-* **Files and execution.** KERNEL implements bounded `OpenFile` and `_l*` file operations on the mapped drive. That is separate from INT 21h: there is no general DOS handle-based read/write interface. The DOS calls listed above include current-directory lookup, confined unlink and logged stdout/stderr writes. 8087 OS fixups, self-loading or protected-mode-only executables, 80286-flagged executables, 64 KB segments and multiple concurrent Win16 programs remain unsupported.
+* **Files and execution.** KERNEL implements bounded `OpenFile` and `_l*` file operations on the mapped drive. That is separate from INT 21h: there is no general DOS handle-based read/write interface. The DOS calls listed above include current-directory lookup, confined unlink and logged stdout/stderr writes. 8087 OS fixups, self-loading or protected-mode-only executables, 80286-flagged executables, 64 KB segments and general concurrent Win16 task compatibility remain unsupported. The optional `-T` task mode is bounded; selected Program Manager/Solitaire behavior was exercised, not arbitrary multitasking.
 
 Keyboard: without `nanox-w16.patch` the Nano-X tty keyboard driver decodes only three-byte
 `ESC [` sequences, so the ELKS console's F1-F12 and Alt+letter never arrive and menus need the

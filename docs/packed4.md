@@ -1,84 +1,41 @@
 # Packed 4-bit graphics for W16
 
-This optional real-mode ELKS build sends indexed scanlines to a matching
-Nano-X server. It can run alongside the regular W16 installation. The
-Win16 application has no access to the framebuffer or display ports.
+The standard Lean W16 release includes indexed scanline acceleration on
+the matching 16-color Nano-X servers. The runtime negotiates the display
+capability automatically. This is part of the ordinary `w16` command,
+not a separate runtime, launcher, socket or download.
 
-## Try it
+## Run
 
-Use a local IBM PC console with a compatible display. Stop other Nano-X
-sessions first. Copy W16P4.TAR to ELKS. As root, extract the archive
-from the root directory using the actual path of the file.
-
-```sh
-cd /
-tar xf /path/W16P4.TAR
-```
-
-The two installation paths are /bin/w16p4 and /lib/w16p4/. Keep both
-from the same build. If either already exists, back up that preview
-before replacing it. This archive leaves /bin/w16 and /lib/w16/ alone.
-It contains a runtime, two servers, this guide and licenses. Supply
-your own Win16 program. From a writable directory containing REVW16.EXE
-run the following command.
+Install the current [W16 release archive](../README.md#install) or the
+updated EPT package. Run compatible Win16 applications as usual:
 
 ```sh
-w16p4 revw16.exe
+w16 revw16.exe
 ```
 
-In REV/88 select F4 then 4 for the Blown Big Block. Press T then F7.
-Watch for idle puffs, then hold S and W together. Press G to try
-traction control. F7 returns to the controls. Alt+F4 quits. The
-graphics preview runs silently. It does not install W16SFX.
+The launcher detects VGA, EGA, CGA or onboard Tandy graphics. VGA, EGA
+and supported Tandy 16-color servers can advertise the packed protocol.
+CGA and older compatible Nano-X servers do not advertise it; ordinary
+GDI bitmap operations continue through their existing paths. Audio uses
+the same normal W16 services. There is no separate silent graphics build.
 
-* The launcher detects VGA (640x480), EGA (640x350) and compatible
-  onboard Tandy graphics (320x200). You can override detection with
-  `export MODE=EGA`, `export MODE=VGA` or `export MODE=TANDY`.
-  Choose only a mode the hardware and monitor support.
-* For an onboard Tandy EX, SX or HX, follow the W16 display and memory
-  guide first. Stock ELKS needs an actual 32 KiB reservation with
-  `mem=608`, `xms=off` and no conflicting allocations. The server
-  verifies both BIOS and live memory layout before using mode 9.
-  Setting MODE cannot substitute for this reservation. Verify the live
-  memory map. Some PC kernels ignore the mem setting in /bootopts.
-  If the server refuses to run, keep the guard in place and use a
-  kernel that reserves the display memory.
-* Use ordinary W16 for CGA. This package does not target PCjr, PC-98,
-  286 protected mode or a remote display. It uses the local US set-1
-  scancode input path and the private socket /tmp/w16p4. The launcher
-  refuses a busy W16 display. Close the other session before retrying.
-* Check `meminfo -mf` if a program or a cold API bank cannot load.
-  Close other programs. On a fresh login you can free the shell with
-  `exec w16p4 revw16.exe`. This ends the login when the program exits.
-  Use the ordinary w16 command to return to the existing installation.
-  See "Low conventional memory" in README.md before changing boot options.
+Tandy EX/SX/HX still requires the [live 32 KiB video-memory
+reservation](technical.md#tandy-exsxhx). The matching server refuses an
+unsafe reservation or incompatible BIOS; do not bypass the guard. A mode
+override cannot substitute for that reservation. Physical Tandy
+performance for this integrated path has not yet been verified.
 
 ## Build from source
 
-Use the IBM PC real-mode ELKS 0.9.2 toolchain and libc described in
-docs/build.md. Start with Microwindows at commit
-`ac1063aec73d341db04d5f08aa8eb601215a69bc`. Set TOPDIR and MWDIR to
-absolute paths. Starting at the W16 source root, apply the three base
-patches once to a fresh Microwindows checkout.
+Use the ordinary Lean release build described in the
+[build guide](build.md). The packaged VGA and Tandy servers enable
+`NANOX_PACKED4=1`; the ordinary medium-model client is linked with the
+matching protocol. The bundled CGA server remains unchanged.
 
-```sh
-set -e
-for name in dependencies/microwindows-tandy-pcjr.patch nanox-w16.patch nanox-tandyfast.patch
-do
-    patch --batch --forward -d "$MWDIR" -p1 < "$name"
-done
-sh scripts/build-packed4.sh
-```
-
-The script builds a matching medium-model client, checks the five
-nonresident native banks and writes build/packed4/W16P4.TAR. It works
-in a temporary directory. The default Small profile reserves an 8 KiB
-native heap and leaves more conventional memory for the application.
-For the wider API catalog build with
-`W16_PROFILE=lean sh scripts/build-packed4.sh`. This replaces the preview
-archive and needs more conventional memory at run time. The optional
-display protocol is enabled with NANOX_PACKED4=1 and includes the
-compact live-palette query. Normal builds are unchanged.
+The older isolated private-socket builder is retained only as a source
+development fixture. It is not needed for the release or for application
+testing; use the standard package and the standard launcher.
 
 ## Using the ordinary bitmap APIs
 
@@ -150,7 +107,7 @@ four color planes and restore write enables afterward.
 
 ## Verification
 
-From the source root run the following host checks.
+From the source root run the following host checks:
 
 ```sh
 python3 tests/packed4test.py
@@ -158,10 +115,10 @@ python3 tests/bitmaptest.py
 ```
 
 These compile the actual drawing code against memory-backed displays.
-They check descriptor sizes, bounds, packet lengths, clipping, all
+They cover descriptor sizes, bounds, packet lengths, clipping, all
 16 indices, row repeats, plane and bank addresses, odd source offsets,
 palette changes and the fallback. To exercise the native copy loop, set
-WATCOM to the Open Watcom v2 root and run the following commands.
+WATCOM to the Open Watcom v2 root and build the sample:
 
 ```sh
 sh test/packed4/build.sh
@@ -169,23 +126,18 @@ make host
 ./src/w16host -I test/packed4/P4CHECK.EXE
 ```
 
-Copy P4CHECK.EXE to ELKS and run `w16p4 p4check.exe`. Expect four
-striped bands at the top left. The guest checks pixels after Escape,
-BitBlt, equal-size StretchBlt and an odd clipped copy. Press Alt+F4.
+Copy P4CHECK.EXE to ELKS and use `w16 p4check.exe` on a matching
+16-color display. The guest checks pixels after Escape, BitBlt,
+equal-size StretchBlt and an odd clipped copy. Press Alt+F4.
 Success returns code zero. A return of 10 means the server did not
-advertise the extension. See the REV/88 w16/README.md guest tests for
-the ELKS disk setup.
+advertise the extension, as expected on an older or CGA server;
+ordinary programs still use the compatible fallback.
 
-On a disposable ELKS 0.9.2 disk, QEMU ran the Small build with REV/88
-under VGA and EGA. The idle image matched every checked pixel outside
-the animated vapor and instruments. P4CHECK returned zero on VGA.
-Wonderland Royal Pinball from the W16 v0.1.3 package displayed the
-table, accepted keys and closed cleanly. These are smoke tests.
-
-For a separate memory check, the REV/88 test harness limited the PC
-BIOS to 608 KiB, then 600 KiB. The guest memory map confirmed the cap.
-Both runs used the VGA server, no XMS buffers, the minimal settings
-from that disk's boot file and an exec launch. F7, garage save, recall,
-preferences and return to login passed. This does not test Tandy BIOS,
-its video RAM reservation, sound or real hardware speed. Physical
-Tandy and CompuADD testing is pending.
+The integrated Lean build was exercised on real-mode QEMU with the
+ordinary automatically selected VGA server and with an older VGA
+server at the same path. Both rendered every checked pixel of a dense
+319×56 bitmap identically. In a fixed guest instruction-clock run,
+32 copies were about 2.9 times faster on the packed server than the
+fallback. This is an emulated relative measurement, not timing on a
+physical 8088. The current Wonderland Royal Pinball also passed gameplay
+and clean exit on both the normal and reduced-memory VGA fixtures.

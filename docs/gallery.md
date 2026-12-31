@@ -4,7 +4,41 @@
 
 Actual captures from prior emulator runs of `w16` on ELKS. Images are kept as supplied, with no invented UI or composited application windows. Click an image to view the full capture.
 
-Tandy and PCjr target 320×200 with 16 colours; their captures are displayed at 640×400 or include emulator window controls. The separate experimental VGA build runs at 640×480 with 16 colours. All machines shown below are **emulated**. These images do not establish physical-hardware compatibility or performance.
+Tandy and PCjr target 320×200 with 16 colours; their captures are displayed at 640×400 or include emulator window controls. The historical VGA captures use 640×480 with 16 colours. All machines shown below are **emulated**. These images do not establish physical-hardware compatibility or performance.
+
+## Included game and program browser
+
+[![Wonderland Royal Pinball running in VGA under W16](screenshots/w16-pinball-vga.png)](screenshots/w16-pinball-vga.png)
+
+**QEMU · 640×480 VGA.** Wonderland Royal Pinball is included with the
+release. The ordinary `pinball` launcher uses the matching server.
+[Controls](../man/pinball.1).
+
+[![Graphical Run dialog showing mounted drives](screenshots/w16-mounted-drives.png)](screenshots/w16-mounted-drives.png)
+
+The release's `w16` command opens a graphical browser for your own
+compatible Windows programs. F2 shows mounted drives, Backspace moves up,
+Tab edits the path, and Enter opens a folder or runs the selected EXE.
+
+## Application compatibility
+
+These are examples of specific features exercised during development,
+not a promise that every operation works on every machine or in the
+current distribution. Some historical tests used special source builds.
+See [application-specific setup](build.md).
+
+| Applications | Exercised functionality |
+| :--- | :--- |
+| Windows 3.0 Clock, Reversi, WINVER | Drawing, menus, gameplay, dialogs |
+| Solitaire, Program Manager | First deal; Program Manager can launch and close Solitaire with `-T` in a lean emulated setup |
+| Notepad, PIF Editor | Editing, Word Wrap, file save and reopen; PIF save/reload. Some options remain unsupported |
+| Windows 3.0 Calendar | Long appointment, Home/End navigation, save/reopen after cold boot |
+| Paintbrush | Experimental VGA drawing and indexed BMP loading with its companion DLL |
+| BrushBench | [Original Win16 paint app](https://github.com/astrobleem/BrushBench-w16), source and demo |
+| Windows Entertainment Pack | Selected interactions in Taipei, Pegged, Pipe Dream, FreeCell, TriPeaks, Golf, Cruel and others; some require specific build settings |
+| Minesweeper | [8086 conversion diagnostic](../tools/winmine8088.py) for supported Windows 3.1 and Pack 1 variants, using your own copy |
+
+[![Paintbrush drawing the ELKS logo in QEMU VGA](screenshots/paintbrush-elks-logo-qemu-vga.png)](screenshots/paintbrush-elks-logo-qemu-vga.png)
 
 ## MessageBox on 320×200 CGA
 
@@ -111,6 +145,28 @@ The placed cross piece was empty before starting flow. Liquid entered it from be
 [![Windows 3.0 Reversi at its initial board position in DOSBox-X PCjr emulation](screenshots/reversi-board-dosboxx-pcjr.png)](screenshots/reversi-board-dosboxx-pcjr.png)
 
 **DOSBox-X · `machine=pcjr` · 640 KB.** The prior runs used an 8086 core at a fixed 8000 cycles with DOSBox-X's own PCjr BIOS. This is much faster than an original PCjr and is not a real-PCjr performance result. See the [technical notes](technical.md#patch-internals-and-emulator-measurements).
+
+## Historical performance and physical scope
+
+In one instrumented, timer-driven QEMU 486 comparison (4 MB RAM, VGA,
+real mode), W16 completed the same 300-update Pinball workload within
+1.4% of Windows 3.0: 17.990 vs 17.741 seconds, with the same final score
+of 2,220. This is not a physical 8088 throughput benchmark or a general
+speed guarantee. [W16 capture](screenshots/w16-pinball-vga.png) ·
+[Windows 3.0 capture](screenshots/pinball-windows30-vga.png).
+
+[![Pinball on stock ELKS in emulated Tandy HX mode 09h](screenshots/w16-pinball-tandy-stock.png)](screenshots/w16-pinball-tandy-stock.png)
+
+**86Box · emulated 4.77 MHz 8088 · authentic Tandy HX BIOS,
+320×200×16.** Pinball gameplay, keyboard controls and the mounted-drive
+browser passed in this separate stock ELKS test. Initial table drawing
+was slow; conventional RAM matters.
+
+Separate historical physical tests include Pinball gameplay and clean
+exit on a CompuADD 386 with XMS, FreeCell moves and resignation on a
+CompuADD 386, and DLGTEST returning to the shell on a Tandy 1000 EX.
+These are specific functional observations, not certification of every
+application, graphics mode, audio device or current release.
 
 ---
 

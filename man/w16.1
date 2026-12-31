@@ -13,10 +13,12 @@ W16 loads compatible 16-bit Windows NE executables and implements
 Windows services on ELKS using Nano-X. It does not require a Windows
 installation. Not all Windows programs or imports are supported.
 Supply your own compatible executable and any files it requires.
+The release includes Wonderland Royal Pinball and matching Nano-X servers.
 .PP
 With no arguments, W16 opens a graphical program browser.
 Use arrow keys to select files, F2 to list mounted drives,
-Tab to edit the path, Enter to open a directory or run a program,
+Backspace to go up a folder, Tab to edit the path,
+Enter to open a directory or run a program,
 and Esc to cancel.
 .SH OPTIONS
 .TP
@@ -28,15 +30,26 @@ Trace Windows API calls.
 .TP
 .B --help
 Show a short usage summary without starting graphics.
-.SH RUNTIME
-Lean is the sole distributed w16 runtime. It keeps all implemented
-APIs with less resident conventional memory using native overlays;
-EMS is not required. Install or upgrade with
-.B ept install w16.
+.SH INSTALLATION
+Use the current W16.TAR from the project's GitHub releases.
+Copy it to ELKS and extract it as root from the root directory:
 .PP
-This package replaces the legacy w16lean and w16small packages.
-Continue to use the same w16 and pinball commands. Full and Small
-remain developer source-build options, not separate packages.
+.nf
+cd /
+tar xf /path/W16.TAR
+.fi
+.PP
+Use the actual path of the archive. The EPT command
+.B ept install w16
+installs the version in the EPT catalog, which may lag the GitHub release.
+.SH RUNTIME
+Lean is the sole upstream release runtime. It keeps all implemented
+APIs with less resident conventional memory using native overlays;
+EMS is not required.
+The intended EPT migration replaces the legacy w16lean and w16small
+names when the updated catalog is published. Continue to use w16 and
+pinball. Full and Small are developer source-build options, not separate
+release downloads.
 .PP
 Pinball ran in Lean on real-mode QEMU VGA with 392 KiB free. This is
 an observation, not a fixed minimum: the largest contiguous free
@@ -44,7 +57,11 @@ block, display server and other resident programs also matter. If
 Pinball cannot connect to Nano-X, inspect free blocks with
 .B meminfo -mf,
 close unused programs, or pause networking with
-.B net stop.
+.B net stop
+if you are not using a network session.
+On a fresh local login,
+.B exec w16 program.exe
+avoids keeping an extra shell resident and ends the login on exit.
 .SH METAFILES
 The distributed Lean runtime supports an in-memory subset of standard Windows Metafile
 (WMF) records: lines, rectangles, ellipses, basic pens/brushes and drawing
@@ -66,13 +83,22 @@ when starting a new session.
 VGA is 640x480 in 16 colors, EGA 640x350 in 16 colors,
 CGA 640x200 monochrome and onboard Tandy 320x200 in 16 colors.
 NXSERVER selects a configured compatible Nano-X server.
+The matching 16-color servers automatically negotiate indexed bitmap copy
+acceleration. Older servers and CGA use the compatible fallback.
 .PP
 Stock Tandy EX/SX/HX requires its shared video memory reserved.
-Back up /bootopts, preserve existing disk and console settings,
-and configure mem=608 and xms=off. Remove conflicting UMB/HMA
-and RAM disk settings, set dmesg=0 and reboot. The driver refuses
+Back up /bootopts, preserve the leading ## header and existing disk
+and console settings, and configure mem=608 and xms=off.
+Remove conflicting UMB/HMA, ROM filesystem and RAM disk settings,
+set dmesg=0, save, sync and reboot. The driver refuses
 an unsafe memory layout. A cooperating kernel with tandyvideo=1
-can also reserve the video area.
+can also reserve the video area. Do not bypass the reservation check.
+.SH AUDIO
+Applications using the W16SFX typed speaker extension can use the
+kernel's bounded KIOCSNDSEQ interface, without an external broker for
+that PC-speaker route. Older kernels without the interface may be silent.
+W16_SFX=off disables the extension; speaker or auto requests the native
+speaker route. This is not general Windows multimedia.
 .SH EXAMPLES
 .TP
 .B w16
