@@ -13,6 +13,9 @@ partition='\n\t.fartext 0x20000'
 if head.count(partition)!=1:raise SystemExit('unsupported medium far-text layout')
 near,far=head.split(partition)
 groups=('editmulti','profile','resource','clip','bitmap_assets','fontquery','keyscan','justify','gdi','metacore','metarec','metaenum')
+# Full mode 0 keeps every API resident. Place the small font enumeration
+# module with the font query code in the existing read-only/code bank.
+if mode==0: groups+=('enumfont',)
 def exclusion(objs): return 'EXCLUDE_FILE ('+' '.join('*'+o+'.o' for o in objs)+')'
 audio0=('soundext',) if mode==0 else ()
 far=far.replace(exclusion(('bitmap','user')),exclusion(('bitmap','user')+groups+audio0+(('metafile',) if overlay else ())))
