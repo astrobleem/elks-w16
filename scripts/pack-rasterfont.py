@@ -14,14 +14,55 @@ rows = array('winFreeSansSerif11x13_bits')
 widths = array('winFreeSansSerif11x13_width')
 if len(widths) != 224 or len(rows) != 224 * 13 or not all(0 < w <= 16 for w in widths):
     raise SystemExit('Unsupported Nano-X system font dimensions')
-bits = []
-offsets = []
+# Each glyph is a contiguous bit string. Exact duplicates and contained
+# strings can share their offsets, and adjacent glyphs can overlap their
+# identical tail/head bits. Runtime row decoding remains unchanged.
+glyphs = []
 for ch, width in enumerate(widths):
-    offsets.append(len(bits))
+    glyph = []
     for row in rows[ch * 13:(ch + 1) * 13]:
         if row & ((1 << (16 - width)) - 1):
             raise SystemExit('Font ink extends beyond glyph width')
-        bits.extend((row >> (15 - x)) & 1 for x in range(width))
+        glyph.extend(str((row >> (15 - x)) & 1) for x in range(width))
+    glyphs.append(''.join(glyph))
+
+unique = list(dict.fromkeys(glyphs))
+strings = [g for g in unique if not any(g != h and g in h for h in unique)]
+
+def overlap(a, b):
+    return next((n for n in range(min(len(a), len(b)), 0, -1)
+                 if a.endswith(b[:n])), 0)
+
+# Choose strongest suffix/prefix edges first, without forming cycles.
+# The original glyph order breaks ties, so repeated generation is exact.
+edges = sorted((-overlap(a, b), i, j)
+               for i, a in enumerate(strings)
+               for j, b in enumerate(strings) if i != j)
+paths = {i: [i] for i in range(len(strings))}
+owner = list(range(len(strings)))
+starts = set(paths)
+ends = set(paths)
+for negative, i, j in edges:
+    if not negative:
+        break
+    if i not in ends or j not in starts or owner[i] == owner[j]:
+        continue
+    x, y = owner[i], owner[j]
+    replaced = paths.pop(y)
+    paths[x].extend(replaced)
+    ends.remove(i)
+    starts.remove(j)
+    for h in replaced:
+        owner[h] = x
+
+stream = ''
+for path in paths.values():
+    part = strings[path[0]]
+    for i, j in zip(path, path[1:]):
+        part += strings[j][overlap(strings[i], strings[j]):]
+    stream += part
+offsets = [stream.index(glyph) for glyph in glyphs]
+bits = [int(bit) for bit in stream]
 packed = bytearray((len(bits) + 7) // 8 + 2)
 for pos, bit in enumerate(bits):
     packed[pos // 8] |= bit << (7 - pos % 8)

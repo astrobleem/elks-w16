@@ -160,18 +160,34 @@ static int __attribute__((noinline)) is_builtin_module(u16 seg,u16 off,const cha
     return !rd8(seg,off+n);
 }
 #include "keynames.h"
+static u16 keymap_run(const u8 W16_RO_FAR *p,u16 code)
+{
+    u16 start,count;
+    while(*p){
+        start=*p++;count=*p++;
+        if(code<start)return 0;
+        if(code-start<count)return p[code-start];
+        p+=count;
+    }
+    return 0;
+}
 u32 k_MapVirtualKey(u16 ss,u16 ap)
 {
     u16 code=AW(2),mode=AW(0);
-    if(mode==0)return code<sizeof(kbd_to_scan)?kbd_to_scan[code]:0;
+    if(mode==0)return keymap_run(kbd_to_scan,code);
     if(mode==1)return code<sizeof(kbd_from_scan)?kbd_from_scan[code]:0;
-    if(mode==2||mode==3)return code<sizeof(kbd_unshifted)?kbd_unshifted[code]:0;
+    if(mode==2||mode==3){
+        if((code>='0'&&code<='9')||(code>='A'&&code<='Z'))return code;
+        return keymap_run(kbd_unshifted,code);
+    }
     return 0;
 }
 u32 k_GetKeyNameText(u16 ss,u16 ap)
 {
     u16 n=0,max=AW(0),off=AW(2),seg=AW(4),key=AW(8),scan=key&0xff;
-    const char W16_RO_FAR *p=(key&0x100)?kbd_extended_names:kbd_names;
+    const char W16_RO_FAR *p=kbd_names;
+    if((key&0x100) && !(scan<8*sizeof(kbd_extended_shared) &&
+       (kbd_extended_shared[scan>>3]&(1u<<(scan&7)))))p=kbd_extended_names;
     if((i16)max<=0 || !(seg||off) || (u32)off+max>0x10000UL ||
        ((u32)seg<<4)+off+max>0x100000UL)return 0;
     while(*p && (u8)*p!=scan){p++;while(*p)p++;p++;}

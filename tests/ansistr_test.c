@@ -17,6 +17,19 @@ int main(void){
  wr16(0x2000,4,80);assert(u_AnsiPrev(0x2000,0)==0x20000050UL);wr16(0x2000,0,81);assert(u_AnsiPrev(0x2000,0)==0x20000050UL);
  wr16(0x2000,0,0xffff);mem[0xffff]=1;assert(u_AnsiNext(0x2000,0)==0x2000ffffUL);
  /* KEYBOARD conversion: non-ASCII mappings, in-place use and atomic refusals. */
+ /* The entire 7-bit identity range is unchanged, including control
+  * bytes; check both conversions and exact in-place input. */
+ {unsigned i;
+  wr16(0x2000,0,2048);wr16(0x2000,2,0x2000);
+  wr16(0x2000,4,1024);wr16(0x2000,6,0x2000);
+  for(i=0;i<127;i++)mem[1024+i]=(u8)(i+1);
+  mem[1151]=0;mem[2176]=0x5a;
+  assert(k_AnsiToOem(0x2000,0)==1&&!memcmp(mem+1024,mem+2048,128)&&mem[2176]==0x5a);
+  assert(k_OemToAnsi(0x2000,0)==1&&!memcmp(mem+1024,mem+2048,128)&&mem[2176]==0x5a);
+  wr16(0x2000,0,1024);
+  assert(k_AnsiToOem(0x2000,0)==1&&k_OemToAnsi(0x2000,0)==1);
+  for(i=0;i<127;i++)assert(mem[1024+i]==(u8)(i+1));
+  assert(!mem[1151]);}
  wr16(0x2000,0,112);wr16(0x2000,2,0x2000);wr16(0x2000,4,80);wr16(0x2000,6,0x2000);
  memcpy(mem+80,"\xe9\xc4\xa3\xe7",5);
  assert(k_AnsiToOem(0x2000,0)==1&&!memcmp(mem+112,"\x82\x8e\x9c\x87",5));

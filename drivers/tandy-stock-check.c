@@ -130,7 +130,10 @@ static int one_map(int fd,unsigned ds,unsigned h,int compare,unsigned *count) {
   end=(unsigned long)s.base+s.size;
   if(end>0x9800UL||s.base<0x50)return 0;
   if(s.flags==SEG_FLAG_FREE) {
-   if(s.ref_count||s.pid)return 0;
+   /* ELKS seg_free sets FREE and clears pid, but direct fmemfree
+    * and exit cleanup can leave the former single reference count.
+    * Keep the counter in both snapshots; reject owners or other counts. */
+   if(s.pid||s.ref_count>1)return 0;
    free+=s.size;
   } else {
    unsigned type=s.flags&SEG_FLAG_TYPE;
