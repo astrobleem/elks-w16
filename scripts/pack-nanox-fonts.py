@@ -5,6 +5,9 @@ import sys
 from pathlib import Path
 
 p = Path(sys.argv[1])
+prop_only = sys.argv[2:] == ['--prop-only']
+if sys.argv[2:] and not prop_only:
+    raise SystemExit('expected --prop-only')
 fonts = p / 'fonts/compiled'
 
 def need(ok, msg):
@@ -29,9 +32,12 @@ def parsed(file, sym, ids):
     s = one(s, sym + ',', '0, /* packed core glyphs */')
     return f, s, rows
 
-ff, fs, fixed = parsed('X6x13.c', '_X6x13_bits', list(range(128)) + list(range(160, 256)))
+fixed = []
+if not prop_only:
+    ff, fs, fixed = parsed('X6x13.c', '_X6x13_bits', list(range(128)) + list(range(160, 256)))
 pf, ps, prop = parsed('winFreeSansSerif11x13.c', 'winFreeSansSerif11x13_bits', list(range(32, 256)))
-fs = one(fs, 'sizeof(_X6x13_bits)/sizeof(MWIMAGEBITS)', str(len(fixed)))
+if not prop_only:
+    fs = one(fs, 'sizeof(_X6x13_bits)/sizeof(MWIMAGEBITS)', str(len(fixed)))
 widths = [int(x.strip(), 0) for x in re.search(r'winFreeSansSerif11x13_width\[\]\s*=\s*\{([^}]+)\}', re.sub(r'/\*.*?\*/', '', ps, flags=re.S))[1].split(',') if x.strip()]
 need(len(widths) == 224 and all(0 < w <= 11 for w in widths), 'unexpected width table')
 need(not any(v & 255 for v in fixed), 'fixed font low bytes not zero')
@@ -100,13 +106,22 @@ head += emit('unsigned char', 'nx_core_hi', stream)
 head += emit('unsigned short', 'nx_core_off', offsets)
 head += emit('unsigned char', 'nx_core_meta', meta)
 head += 'static const struct { unsigned char ch,lo[13]; } nx_prop_low[] = {\n' + ''.join(' {%d,{%s}},\n' % (i, ','.join(map(str, b))) for i, b in low) + '};\n'
-head += '''/* Nano-X server renders each returned glyph before requesting the next. */
-static const MWIMAGEBITS *nx_corebits(int fixed,unsigned ch,int width)
-{
+head += '/* Nano-X server renders each returned glyph before requesting the next. */\n'
+head += ('static const MWIMAGEBITS *nx_corebits(unsigned ch,int width)\n' if prop_only else
+         'static const MWIMAGEBITS *nx_corebits(int fixed,unsigned ch,int width)\n')
+head += '''{
  static MWIMAGEBITS map[13];
  const unsigned char *hi,*lo=0;
  unsigned i,idx,top,end,meta;
- if(fixed){
+'''
+if prop_only:
+    head += ''' if(ch>=224)ch=0;
+ idx=ch;
+ if(width>8)for(i=0;i<sizeof(nx_prop_low)/sizeof(nx_prop_low[0]);i++)
+  if(nx_prop_low[i].ch==ch){lo=nx_prop_low[i].lo;break;}
+'''
+else:
+    head += ''' if(fixed){
   if(ch>=256||(ch>=128&&ch<160))ch=0; /* missing C1: actual default glyph */
   else if(ch>=160)ch-=32;             /* source omits C1 rows */
   idx=ch;
@@ -116,7 +131,8 @@ static const MWIMAGEBITS *nx_corebits(int fixed,unsigned ch,int width)
   if(width>8)for(i=0;i<sizeof(nx_prop_low)/sizeof(nx_prop_low[0]);i++)
    if(nx_prop_low[i].ch==ch){lo=nx_prop_low[i].lo;break;}
  }
- hi=nx_core_hi+nx_core_off[idx];
+'''
+head += ''' hi=nx_core_hi+nx_core_off[idx];
  meta=nx_core_meta[idx];top=meta>>4;end=top+(meta&15);
  for(i=0;i<top;i++)map[i]=0;
  for(;i<end;i++)map[i]=(MWIMAGEBITS)*hi++<<8;
@@ -125,11 +141,16 @@ static const MWIMAGEBITS *nx_corebits(int fixed,unsigned ch,int width)
  return map;
 }
 '''
+
 g = p / 'drivers/genfont.c'
 gs = g.read_text(encoding='latin1')
 gs = one(gs, '#include "genfont.h"', '#include "genfont.h"\n#include "w16-packed-fonts.h"')
-gs = one(gs, '\tif( pf->offset ) {', '\tif(pf == &font_X6x13 || pf == &font_winFreeSansSerif11x13)\n\t\tbits = nx_corebits(pf == &font_X6x13, ch, pf->width ? pf->width[ch] : pf->maxwidth);\n\telse if( pf->offset ) {')
-ff.write_text(fs, encoding='latin1')
+if prop_only:
+    gs = one(gs, '\tif( pf->offset ) {', '\tif(pf == &font_winFreeSansSerif11x13)\n\t\tbits = nx_corebits(ch, pf->width[ch]);\n\telse if( pf->offset ) {')
+else:
+    gs = one(gs, '\tif( pf->offset ) {', '\tif(pf == &font_X6x13 || pf == &font_winFreeSansSerif11x13)\n\t\tbits = nx_corebits(pf == &font_X6x13, ch, pf->width ? pf->width[ch] : pf->maxwidth);\n\telse if( pf->offset ) {')
+if not prop_only:
+    ff.write_text(fs, encoding='latin1')
 pf.write_text(ps, encoding='latin1')
 g.write_text(gs, encoding='latin1')
 (p / 'drivers/w16-packed-fonts.h').write_text(head)

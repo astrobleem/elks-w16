@@ -126,6 +126,11 @@ if test "${W16_OPTIONAL_COM1:-0}" = 1; then
 fi
 if test "${W16_EPT_LOW_RAM:-0}" = 1; then
     ROOT="$ROOT" MWDIR="$WORK" sh "$ROOT/scripts/nanox-startup-fixes.sh"
+    # Pack only the complete proportional table in the packaged monochrome
+    # profile. Keep fixed glyphs and experimental display profiles unchanged.
+    if test "$CGA_COLOR" = 0 && test "$CGA_PAN" = 0 && test "$NANOX_REGIONS" = 0; then
+        python3 "$ROOT/scripts/pack-nanox-fonts.py" "$WORK/src" --prop-only
+    fi
 fi
 # NANOX_REGIONS=1: dynamic clipping regions in server and client, as for VGA.
 if test "$NANOX_REGIONS" = 1; then
@@ -165,6 +170,6 @@ cp -R "$WORK/src/include/." "$OUT/src/include/"
 cp "$OUT/libnano-X-medium.a" "$OUT/src/lib/libnano-X-medium.a"
 cp "$OUT/libnano-X.a" "$OUT/src/lib/libnano-X.a"
 mkdir -p "$OUT/src/fonts/compiled"
-cp "$WORK/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
+cp "$MWDIR/src/fonts/compiled/winFreeSansSerif11x13.c" "$OUT/src/fonts/compiled/"
 printf '\nCGA %s server: %s/nano-x\nMedium client: %s/libnano-X-medium.a\n' "$MODE_LABEL" "$OUT" "$OUT"
 printf 'Build w16 with MWDIR=%s (matching headers and medium archive).\n' "$OUT"

@@ -70,6 +70,8 @@ jobs:
           MWDIR="$RUNNER_TEMP/microwindows" python3 tests/elksrawkbdtest.py
           MWDIR="$RUNNER_TEMP/microwindows" python3 tests/cgamonodrivertest.py
           python3 test/ept-com1.py "$RUNNER_TEMP/microwindows"
+          python3 tests/packednanoxfonttest.py "$RUNNER_TEMP/microwindows"
+          python3 tests/packednanoxfonttest.py "$RUNNER_TEMP/microwindows" --prop-only
 
   native-pinball:
     name: Native Pinball gameplay (Lean release and developer profiles)
